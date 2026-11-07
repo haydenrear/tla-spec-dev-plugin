@@ -78,8 +78,11 @@ the rule names — moved, not dropped.
    not a task: it goes back to its agent, mechanical conflicts included.
 8. **Only finalization closes the workflow.** After every delivered ticket PR is
    on the epic branch and every retired ticket has its verified no-delivery
-   receipt, the finalizer runs integrated validation, promotes the accepted
-   model, closes the workflow, and opens the epic PR.
+   receipt, the finalizer runs the full integrated graph, then one manual
+   product-testing phase. Attribute escapes, add regression assertions where
+   feasible, fix through tickets and rerun affected dependencies before the
+   final full confirmation; then promote, close and open the epic PR
+   (`references/finalize.md` §2c).
 9. **Out-of-scope findings are deferred, not chased.** Agree a deferment policy
    when the branch is created; ticket agents append out-of-scope failures to the
    backlog rather than widening scope (`references/deferment.md`).
@@ -89,14 +92,24 @@ the rule names — moved, not dropped.
     `skill-manager home close-out`. **The epic agent owns that change
     management.** The declared worktree+home pair is one `skt ticket new`
     command, and you test the resulting PATH, not the exit code
-    (`references/worktree-lifecycle.md`).
+    (`references/worktree-lifecycle.md`). A home only reaches one tier up, so a
+    unit you improved also needs `skill-manager unit publish` — and that needs
+    the unit to be a **git checkout**, which `skill-project.toml` plus
+    `project sync --checkout <unit>` is what produces. Developing the bundle
+    from the repository the epic runs in is a supported door, not a workaround
+    (`references/human-review.md` §3.4).
 11. **The epic owns whether the homes are CURRENT, and checks before
     scheduling.** Copies do not update themselves: run `skt check` in the root
     home and again in the project home, and sync anything behind its merged
     source in dependency order. A worktree cloned from a stale project home
     carries the staleness into work you then redo
     (`references/plan-and-schedule.md` §2).
-12. **Every epic states measurable goals; every ticket relates to one.** Ask
+12. **One epic delivers one bounded, meaningful MVP increment.** A bug epic
+    restores a named product behavior. Throughout planning, assess whether too
+    many interacting changes could sustain a repair-and-validation loop. When
+    the requested increment is too broad, recommend a smaller first epic and a
+    second epic, each with useful acceptance and fewer coupled changes. Every epic states measurable goals;
+    every ticket relates to one. Ask
     the user what should be measurably better before scaffolding, and record
     each goal with metric, harness, baseline and target
     (`references/goals-and-evaluation.md`).
@@ -111,6 +124,14 @@ the rule names — moved, not dropped.
     together, once the default-branch merge is verified. Removal must never be
     the step that carries the merge, and the sweep is measured with free space,
     never `du` (`references/worktree-lifecycle.md`).
+
+15. **Choose increments whose validation can converge.** The epic owner runs a
+    short review before repairs/reruns and a deeper review at wave boundaries,
+    before final validation, and when repairs repeatedly reopen other failures.
+    Stop automatic repetition at a trigger; use bug attribution to compare
+    scoped repair, splitting, simplification and bounded replacement. Carry
+    delivery-velocity evidence forward alongside MVP value
+    (`references/validation-review.md`).
 
 ## Preconditions
 
@@ -175,8 +196,11 @@ keys before dispatch, and validate each assignment against its plan entry.
   architectural changes it recommends. Both re-enter as tickets.
 - Do not remove a worktree before the default-branch merge is verified, or one
   whose home is unreconciled or whose tree still holds uncommitted, stashed,
-  unpushed or epic-unmerged work. Never `rm -rf` a worktree, never reach for
-  `wt close --force` to finish faster, and do not leave the sweep undone.
+  unpushed or epic-unmerged work. Never `rm -rf` a worktree, and do not leave
+  the sweep undone. A close-out refusal whose only blockers are **custody** — a
+  unit materialized as a git checkout, or work already pushed to its own repo —
+  loses nothing: close with `--force` and record the verdict line (owner policy,
+  `references/worktree-lifecycle.md` §7).
 
 ## Role map
 

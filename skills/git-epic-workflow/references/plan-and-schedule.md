@@ -188,13 +188,25 @@ Before scaffolding the workflow, ask the user what should be measurably better
 when the epic is done. This is a required decision, like the deferment policy;
 do not infer goals from the codebase and do not default them.
 
-Ask for each outcome: the metric, the command that measures it, today's value,
-and the threshold that counts as success. Then:
+First bound one meaningful MVP increment (or a named restoration for a bug
+epic): user, usable behavior, acceptance scenario, non-goals. Record the full
+integrated graph scope, final manual scenarios and the fast feedback available
+for each changed contract. Assess whether the proposed changes are too broad or
+coupled to stabilize together. When they are, recommend a smaller first epic
+and a second epic, identifying the interactions removed and each useful
+acceptance scenario. Revisit this throughout planning and whenever scope grows
+(`goals-and-evaluation.md`, *One epic, one bounded product increment*).
+
+For each outcome, name the metric or observable acceptance result, deciding
+instrument, baseline and success criterion. Then:
 
 - write each answer as a goal in the schema from `goals-and-evaluation.md`;
 - measure the baseline now, on the fresh epic branch, whenever the harness
   already exists, and commit it under the epic evidence root;
 - schedule a wave-1 harness+baseline ticket when it does not;
+- assign ticket matrices only the affected graphs and their dependency closure,
+  and reserve the full integrated matrix and one manual product-testing phase
+  for finalization (`finalize.md` §2–2c);
 - schedule the terminal evaluation ticket(s) that run the harnesses on the
   integrated epic and decide each goal;
 - give every other ticket a goal relation — contribution kind, expected effect,
@@ -204,6 +216,12 @@ If the user has no measurable outcome, record `epic_goals: []` with a
 `goals_waived` reason rather than inventing a metric. Read
 `references/goals-and-evaluation.md` for goal kinds, baselines, contribution
 kinds, the evaluation-ticket contract, and reporting.
+
+Before dispatch, apply `validation-review.md`: assess loop risk using earlier
+bug attribution, choose the short/deep review cadence, and identify faster
+intermediate checks and valid targeted reruns. The planning agent recommends a
+split when the requested increment is likely to keep reopening validation;
+the epic owner carries that assessment into execution and subsequent reviews.
 
 ## 4. Scaffold the shared workflow once
 

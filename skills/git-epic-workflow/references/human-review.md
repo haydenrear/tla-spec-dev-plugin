@@ -138,6 +138,19 @@ anything other than the epic branch. Do not force-push `epic/<slug>`, bypass
 branch protection, or merge the epic PR into the default branch — that last one
 needs the user's explicit authorization at finalization and nowhere else.
 
+Wave reviews inspect evidence, plan fidelity and product-contract coverage.
+They do not require a full integrated Test Graph sweep or a manual product test
+at every boundary. Ticket-scoped validation remains required; the full graph
+and one manual phase are finalization's responsibility (`finalize.md` §2–2c).
+If a review exposes excessive scope or validation cost, recommend splitting
+into smaller meaningful increments before dispatching more work.
+
+Include the delivery-velocity review from `validation-review.md` in the existing
+wave artifact. Use a short evidence-based assessment when work is converging;
+expand to the deeper architectural/options review when its triggers fire. Those
+triggers also apply between waves and during finalization, independently of the
+user's regular review cadence. Review effort should scale with unresolved risk.
+
 ## 2. When the review happens
 
 **Default: at every wave boundary, and it is a gate.** After the last PR of
@@ -252,7 +265,7 @@ inclusion: *if reversing this later needs another ticket, it belongs here.*
 | skipped, xfailed, or quarantined tests | `git diff "$base..$tip" -- '*test*' \| grep -nE '^\+.*(skip\|xfail\|Disabled\|\.only)'` |
 | a REQUIRED matrix entry downgraded to `N/A` | diff each assignment's `validation` block against its canonical plan entry |
 | a weakened invariant or a dropped TLC property | `git diff "$base..$tip" -- '*.tla' '*.cfg'` |
-| `wt close --force`, or a `home close-out` blocker cleared with the wrong remedy | the close-out verdict line in each ticket PR body |
+| `wt close --force` over a blocker that was not custody-only, or a `home close-out` blocker cleared with the wrong remedy | the close-out verdict line in each ticket PR body |
 | out-of-scope fixes made inline | backlog entries with `disposition: fixed-inline` |
 | a ticket over its deferral budget | count backlog entries per `found_by` against `deferment_policy.budget` |
 | a goal target edited after dispatch | `git log -p "$base..$tip" -- specs/desired_program_model/ticket_plan.yaml` over the `epic_goals` block |
@@ -273,8 +286,9 @@ point to find it.
 
 Name the repository's product contract: the document that says what the
 product fundamentally is (a core contract, decisions record, or architecture
-baseline), not a ticket. Check the wave's delivered behavior against each core
-element, citing code rather than PR text:
+baseline), not a ticket. Map its core elements to this epic's agreed MVP boundary
+and explicitly deferred successor increments. Check the wave's delivered behavior
+against those commitments, citing code rather than PR text:
 
 | Core element (contract § or decision ID) | State after this wave: implemented / partial / absent / not yet scheduled | Evidence (file:line, command) | Scheduled where, if not yet |
 | --- | --- | --- | --- |
@@ -287,9 +301,11 @@ Flag these whenever they appear:
   where the contract calls for several;
 - an element that no ticket in this or any later wave is scheduled to deliver.
 
-An element that is `absent` and `not yet scheduled` is a plan defect. Raise it
-to the user at this boundary, before the next wave dispatches, not at
-finalization. Write the table even when every row is `implemented`: as with
+An element required by this MVP that is absent and not scheduled is a plan
+defect: raise it to the user at this boundary, before the next wave dispatches,
+not at finalization. An explicitly deferred future increment is reported with
+its successor and reason, rather than pulled into this epic merely to complete
+the product. Write the table even when every row is `implemented`: as with
 the five blocks in §3.4, an absent list is not a claim.
 
 ### 3.3 Where the bugs probably are
@@ -337,10 +353,52 @@ Two targets still ship through different doors, but the doors have changed:
   schema, harnesses, and instruments. **Where those files are tracked in the
   repository the epic is running in, the epic agent applies the change here,
   in the epic worktree, and says so below.** Where they are not — a unit
-  outside the bundle, `skt`, another repository — the old route is still the
-  only one: `skill-manager unit publish`, or `home sync --merge` to reach one
+  outside the bundle, `skt`, another repository — the route is
+  `skill-manager unit publish`, or `home sync --merge` to reach one
   tier up, and it dies with the worktree otherwise (SKILL.md rule 10,
   finalize.md §1b).
+
+  **`unit publish` needs the unit to be a git checkout, and a projected unit is
+  not one.** This is the step the paragraph above used to omit, and the omission
+  has a measured cost: an epic agent read "reaches nothing by being merged",
+  concluded no PR could fix a CLI defect it had just diagnosed, and filed a
+  recommendation instead of a fix. The unit was in the project home the whole
+  time. From the repository the epic runs in:
+
+  ```bash
+  # 1. Declare the unit in the checkout's own manifest. Git coords only; the
+  #    coord names the REPOSITORY, not the installed unit.
+  #      [plugins.tla-spec-dev]
+  #      source = "github:haydenrear/tla-spec-dev-plugin"
+  # 2. Point at the project home FIRST -- resolve writes whatever
+  #    SKILL_MANAGER_HOME names, and before a local home exists that is the
+  #    operator's global one.
+  export SKILL_MANAGER_HOME=<repo>/.skill-manager
+  skill-manager project register --project-dir <repo>
+  skill-manager project resolve  --project-dir <repo>
+  # 3. Materialize it as its OWN git checkout, which is what makes step 5 work.
+  skill-manager project sync --project-dir <repo> --checkout <unit>
+  # 4. Edit under <repo>/.skill-manager/plugins/<unit>/ (or skills/<unit>/) and
+  #    prove the fix against this repository, before/after.
+  # 5. Ship it to every project on every machine.
+  skill-manager unit publish <unit> --child-home <repo>/.skill-manager --ticket <T>
+  ```
+
+  So the epic agent has three doors, not two: a tracked repository file, a
+  gitignored home it can only sync one tier, and **a unit it can develop in
+  place and publish upstream**. Reach for the third whenever the finding is in a
+  skill, a reference page, a validator or a CLI the bundle ships — that is the
+  self-improvement loop, and declining to use it turns every recurrence into
+  another deferred row. Accumulate the wave's machinery fixes on one
+  `skill/<ticket>-<unit>` branch and raise the pull request against the unit's
+  trunk as the epic closes: the fix is live in the project home the moment you
+  make it, so this epic benefits immediately, and the PR becomes the record of
+  what the epic taught the bundle. Report it in this section either way —
+  `applied(<commit>)` when it is in the home, and name the PR once it is open. `skill-manager project sync` without `--checkout` will
+  not do: it reconciles the projection and leaves you unable to publish. The
+  mechanism, the tier model and what `unit publish` refuses when the unit is not
+  a checkout are specified in the `skill-manager` skill's
+  `references/projects.md`.
 
 That split is why this section belongs at a wave boundary rather than at
 finalization: the ticket worktrees are still standing and their authors are

@@ -15,10 +15,41 @@ will be judged by.
 Goals are agreed with the user at epic creation, alongside the deferment policy
 (`deferment.md`). Do not infer them from the codebase and do not default them.
 
+## One epic, one bounded product increment
+
+A **goal** is the outcome to decide; an **epic** is the bounded delivery unit
+that achieves one meaningful MVP increment toward it. A larger product goal
+may span several epics. An epic may carry several supporting measurable goals,
+but they must serve the same increment, not collect unrelated improvements.
+Describe the user, the usable end-to-end behavior they gain, the acceptance
+scenario, and what is explicitly deferred. A bug epic may instead restore a
+named product behavior or reliability property; state the affected user impact.
+
+Size the epic so its interacting changes can be reviewed, isolated and validated
+as one useful increment. During planning, identify scope likely to sustain a
+repair-and-revalidate loop: coupled surfaces changing together, unrelated user
+journeys, or faults visible only in slow final integration. Use prior bug
+attribution to inform that judgment. When asked for an overly broad increment,
+recommend a smaller first epic and a second epic, with useful acceptance
+scenarios, clear boundaries and an order that reduces the interactions under
+test. Reassess when scope grows or repairs keep introducing new failures.
+Review and validation are sources of acceleration: improve failure isolation,
+rerun from the broken node where valid, and add faster intermediate assertions.
+Do not split into technical fragments that provide no meaningful outcome.
+
+Ticket validation covers the affected slice and its dependency closure. The
+integrated full graph and one manual product-testing phase belong at the end
+of the epic (`finalize.md` §2–2c). A passing ticket is evidence for that slice;
+the final graph plus manual acceptance decides the delivered increment.
+
+Right-sizing includes the cost of reaching validated acceptance, not just the
+first full run. Use `validation-review.md` for loop diagnosis, review
+triggers, architectural alternatives and delivery-velocity trends across epics.
+
 ## What counts as a goal
 
-A goal is a specific, falsifiable claim about the program after the epic, with
-a named instrument that decides it. Write goals as outcomes, not as work.
+An epic goal is a specific, falsifiable claim about the program after this
+increment, with a named instrument that decides it. Write goals as outcomes, not as work.
 
 | Not a goal | Goal |
 | --- | --- |
