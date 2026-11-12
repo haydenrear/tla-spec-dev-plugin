@@ -10,9 +10,11 @@ python3 test_graph/run-graphs.py          # materialise bindings, run all three 
 python3 test_graph/run-graphs.py --list   # classification only; runs nothing
 ```
 
-Three graphs are registered and all three run here — `specWorkflow`,
-`cliWorkflow`, `effectProviderExamples`. None is opt-in and none is dead, and
-`--list` says so rather than leaving it to be inferred. Verdicts are read from
+Five graphs are registered. Three run by default — `specWorkflow`,
+`cliWorkflow`, `effectProviderExamples` — and two are opt-in, `sktSurface` and
+`sktHooks`, because their pinned-interpreter matrix may download CPython through
+uv (`net:external`). None is dead, and `--list` prints each classification and
+its reason rather than leaving it to be inferred. Verdicts are read from
 each run's own `summary.json`; a graph with no fresh report is UNDECIDED, not
 green. The command always exits 0: it reports, it does not gate.
 
@@ -23,13 +25,18 @@ green. The command always exits 0: it reports, it does not gate.
 # bound to (a project or worktree `.skill-manager`), and only that copy matches
 # the units this checkout was resolved against. See
 # references/runtime_requirements.md, "Which Skill Manager home those tools come from".
-"$SKILL_MANAGER_HOME"/skills/test-graph/scripts/discover.py specWorkflow
-"$SKILL_MANAGER_HOME"/skills/test-graph/scripts/run.py specWorkflow
+"$SKILL_MANAGER_HOME"/plugins/tla-spec-dev/skills/test-graph/scripts/discover.py specWorkflow
+"$SKILL_MANAGER_HOME"/plugins/tla-spec-dev/skills/test-graph/scripts/run.py specWorkflow
 ```
 
-After SI-02 this repository carries the test-graph skill itself, so
-`skills/test-graph/scripts/run.py` is the copy that matches this checkout and is
-what `run-graphs.py` prefers.
+The graphs use the test-graph skill **installed in the home** (contained in the
+`tla-spec-dev` plugin), not the in-repo `skills/test-graph` source.
+`provider-bindings.json` declares only the `skill-root` candidate, so the runner
+you invoke decides which SDK the `build-logic`/`sdk`/`standard-nodes` links
+point at. Do not run `python3 skills/test-graph/scripts/run.py` here: that binds
+the graphs back to the working-tree copy. An edit to `skills/test-graph` reaches
+the graphs once it is merged and pulled into the home with
+`skt sync tla-spec-dev`.
 
 **Do not run `cd test_graph && ./gradlew <graph>` in a fresh worktree.**
 `settings.gradle.kts` includes the build `build-logic`, which is a *managed
@@ -71,6 +78,16 @@ The graph is intentionally external to the unit tests: it proves the CLI
 work when invoked from a real git-backed repository, including history movement,
 promotion, adapter/test merging, and cleanup after both passing and failing
 downstream graph paths.
+
+## Before changing a node: the architecture review
+
+A node is an oracle; change it with the care given to product code. The
+checklist and a worked review of *these* nodes — which ones are dangerous, who
+owns what, and the recommended changes, each tied to an observed failure — are
+in `skills/test-graph/references/graph-architecture-review.md` ("Worked review").
+The two nodes it ranks highest are `spec.workflow.failure_cleanup_probe` (below)
+and `spec.workflow.cleanup`, whose delete path is not yet guarded against an
+absent `repoPath` (`specs/results/deferred/ESD-03.yaml`, `ESD-03-DF-01`).
 
 ## The nested probe build must own every process it starts
 

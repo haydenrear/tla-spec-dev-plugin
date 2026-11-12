@@ -151,6 +151,97 @@ expand to the deeper architectural/options review when its triggers fire. Those
 triggers also apply between waves and during finalization, independently of the
 user's regular review cadence. Review effort should scale with unresolved risk.
 
+### Running a milestone's graphs: `scripts/milestone.py`
+
+When the wave's ticket-scoped evidence is in and you want the milestone's
+graphs run together, run them with the script, not a hand-kept `milestone.sh`.
+The repository declares which graphs make a milestone in
+`<repo>/epic-workflow.toml` (or `--config` / `MILESTONE_CONFIG`):
+
+```toml
+[milestone]
+default = ["cliWorkflow"]   # run first
+shared  = ["loadTest"]      # run only after every default graph is green
+runner  = "skills/test-graph/scripts/run.py"   # optional; else found in the home
+test_graph_root = "test_graph"                 # optional; passed to run.py -R
+lock    = "build/milestone.lock"               # optional
+```
+
+```bash
+python3 <git-epic-workflow>/scripts/milestone.py            # default, then shared
+python3 <git-epic-workflow>/scripts/milestone.py loadTest   # targeted rerun
+```
+
+- It holds one lock (pid, host, start time). A dead owner's lock is reclaimed
+  and the reclaim is printed. A lock held by an **ancestor** of the caller is
+  refused at once (exit 2), never waited on: that wait was a 4.1 h deadlock.
+  Another live owner is refused too.
+- The verdict per graph is read from the `outcome.json` that `run.py` prints
+  last. No `outcome.json`, or a graph absent from it, or a runner that cannot
+  start counts as **errored**.
+- Shared graphs are skipped (`not_run`) while default is not green. A targeted
+  rerun of a shared graph alone checks the last recorded milestone
+  (`build/milestone-last.json`). The hint must resolve to a hash-bound immutable
+  terminal record and its unchanged nonempty passed SDK outcome. Commit, dirty
+  source, configuration, declared inputs, actual executable bytes, selected
+  runtime environment and architecture must match. Source/input changes during
+  the default phase invalidate admission before shared starts.
+- It prints a per-graph table and exits 0 passed, 1 failed or not run, 3
+  errored with nothing failed, 2 refused. A config with no graphs is refused,
+  not green.
+- `--force` or `SKILL_GATES=off` overrides every gate: it takes over a live
+  lock, runs unlocked under an ancestor's, runs shared graphs although default
+  is red, and lets an empty milestone exit 0 with a warning.
+
+### Phase environment and evidence utilities
+
+The same graph may occur in both sets. Use `--set default` or `--set shared`
+when selecting one phase. Each invocation retains unique `start.json`, raw
+phase stdout/stderr (exclusive mode 0600), prior hint and immutable `result.json` under
+`build/milestone-runs/`; `milestone-last.json` is only a cache hint. Keep the
+original reports and failure artifacts. Streams are persisted as bytes while the
+runner executes and teed live; terminal rows seal path, byte count and SHA-256.
+An interrupted attempt retains the emitted stream files even without a terminal
+result. Keep these raw files private; publish sanitized references and summaries.
+A forced run never authorizes normal
+cached shared admission. Missing or empty node observations are infrastructure
+errors; blocked shared graphs remain `not_run` with the cause.
+
+```toml
+[milestone.environment.default]
+LOAD_MODE = "default"
+[milestone.environment.shared]
+LOAD_MODE = "shared"
+[milestone.identity]
+paths = ["corpus-receipt.json", "toolchain-receipt.json"]
+tools = ["java", "uv"]
+environment = ["JAVA_HOME", "DATASET_VERSION"]
+```
+
+Declare compact immutable receipts for large external inputs; directory
+fingerprinting is bounded and external directories are refused. Tools resolve
+through the invocation PATH and their bytes are hashed. No absent input may be
+presented as a measured result.
+
+`evidence.py claims <input.json>` validates and renders a nonempty `claims`
+list. Each row has `id`, `verdict` (`met`, `missed`, or `unmeasured`), measured
+observation, baseline, target and hash-bound `evidence` paths. Unmeasured rows
+require `reason`; empty observations or criteria and nonfinite numbers cannot
+render as met. Zero and false are valid observations. This renders qualified
+claims; it does not invent comparisons or measurements.
+
+Before scheduling a product repair, run `evidence.py admit-repair <input.json>`.
+Require caller attribution `category: product`, owner, model anchor, reproducer
+argv and a SHA-bound terminal red. Environment/apparatus failures cannot grant
+product-repair admission. Preserve the red artifact independently of admission.
+
+Test Graph's `clean.py` keeps validation reports, sweeps, milestone state and
+registered `--retain` paths. It refuses a live milestone lock, never moves
+retained files and invokes only root `:clean` with explicit disposable targets.
+Subproject outputs remain outside this root cleanup. Inspect with `--dry-run`;
+register any additional retained root before cleaning. Partial Gradle failures
+remain nonzero and leave the retained originals in place.
+
 ## 2. When the review happens
 
 **Default: at every wave boundary, and it is a gate.** After the last PR of
@@ -239,6 +330,13 @@ Rank, highest first:
    A small production diff behind a semantic change is a hot spot even when the
    line count says otherwise.
 5. **Anything a deferred finding already points at.**
+6. **A changed graph node, fixture, runner or oracle/recovery contract.** Review
+   it beside the product change it judges, with test-graph's
+   `references/graph-architecture-review.md` sections for that contract. A
+   passing graph is evidence to assess, not authority over its own correctness.
+
+Start from each PR's `## Review input` hot spots; check the evidence it cites
+was produced on this tip, by the home and runner copy it names.
 
 Keep it to about seven rows. Each row: the location, why it is hot, and the one
 question the reviewer should ask about it.
@@ -328,7 +426,11 @@ Draw from:
   ticket predicted, and the prediction was the design;
 - pending backlog entries at `severity: major`;
 - order- or concurrency-sensitive code that two tickets in one wave introduced
-  independently.
+  independently;
+- **validation-specific bugs**: a green that never exercised the change, a red
+  the instrument produced, effects outside the node's report directory, a replay
+  that reuses stale context (spec-double-2 `references/bug_attribution.md` §6,
+  §6a; the checklist above).
 
 Each row: the location, why it is suspicious, and the cheapest experiment that
 would settle it. Label a row with no reproduction as a suspicion in the row
@@ -466,7 +568,9 @@ Look for evidence the wave produced, not for wishes:
   `unit publish` rather than stopping at this one project home.
 
 Each row: what was observed → what shape it suggests → which door it ships
-through (`unit publish`, plan amendment, new issue) → rough cost. Recommend;
+through (`unit publish`, plan amendment, new issue) → rough cost → owner and
+disposition (scheduled as <ticket or issue>, deferred, or declined with a
+reason). A recommendation with no owner is routed, not consumed. Recommend;
 do not implement. A review that starts changing things is no longer a review,
 and the wave it was reviewing has moved underneath it.
 
@@ -490,6 +594,14 @@ One place where the schedule and the defect ledger are read together:
   the evaluation ticket. Say plainly when the trend suggests the target will be
   missed; that is a decision the user can still act on cheaply now and cannot
   act on at finalization.
+- **Delivery velocity and step size** — the delivery-velocity section
+  `validation-review.md` (*Deeper review*) asks for, placed here. A few lines,
+  `unknown` where nothing was recorded: reviewer and verifier model and
+  version; the scope items in this batch; escapes with severity; reds by origin, with product and validation repair
+  cost kept apart; whether review coverage supported this batch size; and
+  hold, increase or decrease, with the override that drove it
+  (`step-sizing.md` §6). Collect the delivery lines from the PR bodies rather
+  than re-deriving them. The finalizer compares these with the plan's estimate.
 - **What gets more expensive if deferred** — a hot spot two more tickets are
   scheduled to write, a goal whose baseline is still `unmeasured`, a unit edit
   reconciled into the project home that nobody has decided to publish.

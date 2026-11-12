@@ -167,7 +167,10 @@ keys before dispatch, and validate each assignment against its plan entry.
   scaffolding, author issues through `git-issue`, record the deferment policy
   and review cadence, and validate every rendered assignment with
   `scripts/validate_assignment.py` — run with `uv run --script`, never
-  `python3` — before handing out its URL.
+  `python3` — before handing out its URL. `scripts/census.py` keeps the epic's
+  one deferred ledger and runs the closure census (`references/deferment.md`);
+  `scripts/milestone.py` runs a milestone's graphs under one lock
+  (`references/human-review.md`).
 - **Work an epic issue:** read the issue before touching git; on the markers
   follow `references/epic-ticket.md`.
 - **Integrate and review a wave:** merge in promotion order, reconcile each
@@ -208,8 +211,10 @@ keys before dispatch, and validate each assignment against its plan entry.
 the role the whole loop narrows at. Your reading path, your own inbox
 (`specs/results/deferred/EPIC-AGENT.yaml`, which has held one row ever), and how
 the other three roles see what you did with their findings are in the
-spec-double-2 skill's `references/agent_roles.md` § epic. Nothing detects your
-role; you arrive by reading.
+spec-double-2 skill's `references/agent_roles.md` § epic. Its § *Evidence
+routing* names the bounded risk evidence you read at planning, at each review
+point and at close, and who consumes what you write. Nothing detects your role;
+you arrive by reading.
 
 ## Reference map
 
@@ -222,4 +227,6 @@ role; you arrive by reading.
 | The front door and its five miss cases; homes; ledger; sweep | `references/worktree-lifecycle.md` |
 | Validate, promote, close, and open the epic PR | `references/finalize.md` |
 | Classify, defer, batch, and triage failure cases | `references/deferment.md` |
+| Size a wave from review and verification capacity; hold, increase or decrease at a review | `references/step-sizing.md` |
+| A repair loop that is not converging; short and deep reviews; valid targeted reruns | `references/validation-review.md` |
 | Whether a ticket home's `declared-only` artifacts need rebuilding | `skills/skt/references/derived-artifacts.md`; `references/plan-and-schedule.md` §2 has the fallback |
