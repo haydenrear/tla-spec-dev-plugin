@@ -148,10 +148,15 @@ commits and reads any evidence files the caller supplies.
 ```bash
 skt agent run review --base origin/main --head HEAD --evidence step-report.md
 skt agent run regress <id> <graph> --profile graph-runner
+skt agent findings                      # per role and model: saves, mistakes, misses
+skt agent dispose <row-id> confirmed|refuted|duplicate
 ```
 
-See `references/workflow-agents.md` for profile selection, dry runs, evidence
-and how a plugin contributor adds another role.
+**Dispose every row a subagent proposed** once you have checked it, and record
+a `skt agent miss` when a later channel finds a defect the agent covered.
+Without that record nobody can tell whether a subagent saves work or creates it.
+See `references/workflow-agents.md` for profile selection, dry runs, evidence,
+what is sent to the provider, and how a plugin contributor adds another role.
 
 ## Handing graph runs to a small model
 

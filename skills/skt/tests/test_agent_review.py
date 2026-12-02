@@ -26,10 +26,15 @@ def test_failed_episode_cannot_issue_clean_verdict():
 def test_review_pins_inputs_and_records_missing_evidence(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     subprocess.run(["git", "init", "-q"], check=True)
-    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base", "--allow-empty"], check=True)
+    (tmp_path / "caller.py").write_text("def caller():\n    return 1\n")
+    subprocess.run(["git", "add", "caller.py"], check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base"], check=True)
     def stub(binary, attempt, request, base_url, timeout, config, **options):
-        assert request["allowTools"] == ["Read"]
-        assert not (Path(request["workingDirectory"]) / ".git").exists()
+        assert request["allowTools"] == ["Read", "Grep", "Glob"]
+        work = Path(request["workingDirectory"])
+        # unchanged source the diff does not show is there to trace; version control is not
+        assert (work / "caller.py").read_text().startswith("def caller")
+        assert not (work / ".git").exists()
         return {"outcome": "succeeded", "response": '{"findings":[],"gaps":[]}', "executionId": "e"}, "url"
     monkeypatch.setattr(review, "run_episode", stub)
     monkeypatch.setattr(review, "find_meta_harness", lambda _: "stub")
@@ -117,3 +122,77 @@ run_episode(str(Path('fixture-client').resolve()),Path.cwd(),{'timeoutSeconds':3
         if owner.poll() is None:
             owner.kill()
             owner.wait()
+
+
+def _git_repo(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    subprocess.run(["git", "init", "-q"], check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base", "--allow-empty"],
+                   check=True)
+
+
+def test_text_only_review_records_the_missing_source_as_a_gap(tmp_path, monkeypatch, capsys):
+    _git_repo(tmp_path, monkeypatch)
+    monkeypatch.setattr(review, "run_episode", lambda *a, **k: (
+        {"outcome": "succeeded", "response": '{"findings":[],"gaps":[]}', "executionId": "e"}, "url"))
+    monkeypatch.setattr(review, "find_meta_harness", lambda _: "stub")
+    assert cli.main(["agent", "run", "review", "--base", "HEAD", "--head", "HEAD", "--transport", "http"]) == 3
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "incomplete" and review.SOURCE_GAP in result["gaps"]
+
+
+def test_review_provenance_rows_and_ledger_track_saves_mistakes_and_misses(tmp_path, monkeypatch, capsys):
+    _git_repo(tmp_path, monkeypatch)
+    replies = iter([
+        '{"findings":[{"location":"a.py:3","finding":"guard removed"},'
+        '{"location":"b.py:9","finding":"wrong default"}],"gaps":["no test for c"]}',
+        "not json at all",
+    ])
+    monkeypatch.setattr(review, "run_episode", lambda *a, **k: (
+        {"outcome": "succeeded", "response": next(replies), "executionId": "e",
+         "usage": {"total_tokens": 120}}, "url"))
+    monkeypatch.setattr(review, "find_meta_harness", lambda _: "stub")
+    args = ["agent", "run", "review", "--base", "HEAD", "--head", "HEAD", "--model", "ACP_small"]
+    assert cli.main(args) == 1
+    first = json.loads(capsys.readouterr().out)
+    assert first["provenance"]["model"] == "ACP_small" and first["provenance"]["transport"] == "acp"
+    assert first["provenance"]["tokens"] == 120
+    ids = [row["id"] for row in first["rows"]]
+    assert [row["kind"] for row in first["rows"]] == ["CATCH", "CATCH", "BLIND"]
+    assert cli.main(args) == 3          # an unusable reply is the agent's mistake
+    second = json.loads(capsys.readouterr().out)
+    assert second["agent_errors"] and not second["rows"]
+
+    assert cli.main(["agent", "dispose", ids[0], "confirmed"]) == 0
+    assert cli.main(["agent", "dispose", ids[1], "refuted", "--note", "default is intended"]) == 0
+    assert cli.main(["agent", "dispose", "REVIEW-nope-1", "confirmed"]) == 2
+    assert cli.main(["agent", "miss", "review", first["attempt"], "--channel", "test-graph",
+                     "--note", "null head not handled"]) == 0
+    capsys.readouterr()
+    assert cli.main(["agent", "findings", "--json"]) == 0
+    totals = json.loads(capsys.readouterr().out)["totals"]
+    assert len(totals) == 1
+    t = totals[0]
+    assert (t["role"], t["model"], t["attempts"]) == ("review", "ACP_small", 2)
+    assert (t["proposed"], t["saves"], t["refuted"], t["agent_errors"], t["mistakes"], t["pending"], t["misses"]) \
+        == (3, 1, 1, 1, 2, 1, 1)
+    assert cli.main(["agent", "findings"]) == 0
+    text = capsys.readouterr().out
+    assert "MISSED" in text and "AGENT-ERROR" in text and "refuted" in text
+    assert not subprocess.check_output(["git", "status", "--porcelain"]).strip()
+
+
+def test_review_has_its_own_default_timeout_and_discloses_data_transfer(tmp_path, monkeypatch, capsys):
+    _git_repo(tmp_path, monkeypatch)
+    assert cli.main(["agent", "run", "review", "--base", "HEAD", "--head", "HEAD", "--dry-run"]) == 0
+    attempt = Path(capsys.readouterr().out.strip())
+    assert json.loads((attempt / "request.json").read_text())["timeoutSeconds"] == 1800
+    with pytest.raises(SystemExit):
+        cli.main(["agent", "run", "review", "--help"])
+    assert "unredacted" in capsys.readouterr().out
+
+
+def test_regress_role_help_names_its_own_usage(capsys):
+    assert cli.main(["agent", "run", "regress", "--help"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("usage: skt agent run regress <run-id>") and "adopt" not in out.split("\n")[0]

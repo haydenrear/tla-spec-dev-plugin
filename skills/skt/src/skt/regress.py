@@ -145,9 +145,14 @@ def repository_carries_a_home(start: str | Path = ".") -> bool:
     return (main / HOME_DIR).is_dir() or (main / "skill-project.toml").is_file()
 
 
-def home_gap(worktree: str | Path) -> str | None:
-    """What a worktree is missing to run graphs out of its own home, or None."""
-    home = Path(worktree) / HOME_DIR
+def home_gap(worktree: str | Path, home: str | Path | None = None) -> str | None:
+    """What a worktree (or the home selected for its episode) lacks to run graphs, or None."""
+    if home is not None:
+        home = Path(home)
+        if not home.is_dir():
+            return f"the selected skill home {home} does not exist"
+    else:
+        home = Path(worktree) / HOME_DIR
     if not home.is_dir():
         return f"{worktree} has no skill home ({HOME_DIR}/)"
     if not any((home / runner).is_file() for runner in RUNNER_IN_HOME):
@@ -327,7 +332,8 @@ def adopt(worktree_dir: str, run_id: str | None = None, test_graph_root: str | N
 
 # --------------------------------------------------------------- resolution
 
-def find_runner(run: dict, explicit: str | None = None, start: str | Path = ".") -> Path:
+def find_runner(run: dict, explicit: str | None = None, start: str | Path = ".",
+                home: str | Path | None = None) -> Path:
     """The test-graph skill's ``run.py``.
 
     Preferred order: the flag, the environment, the copy inside the tree
@@ -337,6 +343,8 @@ def find_runner(run: dict, explicit: str | None = None, start: str | Path = ".")
     session can see. The tree's home must beat SKILL_MANAGER_HOME and the
     main checkout's home: their runner relinks test_graph/{build-logic,sdk,
     standard-nodes} to themselves and every node errors at describe.
+    A home selected for the episode (``--skill-home`` or a profile) is the
+    one the agent launches with, so it comes before every other home.
     """
     candidates: list[Path] = []
     for value in (explicit, os.environ.get("SKT_REGRESS_RUNNER")):
@@ -344,7 +352,7 @@ def find_runner(run: dict, explicit: str | None = None, start: str | Path = ".")
             candidates.append(Path(value).expanduser())
     tree = Path(run["worktree"])
     candidates.append(tree / "skills" / "test-graph" / "scripts" / "run.py")
-    homes: list[Path] = [tree / ".skill-manager"]
+    homes: list[Path] = ([Path(home)] if home else []) + [tree / ".skill-manager"]
     if os.environ.get("SKILL_MANAGER_HOME"):
         homes.append(Path(os.environ["SKILL_MANAGER_HOME"]))
     homes += [_main_worktree(start) / ".skill-manager", Path.home() / ".skill-manager"]
@@ -864,6 +872,19 @@ def attribution_gaps(agent_report: dict | None, reds: list[dict]) -> list[str]:
     return gaps
 
 
+def claimed_status_errors(agent_report: dict | None, rows: list[dict]) -> list[str]:
+    """Graph statuses the agent reported that the graph runs' own reports contradict."""
+    actual = {r["graph"]: r["status"] for r in rows}
+    errors = []
+    for claim in (agent_report or {}).get("graphs") or []:
+        if not isinstance(claim, dict) or claim.get("graph") not in actual:
+            continue
+        said, was = claim.get("status"), actual[claim["graph"]]
+        if said == "passed" and was != "passed":
+            errors.append(f"claimed {claim['graph']} passed; its reports say {was}")
+    return errors
+
+
 def read_trace(evidence: Path) -> dict | None:
     """What the agent did, from meta-harness's own event log. None when there is none."""
     logs = sorted(evidence.glob("*/events.jsonl")) if evidence.is_dir() else []
@@ -1026,17 +1047,19 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
             f"no test graph project at {record['test_graph_root']}",
             fix=f"skt regress close {run_id}, then `skt regress new <ref> --test-graph-root <dir>`",
         )
-    if not runner and not os.environ.get("SKT_REGRESS_RUNNER") and record.get("home") != "none" \
-            and repository_carries_a_home(start):
+    selected_home = (plan or {}).get("settings", {}).get("skill_home")
+    if not runner and not os.environ.get("SKT_REGRESS_RUNNER") and (
+            selected_home or (record.get("home") != "none" and repository_carries_a_home(start))):
         # Checked here, before an agent is started: a missing home used to
         # surface as every node erroring at describe, attributed to the code.
-        gap = home_gap(record["worktree"])
+        # The home checked is the one the episode will launch with.
+        gap = home_gap(record["worktree"], selected_home)
         if gap:
             raise RegressError(
                 f"this run cannot execute a graph: {gap}",
                 fix=f"skt regress close {run_id}, then from the development checkout: skt regress adopt",
             )
-    runner_path = find_runner(record, runner, start)
+    runner_path = find_runner(record, runner, start, selected_home)
     registered = discover_graphs(runner_path, record["test_graph_root"])
     if all_graphs:
         if not registered:
@@ -1152,8 +1175,19 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
     if attribution:
         write_attribution_yaml(attempt_dir / "attribution.yaml", record, attempt_no, attribution)
     if changed:
-        contents = _sibling("regress_batch").patch(record["worktree"], record["sha"], "HEAD")
+        batch = _sibling("regress_batch")
+        # Uncommitted edits are part of what the owner must inspect; acceptance
+        # still refuses them (`fixes.uncommitted`).
+        contents = (batch.working_patch(record["worktree"], record["sha"], changes["untracked"])
+                    if changes["uncommitted"] else batch.patch(record["worktree"], record["sha"], "HEAD"))
         (attempt_dir / "fixes.patch").write_bytes(contents)
+    agent_errors = list(gaps) + claimed_status_errors(agent_report, rows)
+    if report_problem and agent_started:
+        agent_errors.append(report_problem)
+    if this_attempt["files"] and not fix:
+        agent_errors.append("changed the tree in a report-only run")
+    if trace and trace.get("wait_tools"):
+        agent_errors.append(f"used a wait tool ({', '.join(trace['wait_tools'])}) and stalled")
 
     result = {
         "id": record["id"],
@@ -1178,6 +1212,8 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         "graph_sources": registered,
         "candidate_head": _git(["rev-parse", "HEAD"], record["worktree"]),
         "attribution_gaps": gaps,
+        "agent_errors": agent_errors,
+        "provenance": _sibling("agent_ledger").provenance(plan or {"settings": {"model": model, "transport": "acp"}}, episode),
         "episode": {k: episode.get(k) for k in
                     ("outcome", "error", "executionId", "conversationId", "durationMillis", "usage")},
         "agent_report": str(report_path) if agent_report else None,
@@ -1186,6 +1222,15 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         "duration_seconds": round(time.time() - started),
     }
     (attempt_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+    ledger_rows = [{"id": f"REGRESS-{record['id']}-{attempt_no}-{index}", "kind": "CATCH",
+                    "channel": "test-graph", "graph": row.get("graph"), "node": row.get("node"),
+                    "origin": row.get("origin"), "area": row.get("area"), "effect": row.get("effect"),
+                    "fix": row.get("fix"), "verification": row.get("verification")}
+                   for index, row in enumerate(attribution, 1)]
+    _sibling("agent_ledger").record_attempt(
+        "regress", f"{record['id']}-{attempt_no}", verdict, ledger_rows, agent_errors, result["provenance"],
+        start, run=record["id"], sha=record["sha"], graphs=graphs, mode=result["mode"],
+        cost_usd=(trace or {}).get("cost_usd"))
     record["attempts"].append({"attempt": attempt_no, "verdict": verdict, "graphs": graphs, "model": model})
     _save_run(record)
 
@@ -1221,6 +1266,10 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         print(f"  attribution    {len(attribution)} row(s): {attempt_dir / 'attribution.yaml'}")
     for gap in gaps:
         print(f"  ATTRIBUTION GAP  {gap}")
+    for error in agent_errors[len(gaps):]:
+        print(f"  AGENT ERROR    {error}")
+    if attribution:
+        print(f"  dispose        skt agent dispose REGRESS-{record['id']}-{attempt_no}-<n> confirmed|refuted|duplicate")
     if agent_started is False:
         print("  AGENT DID NOT START  the trace holds no tool call and no message from the agent.\n"
               "                 Do not rerun as it is.\n"

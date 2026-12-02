@@ -9,8 +9,8 @@ from pathlib import Path
 from .episode import AgentError
 
 
-def git(repo, *args, data=None):
-    proc = subprocess.run(["git", *args], cwd=repo, input=data, capture_output=True)
+def git(repo, *args, data=None, env=None):
+    proc = subprocess.run(["git", *args], cwd=repo, input=data, capture_output=True, env=env)
     if proc.returncode:
         raise AgentError(proc.stderr.decode(errors="replace").strip() or f"git {args[0]} failed")
     return proc.stdout
@@ -19,6 +19,23 @@ def git(repo, *args, data=None):
 def patch(repo, base, head):
     return git(repo, "diff", "--binary", "--full-index", "--no-color", "--no-ext-diff",
                "--no-textconv", base, head, "--")
+
+
+def working_patch(repo, base, untracked):
+    """``patch`` against the working tree: staged, unstaged and the given untracked files.
+
+    A scratch index keeps the checkout's own index untouched.
+    """
+    import os
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="skt-patch-") as scratch:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(scratch) / "index")}
+        git(repo, "read-tree", "HEAD", env=env)
+        git(repo, "add", "-u", env=env)
+        if untracked:
+            git(repo, "add", "-f", "--", *untracked, env=env)
+        return git(repo, "diff", "--cached", "--binary", "--full-index", "--no-color", "--no-ext-diff",
+                   "--no-textconv", base, "--", env=env)
 
 
 def verify_rows(rows, record, registered):
@@ -148,6 +165,8 @@ def decide(record, owner, accept, reject):
     commit = prior.get("commit")
     base = record["sha"]
     if accept:
+        if result.get("fixes", {}).get("patch") and not changes.is_file():
+            raise AgentError("the attempt recorded a candidate patch that is missing; reject this batch")
         fix_heads = set()
         for attempt in attempts:
             info = json.loads((attempt / "result.json").read_text())
@@ -187,6 +206,9 @@ def decide(record, owner, accept, reject):
                                           owner=str(owner), branch=branch))
             git(owner, "merge", "--ff-only", commit)
     atomic_json(receipt, dict(status=choice, digest=token, commit=commit))
+    from .agent_ledger import append
+    append({"event": "decision", "role": "regress", "attempt": f"{record['id']}-{latest.name.removeprefix('attempt-')}",
+            "value": choice, "digest": token, "commit": commit}, owner)
     print(f"{choice} {token}; evidence kept in {state}")
     return True
 

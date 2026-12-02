@@ -8,11 +8,60 @@ For review, pass `--base` and `--head` and repeat `--evidence FILE` for the
 ticket, wave or regression evidence to include. The CLI resolves both commits
 and supplies the diff and evidence text to the reviewer. Only supply inputs
 appropriate for the selected provider. A missing file becomes a coverage gap.
-The ACP reviewer requests the meta-harness read-only tool list. A compatible
-text-only backend receives the same inputs directly. A review uses a temporary
-working directory. Its JSON report records the revisions, execution ID,
-findings, gaps and evidence location. Exit 0 means clean, 1 means findings,
-2 indicates invalid input and 3 indicates an incomplete review.
+The ACP reviewer works in a temporary copy of the head tree without `.git`
+and gets only `Read`, `Grep` and `Glob`, so it can trace unchanged callers,
+callees and tests. A text-only backend receives the same inputs directly; it
+cannot read the tree, and the review records that as a coverage gap, so it is
+never `clean`. Its JSON report records the revisions, execution ID, findings,
+gaps, evidence location and `provenance` (model, profile, transport, tokens).
+Exit 0 means clean, 1 means findings, 2 indicates invalid input and 3
+indicates an incomplete review. Review's default timeout is 1800 seconds;
+pass `--timeout` for a large diff.
+
+**What leaves the machine.** The diff, every `--evidence` file and, for ACP,
+whatever the reviewer reads from the pinned tree go to the provider the model
+routes to, unredacted. A regress agent sends what it reads in the worktree and
+graph output. `skt-agents.toml` selects the harness binary and its
+configuration, so treat that file like code: run only a project's profiles
+you trust.
+
+## What the subagents are worth: `skt agent findings`
+
+Every episode of either role appends one `attempt` record to
+`<git common dir>/skt-agent/ledger.jsonl`. The file outlives `skt regress
+close` and every worktree. Each record holds the provenance and three things:
+
+- **rows**: candidate findings, already in the attribution shape
+  (`bug_attribution.md` §4). Regress rows are `REGRESS-<run>-<attempt>-<n>`
+  with `channel: test-graph`. Review rows are `REVIEW-<attempt>-<n>` CATCHes
+  (`channel: independent-review`) plus `REVIEW-<attempt>-G<n>` BLINDs for the
+  reviewer's own coverage gaps.
+- **agent errors**: mistakes skt detects in the agent's output without a
+  judge. These are a red left with no attribution row, an attribution row that
+  cites nothing verifiable, a graph claimed `passed` that its reports
+  contradict, a missing or unreadable report, a tree change in a report-only
+  run, a wait tool, or an unusable review reply.
+- **the owner's batch decision** for a regression batch (`skt regress close
+  --accept|--reject`).
+
+The owner adds the two things only a person can know:
+
+```bash
+skt agent dispose REVIEW-k3x9-1 confirmed      # a real defect nobody else had: a save
+skt agent dispose REVIEW-k3x9-2 refuted --note "the default is intended"   # an agent mistake
+skt agent dispose REGRESS-r1-2-1 duplicate     # real, but another channel already had it
+skt agent miss review attempt-k3x9 --channel test-graph --note "null head not handled"
+```
+
+`miss` is for a defect a later channel found inside what the agent had
+covered: a reviewed diff, or a graph it ran. `skt agent findings` prints every
+attempt with its rows' dispositions, then one line per role and model:
+attempts, **saves** (confirmed), **mistakes** (refuted plus agent errors),
+duplicates, rows still pending, **misses** and tokens. Use `--json` to absorb
+the rows into an epic ledger. Copy each disposition as the row's
+`disposition:`. File a miss as a CATCH on the channel that caught it, with
+`missed_by: <role> <attempt>`. Pending rows count as neither save nor mistake.
+Dispose every row before you quote the totals.
 
 ## Configuration
 

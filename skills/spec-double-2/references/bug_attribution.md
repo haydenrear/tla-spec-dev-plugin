@@ -222,6 +222,21 @@ catch channel when the regression later becomes automated. Repairs rerun the
 affected dependency closure and the final integrated confirmation; the manual
 phase stays at epic finalization rather than recurring during every ticket.
 
+### Workflow subagent rows
+
+`skt agent run regress|review` proposes candidate rows already in this shape:
+`REGRESS-*` on `test-graph`, and `REVIEW-*` on `independent-review`, with
+`REVIEW-*-G*` BLINDs for the reviewer's own gaps. The local record in
+`<git common dir>/skt-agent/ledger.jsonl` holds each row's `disposition`
+(`confirmed`, `refuted` or `duplicate`). It also holds the agent errors skt
+detected and the misses (`skt agent findings`, skt's
+`references/workflow-agents.md`). When you absorb a row, keep its id and
+disposition. A refuted row stays in the ledger with its disposition. It is
+the subagent's mistake, so its `area` names the subagent, never the product.
+A defect a later channel finds inside what a subagent covered is a CATCH on
+that later channel with `missed_by: <role> <attempt>`. Those three counts,
+per role and model, are what say whether a subagent saves work.
+
 ### 4.1 The channel vocabulary, and its class
 
 **Ten tokens.** Seven are `CA-02`'s, unchanged and not relabelled. Three —

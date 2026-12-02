@@ -119,6 +119,13 @@ ledger (`bug_attribution.md` §4): `origin`, `area`, `channel: test-graph`,
   the validation-origin faults `step-sizing.md` §6 reads. They are charged to
   the instrument and never shrink the batch. Rows with `origin: product` that
   were escalated are the product escapes that do.
+- When you have checked a row, record your verdict: `skt agent dispose <row-id>
+  confirmed|refuted|duplicate`. A refuted row and every `AGENT ERROR` line are
+  the regression agent's mistakes. A defect that manual testing or review later
+  finds in a graph the agent reported green is a miss: `skt agent miss regress
+  <run>-<attempt> --channel <channel> --note "..."`. Quote `skt agent findings`
+  in the step report, so the next step size is chosen on whether the agent
+  saved work (`step-sizing.md`).
 
 ## What this does not replace
 

@@ -14,10 +14,13 @@ def add_options(parser):
     parser.add_argument("--skill-home", help="installed skill-manager home for this episode")
     parser.add_argument("--transport", choices=("acp", "http"), help="capabilities of the routed provider")
     parser.add_argument("--model", help="meta-harness model ID including its routing prefix")
-    parser.add_argument("--timeout", type=int, help="episode time limit in seconds (default 14400)")
+    parser.add_argument("--timeout", type=int, help="episode time limit in seconds (default 14400; review 1800)")
     parser.add_argument("--stall-timeout", type=int, help="private server idle limit (default 900, 0 disables)")
     parser.add_argument("--meta-harness", help="meta-harness executable (default $META_HARNESS_BIN or PATH)")
     parser.add_argument("--base-url", help="use a caller-owned meta-harness server")
+
+
+ROLE_DEFAULTS = {"review": {"timeout": 1800}}
 
 
 def resolve(role, root, args, *, model_env=None):
@@ -27,6 +30,8 @@ def resolve(role, root, args, *, model_env=None):
     defaults = {"model": "CLAUDE_haiku", "transport": "acp", "timeout": 14400,
                 "stall_timeout": 900, "base_url": None, "meta_harness": None,
                 "harness_config": None, "skill_home": None}
+    # A review reads one diff; a regression run may rerun graphs for hours.
+    defaults.update(ROLE_DEFAULTS.get(role, {}))
     values = dict(defaults)
     sources = dict.fromkeys(defaults, "role default")
     for key, var in (("model", model_env),

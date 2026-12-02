@@ -923,3 +923,89 @@ def test_close_revalidates_the_exact_reviewed_attribution(repo, tmp_path):
     path.write_text(path.read_text().replace('fix: "none"', 'fix: "deadbeef"'))
     token = skt(repo, "close", "r1").stdout.split("--accept ")[1].split()[0]
     assert "unknown commit" in skt(repo, "close", "r1", "--accept", token).stderr
+
+
+# ---- PR #298 review: patch contents, the selected home, a missing patch, the subagent ledger
+
+def test_uncommitted_edits_reach_the_inspected_patch_but_not_acceptance(repo, tmp_path):
+    record = new(repo)
+    harness = stub_harness(tmp_path, """
+        (Path(wt) / "test_graph" / "keep").write_text("edited, never committed\\n")
+        (Path(wt) / "test_graph" / "added.txt").write_text("new and untracked\\n")
+        write_summary("alpha", "passed")
+    """)
+    proc = skt(repo, "run", "r1", "alpha", "--fix", "--isolated", "local temp only",
+               "--meta-harness", str(harness), "--json")
+    result = json.loads(proc.stdout)
+    assert result["fixes"]["uncommitted"]
+    patch = Path(result["fixes"]["patch"]).read_text()
+    assert "edited, never committed" in patch and "new and untracked" in patch
+    # the checkout's own index is untouched by building that patch
+    assert subprocess.check_output(["git", "-C", record["worktree"], "diff", "--cached", "--name-only"]) == b""
+    refused = skt(repo, "close", "r1")   # nothing uncommitted can be accepted or discarded by close
+    assert refused.returncode == 2 and "uncommitted work" in refused.stderr
+
+
+def test_a_recorded_patch_that_went_missing_cannot_be_accepted(repo, tmp_path):
+    new(repo)
+    harness = stub_harness(tmp_path, f"""
+        write_summary("alpha", "failed")
+        commit("test_graph/fixture.txt", "fixed\\\\n")
+        write_summary("alpha", "passed")
+        agent_report.write_text(json.dumps({{"graphs": [], "attribution": [{ {**ROW, 'fix': 'none'}!r}]}}))
+    """)
+    proc = skt(repo, "run", "r1", "alpha", "--fix", "--isolated", "local temp only",
+               "--meta-harness", str(harness), "--json")
+    result = json.loads(proc.stdout)
+    Path(result["fixes"]["patch"]).unlink()
+    token = skt(repo, "close", "r1").stdout.split("--accept ")[1].split()[0]
+    refused = skt(repo, "close", "r1", "--accept", token)
+    assert refused.returncode == 2 and "candidate patch that is missing" in refused.stderr
+    assert not (repo / "test_graph/fixture.txt").exists()
+    assert skt(repo, "close", "r1", "--reject", token).returncode == 0
+
+
+def test_the_selected_skill_home_is_the_one_checked_and_searched(repo, tmp_path):
+    _carrying(repo)
+    assert skt(repo, "adopt", "--id", "h").returncode == 0
+    # the checkout's default home is healthy; the selected one is not usable
+    empty = tmp_path / "empty-home"
+    empty.mkdir()
+    refused = skt(repo, "run", "h", "alpha", "--dry-run", "--skill-home", str(empty))
+    assert refused.returncode == 2 and str(empty) in refused.stderr
+    # a runner that exists only in the selected home is found
+    import shutil
+    shutil.rmtree(repo / ".skill-manager")
+    (repo / "skills").rename(repo / "skills-moved")
+    selected = _home_with_runner(tmp_path / "selected")
+    (selected / "plugins/tla-spec-dev/skills/test-graph/scripts/discover.py").write_text("print('graph: alpha')\n")
+    ok = skt(repo, "run", "h", "alpha", "--dry-run", "--skill-home", str(selected))
+    assert ok.returncode == 0, ok.stderr
+    settings = json.loads((repo / ".git/skt-regress/h/attempt-1/graph.sh").parent.joinpath("settings.json").read_text())
+    assert settings["settings"]["skill_home"] == str(selected.resolve())
+    assert str(selected.resolve()) in (repo / ".git/skt-regress/h/attempt-1/graph.sh").read_text()
+
+
+def test_the_ledger_records_regress_rows_agent_errors_and_the_owner_decision(repo, tmp_path):
+    new(repo)
+    harness = stub_harness(tmp_path, f"""
+        write_summary("alpha", "failed")
+        agent_report.write_text(json.dumps({{
+            "graphs": [{{"graph": "alpha", "status": "passed"}}],
+            "attribution": [{ {**ROW, 'fix': 'none'}!r}]}}))
+    """)
+    proc = skt(repo, "run", "r1", "alpha", "--base-url", "http://localhost:7777",
+               "--meta-harness", str(harness), "--json")
+    assert proc.returncode == 1
+    result = json.loads(proc.stdout)
+    assert "claimed alpha passed; its reports say failed" in result["agent_errors"]
+    assert result["provenance"]["model"]
+    token = skt(repo, "close", "r1").stdout.split("--accept ")[1].split()[0]
+    assert skt(repo, "close", "r1", "--reject", token).returncode == 0
+    agent = lambda *a: subprocess.run([sys.executable, str(CLI), "agent", *a], cwd=repo,
+                                      capture_output=True, text=True)
+    assert agent("dispose", "REGRESS-r1-1-1", "refuted", "--note", "port was free").returncode == 0
+    summary = json.loads(agent("findings", "--json", "--role", "regress").stdout)
+    (t,) = summary["totals"]
+    assert (t["proposed"], t["refuted"], t["mistakes"], t["batch_rejected"]) == (1, 1, 1 + t["agent_errors"], 1)
+    assert t["agent_errors"] >= 1

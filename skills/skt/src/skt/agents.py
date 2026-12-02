@@ -1,7 +1,21 @@
 """Plugin workflow roles. Each role owns its inputs, brief and result handling."""
 import argparse
 
-from . import regress, review
+from . import agent_ledger, regress, review
+
+REGRESS_USAGE = """usage: skt agent run regress <run-id> (<graph>... | --all) [options]
+
+Runs the small-model regression agent on an existing regression run
+(`skt regress new|adopt` creates one). Options are those of `skt regress run`:
+  --fix --isolated TEXT   allow small fixes in a dedicated regress worktree
+  --instructions TEXT | --instructions-file FILE
+  --max-fix-lines N --max-fix-files N --max-runs N --max-attempts N
+  --env KEY=VALUE --runner PATH --json --dry-run
+  --profile --harness-config --skill-home --transport --model --timeout
+  --stall-timeout --meta-harness --base-url   (see references/workflow-agents.md)
+
+The brief, graph reports and logs the agent reads go to the configured model
+provider unredacted. Outcomes are recorded in `skt agent findings`."""
 
 
 def review_command(values, _regress_parser):
@@ -9,6 +23,9 @@ def review_command(values, _regress_parser):
 
 
 def regress_command(values, regress_parser):
+    if any(value in ("-h", "--help") for value in values):
+        print(REGRESS_USAGE)
+        return 0
     args = regress_parser.parse_intermixed_args(["run", *values])
     return regress.main(args)
 
@@ -32,3 +49,4 @@ def add_parser(sub, regress_parser):
     run.add_argument("role", choices=sorted(ROLE_COMMANDS))
     run.add_argument("inputs", nargs=argparse.REMAINDER)
     run.set_defaults(agent_command=lambda args: ROLE_COMMANDS[args.role](args.inputs, regress_parser))
+    agent_ledger.add_parsers(verbs)
