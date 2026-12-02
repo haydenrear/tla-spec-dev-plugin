@@ -931,6 +931,7 @@ def test_uncommitted_edits_reach_the_inspected_patch_but_not_acceptance(repo, tm
     record = new(repo)
     harness = stub_harness(tmp_path, """
         (Path(wt) / "test_graph" / "keep").write_text("edited, never committed\\n")
+        (Path(wt) / "skills" / "test-graph" / "scripts" / "discover.py").unlink()
         (Path(wt) / "test_graph" / "added.txt").write_text("new and untracked\\n")
         write_summary("alpha", "passed")
     """)
@@ -940,6 +941,7 @@ def test_uncommitted_edits_reach_the_inspected_patch_but_not_acceptance(repo, tm
     assert result["fixes"]["uncommitted"]
     patch = Path(result["fixes"]["patch"]).read_text()
     assert "edited, never committed" in patch and "new and untracked" in patch
+    assert "deleted file mode" in patch and "discover.py" in patch   # a deletion is part of the change
     # the checkout's own index is untouched by building that patch
     assert subprocess.check_output(["git", "-C", record["worktree"], "diff", "--cached", "--name-only"]) == b""
     refused = skt(repo, "close", "r1")   # nothing uncommitted can be accepted or discarded by close

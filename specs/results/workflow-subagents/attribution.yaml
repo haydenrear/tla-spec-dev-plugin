@@ -172,3 +172,206 @@
   pinned_by: "skills/skt/tests/test_agent_review.py::test_plugin_can_register_another_role_with_its_own_result_reader"
   pin_note: "test_roles_own_their_model_environment_names also covers punctuated and case-distinct role IDs."
   skill_change: none
+
+# ---- 2026-12-01, PR #298 review round (56cd87fa, 079e454e, 97eb77f5, and the
+# commit after it). Subagent rows cite their id in
+# <git common dir>/skt-agent/ledger.jsonl; `subagent:` records who proposed
+# the row and the owner's disposition, so saves, mistakes and misses can be
+# counted per role and model.
+- id: SA-PR-01
+  kind: CATCH
+  severity: major
+  channel: independent-review
+  channel_note: "Copilot code review on PR #298"
+  origin: product
+  area: "regress fixes.patch, uncommitted candidate edits"
+  observed: "fixes.patch was built from HEAD, so staged, unstaged and untracked edits the agent left were absent from the patch the owner inspects."
+  effect: "The owner could not see the reported candidate changes."
+  fix: "56cd87fa builds the patch from a scratch index over the working tree when the tree is uncommitted."
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_regress.py::test_uncommitted_edits_reach_the_inspected_patch_but_not_acceptance"
+  skill_change: none
+
+- id: SA-PR-02
+  kind: CATCH
+  severity: major
+  channel: independent-review
+  channel_note: "Copilot code review on PR #298"
+  origin: product
+  area: "regress preflight and runner discovery with --skill-home"
+  observed: "The selected home reached only the episode env; home_gap and find_runner inspected the default homes."
+  effect: "A runner only in the selected home was not found; an unusable selected home passed preflight."
+  fix: "56cd87fa; 97eb77f5 narrowed it so a tree that ships its own runner does not need one in the selected home."
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_regress.py::test_the_selected_skill_home_is_the_one_checked_and_searched"
+  skill_change: none
+
+- id: SA-PR-03
+  kind: CATCH
+  severity: major
+  channel: independent-review
+  channel_note: "Copilot code review on PR #298"
+  origin: product
+  area: "regress owner acceptance"
+  observed: "With fixes.patch missing but recorded, --accept skipped candidate validation and recorded an acceptance without applying the fix."
+  effect: "An acceptance receipt could exist for a fix that was never applied."
+  fix: "56cd87fa refuses; 97eb77f5 also warns in the inspect output."
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_regress.py::test_a_recorded_patch_that_went_missing_cannot_be_accepted"
+  skill_change: none
+
+- id: SA-PR-04
+  kind: CATCH
+  severity: major
+  channel: independent-review
+  channel_note: "Copilot code review on PR #298"
+  origin: product
+  area: "review episode inputs"
+  observed: "The reviewer's cwd was empty, so it could not trace callers, callees or tests the diff omits, yet could report clean."
+  effect: "Clean reviews could rest on context the reviewer never had."
+  fix: "56cd87fa pins a .git-free head tree with Read/Grep/Glob over ACP; a text-only review records the missing source as a gap."
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_review_pins_inputs_and_records_missing_evidence"
+  skill_change: none
+
+- id: SA-PR-05
+  kind: CATCH
+  severity: minor
+  channel: independent-review
+  channel_note: "owner's non-blocking review comment on PR #298 (four design notes)"
+  origin: product
+  area: "workflow-agent CLI surface: role help, data-transfer disclosure, review provenance, review timeout"
+  observed: "agent run regress --help showed legacy verbs; no statement that inputs go unredacted to the provider; review.json lacked model/profile/transport; review inherited the 4h timeout."
+  fix: "56cd87fa"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_review_has_its_own_default_timeout_and_discloses_data_transfer"
+  skill_change: "applied(56cd87fa)"
+
+- id: SA-GRAPH-02
+  kind: CATCH
+  severity: minor
+  channel: test-graph
+  channel_note: "sktSurface skt.workflow-agents, run 20261202-014235, both wrappers"
+  origin: product
+  introduced_by: "56cd87fa"
+  area: "skt agent findings --json totals"
+  observed: "Counters that were zero were absent (pending missing, not 0); the unit test passed because its pending count was 1."
+  effect: "A consumer reading totals['pending'] got a KeyError; zero read as unknown."
+  fix: "079e454e"
+  disposition: fixed
+  pinned_by: "test_graph/sources/skt_workflow_agents.py (counts saves, mistakes and misses)"
+  skill_change: none
+
+- id: SA-LIVE-01
+  kind: CATCH
+  severity: major
+  channel: operator-doing-the-work
+  channel_note: "first live CLAUDE_haiku review, execution 01a2346f-2025-76b0-b03c-46bf0143ace8; skt reported 'incomplete', the operator read episode.json"
+  origin: product
+  area: "review result reader (review.report)"
+  observed: "ACP joins the turn's agent messages, so a valid JSON review followed narration and json.loads rejected the whole reply."
+  effect: "Every live ACP review would be incomplete, and the ledger charged skt's defect to the agent as an error."
+  fix: "97eb77f5 takes the last object carrying findings and gaps; the false error was disposed `instrument`."
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_a_narrated_acp_reply_still_yields_its_review_object"
+  skill_change: none
+
+- id: SA-BLIND-01
+  kind: BLIND
+  channel: cross-implementation
+  area: "deterministic ACP/HTTP review transport fixtures (transports.json)"
+  could_not_have_caught: "SA-LIVE-01: every fixture backend returned bare JSON, so a narrated reply was never produced."
+  disposition: "live review now required before quoting review transport evidence"
+
+- id: SA-LIVE-02
+  kind: CATCH
+  severity: minor
+  channel: operator-doing-the-work
+  origin: product
+  area: "subagent provenance (agent_ledger.provenance)"
+  observed: "tokens recorded as null: meta-harness reports usage under summary.tokens/summary.cost, and `usage` is null."
+  fix: "97eb77f5"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_provenance_reads_usage_from_the_episode_summary"
+  skill_change: none
+
+- id: SA-LIVE-03
+  kind: CATCH
+  severity: major
+  channel: independent-review
+  channel_note: "live CLAUDE_haiku review attempt-8ueof8uc (reply recovered from episode.json; not a ledger row, see SA-LIVE-01)"
+  subagent: {role: review, model: CLAUDE_haiku, disposition: confirmed}
+  origin: product
+  introduced_by: "56cd87fa"
+  area: "subagent ledger keys"
+  observed: "Run ids default to sha[:10] and close removes state, so a recreated run reused attempt and row ids; the new run inherited the old run's verdicts."
+  fix: "97eb77f5 binds owner events to the attempt current when written."
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_a_reused_run_id_does_not_inherit_the_old_runs_verdicts"
+  skill_change: none
+
+- id: SA-LIVE-04
+  kind: CATCH
+  severity: minor
+  channel: independent-review
+  channel_note: "live CLAUDE_haiku review attempt-8ueof8uc, findings 2, 3 and 5"
+  subagent: {role: review, model: CLAUDE_haiku, disposition: confirmed}
+  origin: product
+  introduced_by: "56cd87fa"
+  area: "selected-home preflight vs the tree's runner; review read confinement docs; inspect output for a missing patch"
+  observed: "A selected home without a runner was refused although the tree's runner is what runs; docs claimed reads were confined to the pinned tree; the missing-patch refusal surfaced only on --accept."
+  fix: "97eb77f5"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_regress.py::test_a_selected_home_without_a_runner_is_fine_when_the_tree_ships_one"
+  skill_change: "applied(97eb77f5)"
+
+- id: SA-LIVE-05
+  kind: CATCH
+  channel: independent-review
+  channel_note: "live CLAUDE_haiku review attempt-8ueof8uc, finding 4"
+  subagent: {role: review, model: CLAUDE_haiku, disposition: refuted}
+  origin: UNDECIDED
+  area: "claimed_status_errors"
+  observed: "Claimed a passed claim for a graph with no reports goes unflagged; every requested graph gets a not_run row, so it is flagged."
+  disposition: "refuted: subagent mistake"
+  pinned_by: "skills/skt/tests/test_regress.py::test_a_passed_claim_for_a_graph_with_no_reports_is_an_agent_error"
+  skill_change: none
+
+- id: SA-LIVE-06
+  kind: CATCH
+  severity: major
+  channel: independent-review
+  channel_note: "ledger rows REVIEW-p_vfv5jt-1, -4, -5, -6, -7 (second live CLAUDE_haiku review, execution 01a2347d-04c0-7302-b030-2c2046f29568)"
+  subagent: {role: review, model: CLAUDE_haiku, disposition: confirmed}
+  origin: product
+  introduced_by: "56cd87fa"
+  area: "pinned review tree symlinks; BLIND rows counted as saves; silently dropped ledger lines; unvalidated miss channel; a patch-build failure losing the attempt"
+  observed: "See the five ledger rows; each was verified against the code before disposition."
+  fix: "the commit after 97eb77f5"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_a_confirmed_coverage_gap_is_not_a_save_and_damage_is_reported"
+  pin_note: "symlinks: test_review_pins_inputs_and_records_missing_evidence; patch-build failure is not pinned (needs a git fault injected mid-run)"
+  skill_change: "applied(workflow-agents.md)"
+
+- id: SA-LIVE-07
+  kind: CATCH
+  channel: independent-review
+  channel_note: "ledger rows REVIEW-p_vfv5jt-2, -3, -G7"
+  subagent: {role: review, model: CLAUDE_haiku, disposition: refuted}
+  origin: UNDECIDED
+  area: "find_runner precedence; regress provenance transport; eval harness verdict files"
+  observed: "Selected home is also the episode's SKILL_MANAGER_HOME, so runner and links agree; regress is ACP-only; the harness does write .eval verdicts."
+  disposition: "refuted: subagent mistakes (docstring clarified for -2)"
+  skill_change: none
+
+- id: SA-MANUAL-02
+  kind: CATCH
+  severity: minor
+  channel: operator-doing-the-work
+  origin: product
+  area: "subagent mistake accounting"
+  observed: "When skt's own defect produced a detected agent error (SA-LIVE-01), the append-only ledger had no way to retract it, so the mistake count stayed inflated."
+  fix: "97eb77f5 makes detected errors addressable (<attempt>-E<n>) and disposable as `instrument` (bug_attribution.md §6a)."
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_an_error_skt_wrongly_charged_to_the_agent_is_disposed_as_instrument"
+  skill_change: "applied(97eb77f5)"

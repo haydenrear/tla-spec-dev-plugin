@@ -90,6 +90,11 @@ def pin_source(root, head, work):
     archive.stdout.close()
     if archive.wait() or extract.returncode:
         raise AgentError(f"cannot pin the source tree at {head}")
+    # A tracked symlink would let the reviewer's Read follow it out of the tree
+    # (to ~/.ssh, say) without being asked to. Drop every link.
+    for path in Path(work).rglob("*"):
+        if path.is_symlink():
+            path.unlink()
 
 
 def run(values):

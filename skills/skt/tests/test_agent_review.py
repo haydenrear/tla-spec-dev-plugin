@@ -27,7 +27,8 @@ def test_review_pins_inputs_and_records_missing_evidence(tmp_path, monkeypatch, 
     monkeypatch.chdir(tmp_path)
     subprocess.run(["git", "init", "-q"], check=True)
     (tmp_path / "caller.py").write_text("def caller():\n    return 1\n")
-    subprocess.run(["git", "add", "caller.py"], check=True)
+    (tmp_path / "secret-link").symlink_to("/etc/hosts")
+    subprocess.run(["git", "add", "caller.py", "secret-link"], check=True)
     subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base"], check=True)
     def stub(binary, attempt, request, base_url, timeout, config, **options):
         assert request["allowTools"] == ["Read", "Grep", "Glob"]
@@ -35,6 +36,7 @@ def test_review_pins_inputs_and_records_missing_evidence(tmp_path, monkeypatch, 
         # unchanged source the diff does not show is there to trace; version control is not
         assert (work / "caller.py").read_text().startswith("def caller")
         assert not (work / ".git").exists()
+        assert not (work / "secret-link").is_symlink()   # a tracked link cannot lead out of the tree
         return {"outcome": "succeeded", "response": '{"findings":[],"gaps":[]}', "executionId": "e"}, "url"
     monkeypatch.setattr(review, "run_episode", stub)
     monkeypatch.setattr(review, "find_meta_harness", lambda _: "stub")
@@ -250,3 +252,21 @@ def test_an_error_skt_wrongly_charged_to_the_agent_is_disposed_as_instrument(tmp
     assert cli.main(["agent", "findings", "--json"]) == 0
     (t,) = json.loads(capsys.readouterr().out)["totals"]
     assert (t["agent_errors"], t["instrument_errors"], t["mistakes"]) == (0, 1, 0)
+
+
+def test_a_confirmed_coverage_gap_is_not_a_save_and_damage_is_reported(tmp_path, monkeypatch, capsys):
+    from skt import agent_ledger
+    events = [{"event": "attempt", "role": "review", "attempt": "a", "model": "m", "agent_errors": [],
+               "rows": [{"id": "R-1", "kind": "CATCH"}, {"id": "R-G1", "kind": "BLIND"}]},
+              {"event": "disposition", "row": "R-1", "value": "confirmed"},
+              {"event": "disposition", "row": "R-G1", "value": "confirmed"}]
+    (t,) = agent_ledger.summarize(events)[2].values()
+    assert (t["confirmed"], t["gaps_confirmed"], t["saves"]) == (2, 1, 1)
+    _git_repo(tmp_path, monkeypatch)
+    ledger = agent_ledger.ledger_path()
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text("\n".join(json.dumps(e) for e in events) + '\n{"event": "dispos\n')
+    assert cli.main(["agent", "findings"]) == 0
+    assert "1 unreadable line" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        cli.main(["agent", "miss", "review", "a", "--channel", "a-made-up-channel", "--note", "n"])

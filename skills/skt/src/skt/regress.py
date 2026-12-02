@@ -344,8 +344,10 @@ def find_runner(run: dict, explicit: str | None = None, start: str | Path = ".",
     main checkout's home: their runner relinks test_graph/{build-logic,sdk,
     standard-nodes} to themselves and every node errors at describe.
     A home selected for the episode (``--skill-home`` or a profile) is the
-    one the agent launches with, so it comes before every other HOME; the
-    tree's own copy still comes first.
+    one the agent launches with, so it comes before every other HOME: its
+    runner relinks test_graph to the same home the episode's
+    SKILL_MANAGER_HOME names, which is the mismatch the rule above avoids.
+    The tree's own copy still comes first.
     """
     candidates: list[Path] = []
     for value in (explicit, os.environ.get("SKT_REGRESS_RUNNER")):
@@ -1180,13 +1182,19 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
     gaps.extend(_sibling("regress_batch").verify_rows(attribution, record, registered))
     if attribution:
         write_attribution_yaml(attempt_dir / "attribution.yaml", record, attempt_no, attribution)
+    patch_problem = None
     if changed:
         batch = _sibling("regress_batch")
         # Uncommitted edits are part of what the owner must inspect; acceptance
         # still refuses them (`fixes.uncommitted`).
-        contents = (batch.working_patch(record["worktree"], record["sha"], changes["untracked"])
-                    if changes["uncommitted"] else batch.patch(record["worktree"], record["sha"], "HEAD"))
-        (attempt_dir / "fixes.patch").write_bytes(contents)
+        try:
+            contents = (batch.working_patch(record["worktree"], record["sha"], changes["untracked"])
+                        if changes["uncommitted"] else batch.patch(record["worktree"], record["sha"], "HEAD"))
+            (attempt_dir / "fixes.patch").write_bytes(contents)
+        except RegressError as err:
+            # skt's failure, not the agent's: the attempt is still recorded, and a
+            # recorded patch that is missing blocks --accept.
+            patch_problem = f"could not build fixes.patch: {err.reason}"
     agent_errors = list(gaps) + claimed_status_errors(agent_report, rows)
     if report_problem and agent_started:
         agent_errors.append(report_problem)
@@ -1219,6 +1227,7 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         "candidate_head": _git(["rev-parse", "HEAD"], record["worktree"]),
         "attribution_gaps": gaps,
         "agent_errors": agent_errors,
+        "patch_problem": patch_problem,
         "provenance": _sibling("agent_ledger").provenance(plan or {"settings": {"model": model, "transport": "acp"}}, episode),
         "episode": {k: episode.get(k) for k in
                     ("outcome", "error", "executionId", "conversationId", "durationMillis", "usage")},
@@ -1272,6 +1281,8 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         print(f"  attribution    {len(attribution)} row(s): {attempt_dir / 'attribution.yaml'}")
     for gap in gaps:
         print(f"  ATTRIBUTION GAP  {gap}")
+    if patch_problem:
+        print(f"  PATCH          {patch_problem}")
     for error in agent_errors[len(gaps):]:
         print(f"  AGENT ERROR    {error}")
     if attribution:

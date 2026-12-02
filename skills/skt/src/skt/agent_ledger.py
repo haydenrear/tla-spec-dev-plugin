@@ -23,7 +23,7 @@ DISPOSITIONS = ("confirmed", "refuted", "duplicate")
 # that was never a defect in the subject). It stays recorded, against skt.
 INSTRUMENT = "instrument"
 COUNTERS = ("attempts", "tokens", "proposed", "agent_errors", "instrument_errors", "misses", "pending",
-            *DISPOSITIONS, "batch_accepted", "batch_rejected", "saves", "mistakes")
+            *DISPOSITIONS, "gaps_confirmed", "batch_accepted", "batch_rejected", "saves", "mistakes")
 
 
 def error_ids(item):
@@ -45,18 +45,26 @@ def append(event, start="."):
         handle.write(json.dumps(event, sort_keys=True) + "\n")
 
 
-def read(start="."):
+CHANNELS = ("test-graph", "the-suite", "tlc", "operator-running-a-shipped-instrument",
+            "operator-doing-the-work", "operator-running-own-instrument", "cross-implementation",
+            "census", "independent-review", "blind-judges", "UNDECIDED")   # bug_attribution.md §4.1
+
+
+def read(start=".", damaged=None):
+    """The ledger's events. Unreadable lines are skipped and counted in ``damaged``."""
     path = ledger_path(start)
     if not path.is_file():
         return []
     events = []
-    for line in path.read_text().splitlines():
+    for number, line in enumerate(path.read_text().splitlines(), 1):
         try:
             item = json.loads(line)
         except ValueError:
-            continue  # a torn final line from an interrupted write
+            item = None
         if isinstance(item, dict):
             events.append(item)
+        elif line.strip() and damaged is not None:
+            damaged.append(number)
     return events
 
 
@@ -118,9 +126,12 @@ def summarize(events, role=None):
         if item["decision"]:
             t[f"batch_{item['decision']}"] += 1
         for row in item.get("rows") or []:
-            t[(owner.get((seq, row.get("id"))) or {}).get("value", "pending")] += 1
+            value = (owner.get((seq, row.get("id"))) or {}).get("value", "pending")
+            t[value] += 1
+            if row.get("kind") == "BLIND" and value == "confirmed":
+                t["gaps_confirmed"] += 1   # a real coverage hole, not a defect found
     for t in totals.values():
-        t["saves"] = t["confirmed"]
+        t["saves"] = t["confirmed"] - t["gaps_confirmed"]
         t["mistakes"] = t["refuted"] + t["agent_errors"]
     return attempts, owner, totals
 
@@ -155,7 +166,11 @@ def _print(attempts, owner, totals, role):
 
 
 def findings_command(args):
-    attempts, owner, totals = summarize(read(), args.role)
+    damaged = []
+    attempts, owner, totals = summarize(read(damaged=damaged), args.role)
+    if damaged:
+        print(f"WARNING: {ledger_path()} has {len(damaged)} unreadable line(s) ({damaged[:5]}); "
+              "an event on them is not counted", file=sys.stderr)
     if args.json:
         print(json.dumps({"attempts": [v for v in attempts.values()
                                        if not args.role or v.get("role") == args.role],
@@ -221,7 +236,8 @@ def add_parsers(verbs):
     miss = verbs.add_parser("miss", help="record a defect found later inside what an agent had covered")
     miss.add_argument("role")
     miss.add_argument("attempt", help="attempt name, as `skt agent findings` prints it")
-    miss.add_argument("--channel", required=True, help="the channel that did catch it (bug_attribution.md §4.1)")
+    miss.add_argument("--channel", required=True, choices=CHANNELS,
+                      help="the channel that did catch it (bug_attribution.md §4.1)")
     miss.add_argument("--note", required=True, help="what was missed")
     miss.add_argument("--row", help="the ledger row id of the later CATCH, if filed")
     miss.set_defaults(agent_command=miss_command)

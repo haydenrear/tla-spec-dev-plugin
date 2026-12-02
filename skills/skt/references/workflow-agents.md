@@ -21,7 +21,8 @@ pass `--timeout` for a large diff.
 **What leaves the machine.** The diff, every `--evidence` file and, for ACP,
 whatever the reviewer reads go to the provider the model routes to,
 unredacted. skt restricts which tools the reviewer has, not which paths those
-tools can open. The pinned tree is its working directory, but `Read`, `Grep`
+tools can open. It drops tracked symlinks from the pinned tree, so following a
+link cannot take the reviewer outside it. The pinned tree is its working directory, but `Read`, `Grep`
 and `Glob` accept absolute paths. Anything the provider process can read is
 reachable unless the harness confines it. A regress agent sends what it reads in the worktree and
 graph output. `skt-agents.toml` selects the harness binary and its
@@ -66,11 +67,14 @@ example: skt's parser rejected a valid review because narration preceded the
 JSON. The error stays recorded but counts against skt (`skt-wrong`), not the
 agent (`bug_attribution.md` §6a). `skt agent findings` prints every
 attempt with its rows' dispositions, then one line per role and model:
-attempts, **saves** (confirmed), **mistakes** (refuted plus agent errors),
+attempts, **saves** (confirmed CATCH rows; a confirmed BLIND is a real coverage
+hole, counted as `gaps_confirmed`, not a save), **mistakes** (refuted plus agent errors),
 duplicates, rows still pending, **misses** and tokens. Use `--json` to absorb
 the rows into an epic ledger. Copy each disposition as the row's
-`disposition:`. File a miss as a CATCH on the channel that caught it, with
-`missed_by: <role> <attempt>`. Pending rows count as neither save nor mistake.
+`disposition:`. `skt agent miss` only records the miss locally (its
+`--channel` must be a §4.1 token). In the epic ledger, file the defect itself
+as a CATCH on that channel with `missed_by: <role> <attempt>`, and pass its
+id as `--row`. `findings` warns if the ledger has unreadable lines. Pending rows count as neither save nor mistake.
 Dispose every row before you quote the totals.
 
 ## Configuration
