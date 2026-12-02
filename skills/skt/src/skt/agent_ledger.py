@@ -19,8 +19,16 @@ from collections import defaultdict
 from pathlib import Path
 
 DISPOSITIONS = ("confirmed", "refuted", "duplicate")
-COUNTERS = ("attempts", "tokens", "proposed", "agent_errors", "misses", "pending", *DISPOSITIONS,
-            "batch_accepted", "batch_rejected", "saves", "mistakes")
+# For a detected agent error: skt itself was wrong (bug_attribution.md §6a, a red
+# that was never a defect in the subject). It stays recorded, against skt.
+INSTRUMENT = "instrument"
+COUNTERS = ("attempts", "tokens", "proposed", "agent_errors", "instrument_errors", "misses", "pending",
+            *DISPOSITIONS, "batch_accepted", "batch_rejected", "saves", "mistakes")
+
+
+def error_ids(item):
+    """Addressable ids for the errors skt detected in one attempt."""
+    return [f"{item.get('attempt')}-E{n}" for n in range(1, len(item.get("agent_errors") or []) + 1)]
 CHANNEL = {"regress": "test-graph", "review": "independent-review"}
 
 
@@ -55,11 +63,15 @@ def read(start="."):
 def provenance(plan, episode):
     """Who produced the output: enough to reproduce or discount it."""
     settings = (plan or {}).get("settings") or {}
+    # meta-harness reports usage in the episode summary; `usage` is usually null.
+    summary = episode.get("summary") if isinstance(episode.get("summary"), dict) else {}
     usage = episode.get("usage") if isinstance(episode.get("usage"), dict) else {}
+    tokens = (summary.get("tokens") or {}).get("total") if isinstance(summary.get("tokens"), dict) else None
+    cost = (summary.get("cost") or {}).get("amount") if isinstance(summary.get("cost"), dict) else None
     return {"model": settings.get("model"), "profile": (plan or {}).get("profile"),
             "transport": settings.get("transport"), "executionId": episode.get("executionId"),
             "outcome": episode.get("outcome"), "durationMillis": episode.get("durationMillis"),
-            "tokens": usage.get("total_tokens") or usage.get("totalTokens")}
+            "tokens": tokens or usage.get("total_tokens") or usage.get("totalTokens"), "cost_usd": cost}
 
 
 def record_attempt(role, attempt, verdict, rows, errors, origin, start=".", **extra):
@@ -68,39 +80,45 @@ def record_attempt(role, attempt, verdict, rows, errors, origin, start=".", **ex
 
 
 def summarize(events, role=None):
-    """Fold the event stream into per-attempt and per-(role, model) records."""
-    attempts, owner = {}, {}
-    for item in events:
+    """Fold the event stream into per-attempt and per-(role, model) records.
+
+    A run id can be reused once `skt regress close` has removed its state, so
+    attempt and row ids are not unique over the ledger's life. Each owner event
+    therefore binds to the attempt that held that id when it was written, and
+    an old run's verdicts never carry over to a new run.
+    """
+    attempts, owner, current, holder = {}, {}, {}, {}
+    for seq, item in enumerate(events):
         kind = item.get("event")
-        if kind == "attempt":
-            attempts[(item.get("role"), item.get("attempt"))] = dict(item, misses=[], decision=None)
-        elif kind == "disposition":
-            owner[item.get("row")] = item
-    rows_of = {}
-    for key, item in attempts.items():
-        for row in item.get("rows") or []:
-            rows_of[row.get("id")] = key
-    for item in events:
         key = (item.get("role"), item.get("attempt"))
-        if item.get("event") == "miss" and key in attempts:
-            attempts[key]["misses"].append(item)
-        elif item.get("event") == "decision" and key in attempts:
-            attempts[key]["decision"] = item.get("value")
-    # Every counter is present, zero included: an absent key would read as "unknown".
+        if kind == "attempt":
+            attempts[seq] = dict(item, misses=[], decision=None)
+            current[key] = seq
+            for row_id in [row.get("id") for row in item.get("rows") or []] + error_ids(item):
+                holder[row_id] = seq
+        elif kind == "disposition" and item.get("row") in holder:
+            owner[(holder[item["row"]], item["row"])] = item
+        elif kind == "miss" and key in current:
+            attempts[current[key]]["misses"].append(item)
+        elif kind == "decision" and key in current:
+            attempts[current[key]]["decision"] = item.get("value")
     totals = defaultdict(lambda: dict.fromkeys(COUNTERS, 0))
-    for (who, _), item in attempts.items():
+    for seq, item in attempts.items():
+        who = item.get("role")
         if role and who != role:
             continue
         t = totals[(who, item.get("model"))]
         t["attempts"] += 1
         t["tokens"] += item.get("tokens") or 0
         t["proposed"] += len(item.get("rows") or [])
-        t["agent_errors"] += len(item.get("agent_errors") or [])
+        for error_id in error_ids(item):
+            wrong = (owner.get((seq, error_id)) or {}).get("value") == INSTRUMENT
+            t["instrument_errors" if wrong else "agent_errors"] += 1
         t["misses"] += len(item["misses"])
         if item["decision"]:
             t[f"batch_{item['decision']}"] += 1
         for row in item.get("rows") or []:
-            t[(owner.get(row.get("id")) or {}).get("value", "pending")] += 1
+            t[(owner.get((seq, row.get("id"))) or {}).get("value", "pending")] += 1
     for t in totals.values():
         t["saves"] = t["confirmed"]
         t["mistakes"] = t["refuted"] + t["agent_errors"]
@@ -111,25 +129,27 @@ def _print(attempts, owner, totals, role):
     if not attempts:
         print("no workflow-agent attempts recorded")
         return
-    for (who, name), item in sorted(attempts.items(), key=lambda kv: kv[1].get("at", "")):
+    for seq, item in attempts.items():
+        who, name = item.get("role"), item.get("attempt")
         if role and who != role:
             continue
         print(f"{who:<7} {name:<28} {item.get('verdict') or '?':<11} {item.get('model')}"
               f"  rows={len(item.get('rows') or [])} errors={len(item.get('agent_errors') or [])}"
               f"  misses={len(item['misses'])}" + (f"  batch={item['decision']}" if item["decision"] else ""))
         for row in item.get("rows") or []:
-            value = (owner.get(row.get("id")) or {}).get("value", "pending")
+            value = (owner.get((seq, row.get("id"))) or {}).get("value", "pending")
             print(f"    {value:<10} {row.get('id')}  {row.get('kind', 'CATCH')}  {str(row.get('area') or '')[:70]}")
-        for error in item.get("agent_errors") or []:
-            print(f"    AGENT-ERROR {error[:110]}")
+        for error_id, error in zip(error_ids(item), item.get("agent_errors") or []):
+            label = "SKT-WRONG " if (owner.get((seq, error_id)) or {}).get("value") == INSTRUMENT else "AGENT-ERROR"
+            print(f"    {label} {error_id}  {error[:100]}")
         for miss in item["misses"]:
             print(f"    MISSED     caught by {miss.get('channel')}: {str(miss.get('note'))[:90]}")
     print()
-    print(f"{'role':<7} {'model':<24} attempts saves mistakes(refuted+errors) duplicate pending misses tokens")
+    print(f"{'role':<7} {'model':<24} attempts saves mistakes(refuted+errors) duplicate pending misses tokens skt-wrong")
     for (who, model), t in sorted(totals.items(), key=lambda kv: (kv[0][0] or "", kv[0][1] or "")):
         print(f"{who:<7} {str(model):<24} {t['attempts']:>8} {t['saves']:>5} "
               f"{t['mistakes']:>8} ({t['refuted']}+{t['agent_errors']}) {t['duplicate']:>9} "
-              f"{t['pending']:>7} {t['misses']:>6} {t['tokens']:>6}")
+              f"{t['pending']:>7} {t['misses']:>6} {t['tokens']:>6} {t['instrument_errors']:>9}")
     if any(t["pending"] for t in totals.values()):
         print("\npending rows count as neither: skt agent dispose <row-id> confirmed|refuted|duplicate")
 
@@ -137,9 +157,9 @@ def _print(attempts, owner, totals, role):
 def findings_command(args):
     attempts, owner, totals = summarize(read(), args.role)
     if args.json:
-        print(json.dumps({"attempts": [dict(v, role=k[0]) for k, v in attempts.items()
-                                       if not args.role or k[0] == args.role],
-                          "dispositions": owner,
+        print(json.dumps({"attempts": [v for v in attempts.values()
+                                       if not args.role or v.get("role") == args.role],
+                          "dispositions": list(owner.values()),
                           "totals": [{"role": k[0], "model": k[1], **v} for k, v in totals.items()]},
                          indent=2, default=str))
     else:
@@ -149,7 +169,20 @@ def findings_command(args):
 
 def dispose_command(args):
     attempts, _, _ = summarize(read())
-    known = {row.get("id"): key for key, item in attempts.items() for row in item.get("rows") or []}
+    # The latest attempt holding this id: the one `skt agent findings` shows last.
+    known = {row.get("id"): (item.get("role"), item.get("attempt"))
+             for item in attempts.values() for row in item.get("rows") or []}
+    errors = {error_id: (item.get("role"), item.get("attempt"))
+              for item in attempts.values() for error_id in error_ids(item)}
+    if args.row in errors:
+        if args.value != INSTRUMENT:
+            print(f"error: {args.row} is an error skt detected; the only verdict on it is `{INSTRUMENT}` "
+                  "(skt was wrong, not the agent)", file=sys.stderr)
+            return 2
+        known = errors
+    elif args.value == INSTRUMENT:
+        print(f"error: `{INSTRUMENT}` applies only to a detected error (<attempt>-E<n>)", file=sys.stderr)
+        return 2
     if args.row not in known:
         print(f"error: no recorded subagent row {args.row!r}; `skt agent findings` lists them", file=sys.stderr)
         return 2
@@ -162,7 +195,7 @@ def dispose_command(args):
 
 def miss_command(args):
     attempts, _, _ = summarize(read())
-    if (args.role, args.attempt) not in attempts:
+    if (args.role, args.attempt) not in {(i.get("role"), i.get("attempt")) for i in attempts.values()}:
         print(f"error: no recorded {args.role} attempt {args.attempt!r}; `skt agent findings` lists them",
               file=sys.stderr)
         return 2
@@ -179,9 +212,10 @@ def add_parsers(verbs):
     findings.set_defaults(agent_command=findings_command)
     dispose = verbs.add_parser("dispose", help="record the owner's verdict on one subagent finding")
     dispose.add_argument("row", help="row id, as `skt agent findings` prints it")
-    dispose.add_argument("value", choices=DISPOSITIONS,
+    dispose.add_argument("value", choices=(*DISPOSITIONS, INSTRUMENT),
                          help="confirmed: a real defect nobody else had (a save); refuted: wrong "
-                              "(an agent mistake); duplicate: real, but another channel already had it")
+                              "(an agent mistake); duplicate: real, but another channel already had it; "
+                              "instrument: for a detected error (<attempt>-E<n>), skt was wrong, not the agent")
     dispose.add_argument("--note")
     dispose.set_defaults(agent_command=dispose_command)
     miss = verbs.add_parser("miss", help="record a defect found later inside what an agent had covered")

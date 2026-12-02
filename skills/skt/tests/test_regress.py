@@ -958,7 +958,9 @@ def test_a_recorded_patch_that_went_missing_cannot_be_accepted(repo, tmp_path):
                "--meta-harness", str(harness), "--json")
     result = json.loads(proc.stdout)
     Path(result["fixes"]["patch"]).unlink()
-    token = skt(repo, "close", "r1").stdout.split("--accept ")[1].split()[0]
+    preview = skt(repo, "close", "r1").stdout
+    assert "WARNING" in preview and "cannot be accepted" in preview
+    token = preview.split("--accept ")[1].split()[0]
     refused = skt(repo, "close", "r1", "--accept", token)
     assert refused.returncode == 2 and "candidate patch that is missing" in refused.stderr
     assert not (repo / "test_graph/fixture.txt").exists()
@@ -968,7 +970,9 @@ def test_a_recorded_patch_that_went_missing_cannot_be_accepted(repo, tmp_path):
 def test_the_selected_skill_home_is_the_one_checked_and_searched(repo, tmp_path):
     _carrying(repo)
     assert skt(repo, "adopt", "--id", "h").returncode == 0
-    # the checkout's default home is healthy; the selected one is not usable
+    # the tree ships no runner and the checkout's default home is healthy;
+    # the selected home has no runner, so the run it would launch cannot work
+    (repo / "skills").rename(repo / "skills-moved")
     empty = tmp_path / "empty-home"
     empty.mkdir()
     refused = skt(repo, "run", "h", "alpha", "--dry-run", "--skill-home", str(empty))
@@ -976,7 +980,6 @@ def test_the_selected_skill_home_is_the_one_checked_and_searched(repo, tmp_path)
     # a runner that exists only in the selected home is found
     import shutil
     shutil.rmtree(repo / ".skill-manager")
-    (repo / "skills").rename(repo / "skills-moved")
     selected = _home_with_runner(tmp_path / "selected")
     (selected / "plugins/tla-spec-dev/skills/test-graph/scripts/discover.py").write_text("print('graph: alpha')\n")
     ok = skt(repo, "run", "h", "alpha", "--dry-run", "--skill-home", str(selected))
@@ -1007,5 +1010,26 @@ def test_the_ledger_records_regress_rows_agent_errors_and_the_owner_decision(rep
     assert agent("dispose", "REGRESS-r1-1-1", "refuted", "--note", "port was free").returncode == 0
     summary = json.loads(agent("findings", "--json", "--role", "regress").stdout)
     (t,) = summary["totals"]
-    assert (t["proposed"], t["refuted"], t["mistakes"], t["batch_rejected"]) == (1, 1, 1 + t["agent_errors"], 1)
-    assert t["agent_errors"] >= 1
+    # one refuted row plus one detected error (the contradicted pass claim)
+    assert (t["proposed"], t["refuted"], t["agent_errors"], t["mistakes"]) == (1, 1, 1, 2)
+    assert (t["saves"], t["pending"], t["misses"], t["batch_rejected"], t["batch_accepted"]) == (0, 0, 0, 1, 0)
+
+
+def test_a_passed_claim_for_a_graph_with_no_reports_is_an_agent_error(repo, tmp_path):
+    new(repo)
+    harness = stub_harness(tmp_path, """
+        agent_report.write_text(json.dumps({"graphs": [{"graph": "alpha", "status": "passed"}], "attribution": []}))
+    """)
+    proc = skt(repo, "run", "r1", "alpha", "--base-url", "http://localhost:7777",
+               "--meta-harness", str(harness), "--json")
+    assert "claimed alpha passed; its reports say not_run" in json.loads(proc.stdout)["agent_errors"]
+
+
+def test_a_selected_home_without_a_runner_is_fine_when_the_tree_ships_one(repo, tmp_path):
+    _carrying(repo)
+    assert skt(repo, "adopt", "--id", "t").returncode == 0
+    bare_home = tmp_path / "bare-home"
+    bare_home.mkdir()
+    ok = skt(repo, "run", "t", "alpha", "--dry-run", "--skill-home", str(bare_home))
+    assert ok.returncode == 0, ok.stderr
+    assert str(repo / "skills/test-graph/scripts/run.py") in (repo / ".git/skt-regress/t/attempt-1/graph.sh").read_text()

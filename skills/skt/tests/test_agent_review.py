@@ -201,3 +201,52 @@ def test_regress_role_help_names_its_own_usage(capsys):
     assert cli.main(["agent", "run", "regress", "--help"]) == 0
     out = capsys.readouterr().out
     assert out.startswith("usage: skt agent run regress <run-id>") and "adopt" not in out.split("\n")[0]
+
+
+def test_a_narrated_acp_reply_still_yields_its_review_object():
+    # Measured on the first live CLAUDE_haiku review (PR #298): ACP joins every agent
+    # message of the turn, so the object follows the agent's narration.
+    reply = ("I'll check the callers first.Reading `cart.py` now {not json}."
+             '{"findings":[{"location":"cart.py:6","finding":"price goes negative"}],"gaps":[]}')
+    result = review.report({"outcome": "succeeded", "response": reply, "executionId": "e"}, [])
+    assert result["status"] == "findings" and result["findings"][0]["location"] == "cart.py:6"
+    with pytest.raises(ValueError):
+        review.report({"outcome": "succeeded", "response": "no object at all", "executionId": "e"}, [])
+
+
+def test_provenance_reads_usage_from_the_episode_summary():
+    from skt import agent_ledger
+    origin = agent_ledger.provenance({"settings": {"model": "m", "transport": "acp"}, "profile": None},
+                                     {"usage": None, "summary": {"tokens": {"total": 686206},
+                                                                 "cost": {"amount": 0.04, "currency": "USD"}}})
+    assert (origin["tokens"], origin["cost_usd"]) == (686206, 0.04)
+
+
+def test_a_reused_run_id_does_not_inherit_the_old_runs_verdicts():
+    from skt import agent_ledger
+    attempt = {"event": "attempt", "role": "regress", "attempt": "abc-1", "model": "m",
+               "rows": [{"id": "REGRESS-abc-1-1"}], "agent_errors": []}
+    events = [attempt, {"event": "disposition", "row": "REGRESS-abc-1-1", "value": "confirmed"},
+              {"event": "decision", "role": "regress", "attempt": "abc-1", "value": "accepted"},
+              dict(attempt)]   # the same run id, recreated after close removed its state
+    attempts, _, totals = agent_ledger.summarize(events)
+    assert len(attempts) == 2
+    (t,) = totals.values()
+    assert (t["attempts"], t["confirmed"], t["pending"], t["batch_accepted"]) == (2, 1, 1, 1)
+
+
+def test_an_error_skt_wrongly_charged_to_the_agent_is_disposed_as_instrument(tmp_path, monkeypatch, capsys):
+    _git_repo(tmp_path, monkeypatch)
+    monkeypatch.setattr(review, "run_episode", lambda *a, **k: (
+        {"outcome": "succeeded", "response": "prose only", "executionId": "e"}, "url"))
+    monkeypatch.setattr(review, "find_meta_harness", lambda _: "stub")
+    assert cli.main(["agent", "run", "review", "--base", "HEAD", "--head", "HEAD"]) == 3
+    attempt = json.loads(capsys.readouterr().out)["attempt"]
+    error = f"{attempt}-E1"
+    assert cli.main(["agent", "dispose", error, "refuted"]) == 2       # an error takes only `instrument`
+    assert cli.main(["agent", "dispose", "REVIEW-x-1", "instrument"]) == 2
+    assert cli.main(["agent", "dispose", error, "instrument", "--note", "parser rejected a narrated reply"]) == 0
+    capsys.readouterr()
+    assert cli.main(["agent", "findings", "--json"]) == 0
+    (t,) = json.loads(capsys.readouterr().out)["totals"]
+    assert (t["agent_errors"], t["instrument_errors"], t["mistakes"]) == (0, 1, 0)

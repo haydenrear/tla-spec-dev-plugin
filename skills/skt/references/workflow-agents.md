@@ -19,8 +19,11 @@ indicates an incomplete review. Review's default timeout is 1800 seconds;
 pass `--timeout` for a large diff.
 
 **What leaves the machine.** The diff, every `--evidence` file and, for ACP,
-whatever the reviewer reads from the pinned tree go to the provider the model
-routes to, unredacted. A regress agent sends what it reads in the worktree and
+whatever the reviewer reads go to the provider the model routes to,
+unredacted. skt restricts which tools the reviewer has, not which paths those
+tools can open. The pinned tree is its working directory, but `Read`, `Grep`
+and `Glob` accept absolute paths. Anything the provider process can read is
+reachable unless the harness confines it. A regress agent sends what it reads in the worktree and
 graph output. `skt-agents.toml` selects the harness binary and its
 configuration, so treat that file like code: run only a project's profiles
 you trust.
@@ -54,7 +57,14 @@ skt agent miss review attempt-k3x9 --channel test-graph --note "null head not ha
 ```
 
 `miss` is for a defect a later channel found inside what the agent had
-covered: a reviewed diff, or a graph it ran. `skt agent findings` prints every
+covered: a reviewed diff, or a graph it ran.
+
+A detected error can itself be wrong. Each one has an id, `<attempt>-E<n>`.
+When skt charged the agent for its own defect, record `skt agent dispose
+<attempt>-E<n> instrument`. The first live review of this feature is the
+example: skt's parser rejected a valid review because narration preceded the
+JSON. The error stays recorded but counts against skt (`skt-wrong`), not the
+agent (`bug_attribution.md` §6a). `skt agent findings` prints every
 attempt with its rows' dispositions, then one line per role and model:
 attempts, **saves** (confirmed), **mistakes** (refuted plus agent errors),
 duplicates, rows still pending, **misses** and tokens. Use `--json` to absorb

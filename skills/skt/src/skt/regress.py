@@ -344,7 +344,8 @@ def find_runner(run: dict, explicit: str | None = None, start: str | Path = ".",
     main checkout's home: their runner relinks test_graph/{build-logic,sdk,
     standard-nodes} to themselves and every node errors at describe.
     A home selected for the episode (``--skill-home`` or a profile) is the
-    one the agent launches with, so it comes before every other home.
+    one the agent launches with, so it comes before every other HOME; the
+    tree's own copy still comes first.
     """
     candidates: list[Path] = []
     for value in (explicit, os.environ.get("SKT_REGRESS_RUNNER")):
@@ -1054,6 +1055,11 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         # surface as every node erroring at describe, attributed to the code.
         # The home checked is the one the episode will launch with.
         gap = home_gap(record["worktree"], selected_home)
+        # A repository that ships the test-graph skill runs its own runner
+        # (find_runner), so a selected home only has to exist, not carry one.
+        ships_runner = (Path(record["worktree"]) / "skills" / "test-graph" / "scripts" / "run.py").is_file()
+        if gap and selected_home and Path(selected_home).is_dir() and ships_runner:
+            gap = None
         if gap:
             raise RegressError(
                 f"this run cannot execute a graph: {gap}",

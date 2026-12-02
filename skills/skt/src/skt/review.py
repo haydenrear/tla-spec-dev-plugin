@@ -30,6 +30,27 @@ DISCLOSURE = ("The diff and every --evidence file are sent unredacted to the pro
               "its configuration: run only with one you trust.")
 
 
+def reply_object(reply):
+    """The last JSON object in the reply that carries findings and gaps.
+
+    Over ACP the response is every agent message of the turn joined together,
+    so the object usually follows the agent's narration of what it read.
+    """
+    decoder, found, index = json.JSONDecoder(), None, reply.find("{")
+    while index != -1:
+        try:
+            value, end = decoder.raw_decode(reply, index)
+        except ValueError:
+            index = reply.find("{", index + 1)
+            continue
+        if isinstance(value, dict) and isinstance(value.get("findings"), list) and isinstance(value.get("gaps"), list):
+            found = value
+        index = reply.find("{", end)
+    if found is None:
+        raise ValueError("review requires findings and gaps arrays")
+    return found
+
+
 def report(episode, missing):
     if episode.get("outcome") != "succeeded":
         raise ValueError(episode.get("error") or "episode did not succeed")
@@ -38,9 +59,7 @@ def report(episode, missing):
     reply = episode.get("response")
     if not isinstance(reply, str):
         raise ValueError("missing review response")
-    data = json.loads(reply.strip().removeprefix("```json").removesuffix("```").strip())
-    if not isinstance(data, dict) or not isinstance(data.get("findings"), list) or not isinstance(data.get("gaps"), list):
-        raise ValueError("review requires findings and gaps arrays")
+    data = reply_object(reply)
     for item in data["findings"]:
         if not isinstance(item, dict) or any(not isinstance(item.get(k), str) or not item[k].strip()
                                              for k in ("location", "finding")):

@@ -108,8 +108,10 @@ uncommitted tree. Nor will `--accept` proceed when a patch the attempt recorded
 has gone missing. The agent's raw report and candidate attribution are review
 inputs. The owner reconciles verified rows into the ledger and records each
 verdict with `skt agent dispose` (`references/workflow-agents.md`).
-`--skill-home` (or a profile's `skill_home`) is the home the preflight checks
-and the runner is found in, as well as the one the agent launches with.
+`--skill-home` (or a profile's `skill_home`) is the home the agent launches
+with and the one the preflight checks. The runner is the tree's own
+`skills/test-graph/scripts/run.py` when the repository ships that skill.
+Otherwise it comes from the selected home, ahead of every other home.
 
 ## What the agent may run
 

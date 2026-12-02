@@ -151,6 +151,9 @@ def decide(record, owner, accept, reject):
         print(f"{prior['status']} {token} (decision already recorded)")
         return True
     if not choice:
+        if result.get("fixes", {}).get("patch") and not changes.is_file():
+            print(f"WARNING: the attempt recorded a candidate patch, but {changes} is missing. "
+                  "This batch cannot be accepted; reject it.")
         print("Inspect the complete diff for removed or relaxed assertions, guards and identity checks.")
         if changes.is_file():
             for line in changes.read_text(errors="replace").splitlines():

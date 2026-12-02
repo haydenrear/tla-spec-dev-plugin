@@ -233,8 +233,10 @@ detected and the misses (`skt agent findings`, skt's
 `references/workflow-agents.md`). When you absorb a row, keep its id and
 disposition. A refuted row stays in the ledger with its disposition. It is
 the subagent's mistake, so its `area` names the subagent, never the product.
-A defect a later channel finds inside what a subagent covered is a CATCH on
-that later channel with `missed_by: <role> <attempt>`. Those three counts,
+A detected agent error that was really skt's own defect is disposed
+`instrument`. It is a CATCH against skt, the instrument (§6a), and never a
+subagent mistake. A defect a later channel finds inside what a subagent
+covered is a CATCH on that later channel with `missed_by: <role> <attempt>`. Those three counts,
 per role and model, are what say whether a subagent saves work.
 
 ### 4.1 The channel vocabulary, and its class
