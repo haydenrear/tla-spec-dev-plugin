@@ -176,6 +176,11 @@ def test_review_provenance_rows_and_ledger_track_saves_mistakes_and_misses(tmp_p
     assert (t["role"], t["model"], t["attempts"]) == ("review", "ACP_small", 2)
     assert (t["proposed"], t["saves"], t["refuted"], t["agent_errors"], t["mistakes"], t["pending"], t["misses"]) \
         == (3, 1, 1, 1, 2, 1, 1)
+    assert cli.main(["agent", "dispose", ids[2], "duplicate"]) == 0
+    capsys.readouterr()
+    assert cli.main(["agent", "findings", "--json"]) == 0
+    (t,) = json.loads(capsys.readouterr().out)["totals"]
+    assert t["pending"] == 0 and t["batch_accepted"] == 0   # zero counts are present, not absent
     assert cli.main(["agent", "findings"]) == 0
     text = capsys.readouterr().out
     assert "MISSED" in text and "AGENT-ERROR" in text and "refuted" in text

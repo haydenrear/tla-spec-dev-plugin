@@ -19,6 +19,8 @@ from collections import defaultdict
 from pathlib import Path
 
 DISPOSITIONS = ("confirmed", "refuted", "duplicate")
+COUNTERS = ("attempts", "tokens", "proposed", "agent_errors", "misses", "pending", *DISPOSITIONS,
+            "batch_accepted", "batch_rejected", "saves", "mistakes")
 CHANNEL = {"regress": "test-graph", "review": "independent-review"}
 
 
@@ -84,7 +86,8 @@ def summarize(events, role=None):
             attempts[key]["misses"].append(item)
         elif item.get("event") == "decision" and key in attempts:
             attempts[key]["decision"] = item.get("value")
-    totals = defaultdict(lambda: defaultdict(int))
+    # Every counter is present, zero included: an absent key would read as "unknown".
+    totals = defaultdict(lambda: dict.fromkeys(COUNTERS, 0))
     for (who, _), item in attempts.items():
         if role and who != role:
             continue

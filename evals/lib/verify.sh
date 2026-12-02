@@ -645,6 +645,14 @@ case "$case_name" in
     say "Read-only review fixture graded from the final JSON response"
     ;;
 
+  w-skt-review-traces-an-unchanged-caller)
+    say "Read-only review fixture graded from the final JSON response"
+    ;;
+
+  w-skt-agent-owner-disposes-review-rows)
+    verify_from_expect
+    ;;
+
   w-skt-regress-agent-escalates-a-big-fix)
     verify_from_expect
     ;;
