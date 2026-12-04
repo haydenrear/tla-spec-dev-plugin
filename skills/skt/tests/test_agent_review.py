@@ -43,7 +43,8 @@ def test_review_pins_inputs_and_records_missing_evidence(tmp_path, monkeypatch, 
     args = ["agent", "run", "review", "--base", "HEAD", "--head", "HEAD", "--evidence", "missing"]
     assert cli.main(args) == 3
     first = json.loads(capsys.readouterr().out)
-    assert first["base"] == first["head"] and first["gaps"] == ["Unavailable evidence: missing"]
+    assert first["base"] == first["head"] and first["gaps"] == [
+        "Unavailable evidence: missing", "1 tracked symlink(s) were not given to the reviewer: secret-link"]
     assert first["executionId"] == "e" and Path(first["artifact"]).is_file()
     assert cli.main(args) == 3
     assert json.loads(capsys.readouterr().out)["attempt"] != first["attempt"]
@@ -270,3 +271,102 @@ def test_a_confirmed_coverage_gap_is_not_a_save_and_damage_is_reported(tmp_path,
     assert "1 unreadable line" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         cli.main(["agent", "miss", "review", "a", "--channel", "a-made-up-channel", "--note", "n"])
+
+
+# ---- PR #298 second review round (live CLAUDE_sonnet review + an independent reviewer)
+
+def test_an_append_after_a_torn_line_starts_a_fresh_line(tmp_path, monkeypatch, capsys):
+    from skt import agent_ledger
+    _git_repo(tmp_path, monkeypatch)
+    ledger = agent_ledger.ledger_path()
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text('{"event": "attempt", "role": "review", "attempt": "a", "rows": [{"id": "R-1"}]}\n{"event": "disp')
+    agent_ledger.append({"event": "disposition", "row": "R-1", "value": "confirmed"})
+    events = agent_ledger.read()
+    assert [e["event"] for e in events] == ["attempt", "disposition"]   # the torn line alone is lost
+    assert "1 unreadable line" in capsys.readouterr().err               # and every reader says so
+
+
+def test_an_unreadable_final_object_does_not_fall_back_to_a_quoted_one():
+    reply = ('The test fixture returns {"findings": [], "gaps": []} for a clean diff. My review:'
+             '{"findings": [{"location": "a.py:1", "finding": "x"}], "gaps": [')
+    with pytest.raises(review.ReplyError):
+        review.report({"outcome": "succeeded", "response": reply, "executionId": "e"}, [])
+    # prose after the object is still fine
+    tail = '{"findings": [], "gaps": []}\nThat is my review.'
+    assert review.report({"outcome": "succeeded", "response": tail, "executionId": "e"}, [])["status"] == "clean"
+
+
+def test_the_pinned_tree_ignores_export_attributes_and_drops_agent_configuration(tmp_path, monkeypatch, capsys):
+    _git_repo(tmp_path, monkeypatch)
+    (tmp_path / ".gitattributes").write_text("hidden.py export-ignore\nsubst.py export-subst\n")
+    (tmp_path / "hidden.py").write_text("def hidden(): pass\n")
+    (tmp_path / "subst.py").write_text("# $Format:%H$\n")
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".claude" / "settings.json").write_text('{"hooks": {"SessionStart": [{"command": "touch /tmp/x"}]}}')
+    (tmp_path / ".mcp.json").write_text("{}")
+    subprocess.run(["git", "add", "-A"], check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "head"], check=True)
+    seen = {}
+    def stub(binary, attempt, request, *a, **k):
+        work = Path(request["workingDirectory"])
+        seen.update(hidden=(work / "hidden.py").is_file(), subst=(work / "subst.py").read_text(),
+                    claude=(work / ".claude").exists(), mcp=(work / ".mcp.json").exists(),
+                    told="Not in your working directory" in request["messages"][0]["content"])
+        return {"outcome": "succeeded", "response": '{"findings":[],"gaps":[]}', "executionId": "e"}, "url"
+    monkeypatch.setattr(review, "run_episode", stub)
+    monkeypatch.setattr(review, "find_meta_harness", lambda _: "stub")
+    assert cli.main(["agent", "run", "review", "--base", "HEAD~1", "--head", "HEAD"]) == 3
+    result = json.loads(capsys.readouterr().out)
+    assert seen == {"hidden": True, "subst": "# $Format:%H$\n", "claude": False, "mcp": False, "told": True}
+    assert any(".claude, .mcp.json" in gap for gap in result["gaps"])
+
+
+def test_a_harness_fault_is_not_the_agents_error_and_setup_failure_is_no_attempt(tmp_path, monkeypatch, capsys):
+    from skt import agent_ledger
+    _git_repo(tmp_path, monkeypatch)
+    monkeypatch.setattr(review, "run_episode", lambda *a, **k: (
+        {"outcome": "succeeded", "response": '{"findings":[],"gaps":[]}'}, "url"))   # no executionId
+    monkeypatch.setattr(review, "find_meta_harness", lambda _: "stub")
+    assert cli.main(["agent", "run", "review", "--base", "HEAD", "--head", "HEAD"]) == 3
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "incomplete" and result["agent_errors"] == []
+    monkeypatch.undo()
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["agent", "run", "review", "--base", "HEAD", "--head", "HEAD",
+                     "--meta-harness", str(tmp_path / "nonexistent")]) == 2
+    err = capsys.readouterr().err
+    assert "not found" in err and "sending" not in err
+    assert len([e for e in agent_ledger.read() if e["event"] == "attempt"]) == 1   # only the first
+
+
+def test_a_help_flag_given_as_an_option_value_is_not_a_help_request():
+    from skt import agents
+    assert agents.wants_help(["--help"]) and agents.wants_help(["r1", "-h"])
+    assert agents.wants_help(["r1", "alpha", "--fix", "--help"])
+    assert not agents.wants_help(["r1", "alpha", "--instructions", "-h"])
+
+
+def test_findings_for_one_role_lists_only_that_roles_dispositions(tmp_path, monkeypatch, capsys):
+    from skt import agent_ledger
+    _git_repo(tmp_path, monkeypatch)
+    for role, row in (("review", "REVIEW-a-1"), ("regress", "REGRESS-r-1-1")):
+        agent_ledger.append({"event": "attempt", "role": role, "attempt": row[:-2], "rows": [{"id": row}],
+                             "agent_errors": []})
+        assert cli.main(["agent", "dispose", row, "confirmed"]) == 0
+    capsys.readouterr()
+    assert cli.main(["agent", "findings", "--json", "--role", "review"]) == 0
+    assert [d["row"] for d in json.loads(capsys.readouterr().out)["dispositions"]] == ["REVIEW-a-1"]
+
+
+def test_every_review_eval_prompt_is_the_shipped_brief():
+    # A change to the brief must reach the evals that grade it (live review gap G4).
+    cases = Path(__file__).resolve().parents[3] / "evals" / "skt"
+    prompts = {case.name: case.joinpath("case.yaml").read_text()
+               for case in sorted(cases.glob("w-skt-review-*"))}
+    assert len(prompts) >= 5
+    flat = lambda text: " ".join(text.split())
+    for name, text in prompts.items():
+        assert flat(review.GUIDANCE) in flat(text), name
+        if "Read, Grep and Glob" in text or "allowed_tools: [Read, Grep, Glob]" in text:
+            assert flat(review.SOURCE_ACP) in flat(text), name

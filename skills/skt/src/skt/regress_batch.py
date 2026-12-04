@@ -38,6 +38,12 @@ def working_patch(repo, base, untracked):
                    "--no-textconv", base, "--", env=env)
 
 
+# skt could not corroborate the ticket from a node declaration: the row is
+# unverified, which is not the same as wrong (a product-code cause, a non-Python
+# node). Shown as a gap; never counted as an agent error.
+UNCORROBORATED = "no verified "
+
+
 def verify_rows(rows, record, registered):
     """Only a node declaration at the tested revision can corroborate a ticket."""
     repo, base = record["worktree"], record["sha"]
@@ -79,7 +85,7 @@ def verify_rows(rows, record, registered):
                 except (ValueError, SyntaxError, AgentError):
                     continue
             if not touched:
-                problems.append(f"no verified {ticket} change to sources of {node}")
+                problems.append(f"{UNCORROBORATED}{ticket} change to sources of {node}")
         row["verification"] = "unverified" if problems or not ticket else "verified"
         row["verification_notes"] = problems
         row["node_sources"] = touched
@@ -113,6 +119,15 @@ def atomic_json(path, data):
     temporary.replace(path)
 
 
+def landed(prior):
+    """Whether a recorded acceptance commit reached its owner branch."""
+    try:
+        git(prior["owner"], "merge-base", "--is-ancestor", prior["commit"], prior["branch"])
+    except (AgentError, KeyError, TypeError):
+        return False
+    return True
+
+
 def decide(record, owner, accept, reject):
     state = Path(record["state"])
     attempts = [state / f"attempt-{item['attempt']}" for item in record["attempts"]]
@@ -126,11 +141,14 @@ def decide(record, owner, accept, reject):
     files = [p / "attribution.yaml" for p in attempts if (p / "attribution.yaml").is_file()]
     if changes.exists():
         files.append(changes)
+    # A patch the attempt recorded but that is gone is still a batch: it needs a
+    # decision (reject), not a silent release that deletes the evidence.
+    lost_patch = bool(result.get("fixes", {}).get("patch")) and not changes.is_file()
     receipt = state / "owner-decision.json"
     prior = json.loads(receipt.read_text()) if receipt.exists() else {}
-    if not files and prior:
+    if not files and not lost_patch and prior:
         raise AgentError("the files covered by the recorded decision are missing")
-    if not files:
+    if not files and not lost_patch:
         if accept or reject:
             raise AgentError("there is no candidate batch")
         return False
@@ -151,7 +169,7 @@ def decide(record, owner, accept, reject):
         print(f"{prior['status']} {token} (decision already recorded)")
         return True
     if not choice:
-        if result.get("fixes", {}).get("patch") and not changes.is_file():
+        if lost_patch:
             print(f"WARNING: the attempt recorded a candidate patch, but {changes} is missing. "
                   "This batch cannot be accepted; reject it.")
         print("Inspect the complete diff for removed or relaxed assertions, guards and identity checks.")
@@ -164,11 +182,13 @@ def decide(record, owner, accept, reject):
         print(f"skt regress close {record['id']} --accept {token}  # or --reject {token}")
         return True
     if prior and (prior.get("digest") != token or choice == "rejected"):
-        raise AgentError("an acceptance is in progress; complete it from its owner checkout")
+        if not (choice == "rejected" and prior.get("status") == "applying" and not landed(prior)):
+            raise AgentError("an acceptance is in progress; complete it from its owner checkout")
+        prior = {}   # the merge never landed: nothing was applied, so it can still be rejected
     commit = prior.get("commit")
     base = record["sha"]
     if accept:
-        if result.get("fixes", {}).get("patch") and not changes.is_file():
+        if lost_patch:
             raise AgentError("the attempt recorded a candidate patch that is missing; reject this batch")
         fix_heads = set()
         for attempt in attempts:
@@ -184,16 +204,20 @@ def decide(record, owner, accept, reject):
                     raise AgentError("candidate attribution cites an unknown commit; reject this batch")
                 if claimed != [row["verification"] for row in rows]:
                     raise AgentError("candidate attribution verification changed; obtain a fresh batch")
+    if accept and changes.is_file():
+        # Only a patch is applied to the owner's checkout. Accepting attribution
+        # alone records the verdict; it needs no particular HEAD or branch, and
+        # the owner may well have committed a repair for the red meanwhile.
         owner = Path(git(owner, "rev-parse", "--show-toplevel").decode().strip())
         current = git(owner, "rev-parse", "HEAD").decode().strip()
         branch = git(owner, "symbolic-ref", "--short", "HEAD").decode().strip()
-        if owner == Path(record["worktree"]) and changes.is_file():
+        if owner == Path(record["worktree"]):
             raise AgentError("accept from the owner's checkout")
         if prior and (str(owner) != prior.get("owner") or branch != prior.get("branch")):
             raise AgentError("retry from the original owner checkout and branch")
         if current != base and current != commit:
             raise AgentError("stale base; rerun against the owner's current HEAD")
-        if changes.is_file() and current == base:
+        if current == base:
             candidate = result.get("candidate_head")
             if not candidate or candidate not in fix_heads or result["fixes"]["uncommitted"]:
                 raise AgentError("acceptance needs a clean committed fix-mode candidate")
@@ -210,8 +234,13 @@ def decide(record, owner, accept, reject):
             git(owner, "merge", "--ff-only", commit)
     atomic_json(receipt, dict(status=choice, digest=token, commit=commit))
     from .agent_ledger import append
-    append({"event": "decision", "role": "regress", "attempt": f"{record['id']}-{latest.name.removeprefix('attempt-')}",
-            "value": choice, "digest": token, "commit": commit}, owner)
+    # The digest covers every attempt's attribution and the branch's fixes, so
+    # the decision is on each attempt in the batch, not only on the last model.
+    for attempt in attempts:
+        info = json.loads((attempt / "result.json").read_text())
+        name = info.get("ledger_attempt") or f"{record['id']}-{attempt.name.removeprefix('attempt-')}"
+        append({"event": "decision", "role": "regress", "attempt": name,
+                "value": choice, "digest": token, "commit": commit}, owner)
     print(f"{choice} {token}; evidence kept in {state}")
     return True
 

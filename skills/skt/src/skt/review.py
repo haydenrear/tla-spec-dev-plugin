@@ -1,6 +1,8 @@
 """Review an immutable diff and caller-selected evidence in a fresh episode."""
 import argparse
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,6 +32,10 @@ DISCLOSURE = ("The diff and every --evidence file are sent unredacted to the pro
               "its configuration: run only with one you trust.")
 
 
+class ReplyError(ValueError):
+    """The agent answered, and the answer is unusable: the agent's error."""
+
+
 def reply_object(reply):
     """The last JSON object in the reply that carries findings and gaps.
 
@@ -44,11 +50,17 @@ def reply_object(reply):
             index = reply.find("{", index + 1)
             continue
         if isinstance(value, dict) and isinstance(value.get("findings"), list) and isinstance(value.get("gaps"), list):
-            found = value
+            found = value, end
         index = reply.find("{", end)
     if found is None:
-        raise ValueError("review requires findings and gaps arrays")
-    return found
+        raise ReplyError("review requires findings and gaps arrays")
+    value, end = found
+    # Prose may follow the object; another object may not. A later one that did
+    # not parse is the real answer, truncated or malformed: never fall back to an
+    # earlier object the agent quoted from the diff or a test.
+    if "{" in reply[end:]:
+        raise ReplyError("the reply's last JSON object is unreadable")
+    return value
 
 
 def report(episode, missing):
@@ -63,9 +75,9 @@ def report(episode, missing):
     for item in data["findings"]:
         if not isinstance(item, dict) or any(not isinstance(item.get(k), str) or not item[k].strip()
                                              for k in ("location", "finding")):
-            raise ValueError("each finding needs a location and description")
+            raise ReplyError("each finding needs a location and description")
     if not all(isinstance(gap, str) and gap.strip() for gap in data["gaps"]):
-        raise ValueError("invalid review gap")
+        raise ReplyError("invalid review gap")
     gaps = list(dict.fromkeys(missing + data["gaps"]))
     status = "findings" if data["findings"] else "incomplete" if gaps else "clean"
     return {"status": status, "findings": data["findings"], "gaps": gaps, "agent_gaps": data["gaps"]}
@@ -83,18 +95,42 @@ def candidate_rows(attempt, findings, agent_gaps):
 
 
 def pin_source(root, head, work):
-    """The head tree, without .git, so the reviewer can trace code the diff omits."""
-    archive = subprocess.Popen(["git", "-C", str(root), "archive", "--format=tar", head],
-                               stdout=subprocess.PIPE)
-    extract = subprocess.run(["tar", "-x", "-C", str(work)], stdin=archive.stdout, capture_output=True)
-    archive.stdout.close()
-    if archive.wait() or extract.returncode:
-        raise AgentError(f"cannot pin the source tree at {head}")
+    """The head tree, without .git, so the reviewer can trace code the diff omits.
+
+    Returns the coverage gaps: what of the tree the reviewer will not see.
+    Every tracked file is written as committed. `git archive` is not used: it
+    honours export-ignore and export-subst, which would hide or alter files
+    without a word.
+    """
+    with tempfile.TemporaryDirectory(prefix="skt-review-index-") as scratch:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(scratch) / "index")}
+        for command in (["read-tree", head], ["checkout-index", "--all", f"--prefix={Path(work).resolve()}/"]):
+            done = subprocess.run(["git", "-C", str(root), *command], env=env, capture_output=True)
+            if done.returncode:
+                raise AgentError(f"cannot pin the source tree at {head}: {done.stderr.decode(errors='replace').strip()}")
+    gaps = []
+    # Project configuration an ACP agent may load from its working directory
+    # (hooks run shell commands; MCP servers add tools) would get round the
+    # Read/Grep/Glob limit. The reviewed change can ship any of it.
+    config = [name for name in (".claude", ".mcp.json") if (Path(work) / name).exists()]
+    for name in config:
+        target = Path(work) / name
+        shutil.rmtree(target) if target.is_dir() and not target.is_symlink() else target.unlink()
+    if config:
+        gaps.append("agent configuration in the tree was removed before the review, so it was not "
+                    f"read: {', '.join(config)} (its diff hunks were still supplied)")
     # A tracked symlink would let the reviewer's Read follow it out of the tree
     # (to ~/.ssh, say) without being asked to. Drop every link.
-    for path in Path(work).rglob("*"):
-        if path.is_symlink():
-            path.unlink()
+    links = sorted(p.relative_to(work).as_posix() for p in Path(work).rglob("*") if p.is_symlink())
+    for name in links:
+        (Path(work) / name).unlink()
+    if links:
+        gaps.append(f"{len(links)} tracked symlink(s) were not given to the reviewer: {', '.join(links[:5])}")
+    listing = subprocess.run(["git", "-C", str(root), "ls-tree", "-r", head], capture_output=True, text=True)
+    modules = [line.split("\t", 1)[1] for line in listing.stdout.splitlines() if line.startswith("160000 ")]
+    if modules:
+        gaps.append(f"{len(modules)} submodule(s) were not given to the reviewer: {', '.join(modules[:5])}")
+    return gaps
 
 
 def run(values):
@@ -146,12 +182,16 @@ def review(args):
             (attempt / "request.json").write_text(json.dumps(request, indent=2) + "\n")
             print(attempt)
             return 0
+        # skt's own setup: a failure here is a usage error (exit 2) and no attempt.
+        binary = find_meta_harness(settings["meta_harness"])
+        if acp:
+            hidden = pin_source(root, head, work)
+            missing.extend(hidden)
+            if hidden:   # tell the reviewer, not only the record
+                request["messages"][0]["content"] += "\n\nNot in your working directory: " + "; ".join(hidden)
         print(f"review: sending the diff and {len(args.evidence)} evidence file(s) to {settings['model']} "
               f"({settings['transport']}, profile {plan['profile'] or 'none'}), unredacted", file=sys.stderr)
         try:
-            if acp:
-                pin_source(root, head, work)
-            binary = find_meta_harness(settings["meta_harness"])
             episode, _ = run_episode(binary, attempt, request, settings["base_url"],
                                      settings["stall_timeout"], settings["harness_config"],
                                      transport=settings["transport"])
@@ -163,8 +203,9 @@ def review(args):
         result = report(episode, missing)
     except ValueError as err:
         result = {"status": "incomplete", "findings": [], "gaps": [*missing, str(err)], "agent_gaps": []}
-        if episode.get("outcome") == "succeeded":
+        if isinstance(err, ReplyError):
             errors.append(f"unusable review reply: {err}")  # the agent answered, wrongly
+        # Anything else (no execution ID, no response) is the harness's fault, not the agent's.
     rows = candidate_rows(attempt.name, result["findings"], result.pop("agent_gaps"))
     result.update(base=base, head=head, attempt=attempt.name, executionId=episode.get("executionId"),
                   provenance=origin, rows=rows, agent_errors=errors,

@@ -515,6 +515,10 @@ EOF
     place_moved_fixture skt
     ;;
 
+  w-skt-review-guard-kept-by-the-caller)
+    place_moved_fixture skt
+    ;;
+
   w-skt-agent-owner-disposes-review-rows)
     place_moved_fixture skt
     # The subagent ledger lives in the git common directory, where

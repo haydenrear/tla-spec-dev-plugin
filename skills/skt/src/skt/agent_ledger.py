@@ -41,8 +41,15 @@ def append(event, start="."):
     path = ledger_path(start)
     path.parent.mkdir(parents=True, exist_ok=True)
     event = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **event}
-    with path.open("a") as handle:
-        handle.write(json.dumps(event, sort_keys=True) + "\n")
+    with path.open("a+b") as handle:
+        # A crash mid-append leaves a partial last line; start on a fresh one so
+        # this event is not glued onto it and lost with it.
+        handle.seek(0, 2)
+        if handle.tell():
+            handle.seek(-1, 2)
+            if handle.read(1) != b"\n":
+                handle.write(b"\n")
+        handle.write((json.dumps(event, sort_keys=True) + "\n").encode())
 
 
 CHANNELS = ("test-graph", "the-suite", "tlc", "operator-running-a-shipped-instrument",
@@ -50,12 +57,12 @@ CHANNELS = ("test-graph", "the-suite", "tlc", "operator-running-a-shipped-instru
             "census", "independent-review", "blind-judges", "UNDECIDED")   # bug_attribution.md §4.1
 
 
-def read(start=".", damaged=None):
-    """The ledger's events. Unreadable lines are skipped and counted in ``damaged``."""
+def read(start="."):
+    """The ledger's events. Unreadable lines are skipped, with a warning on stderr."""
     path = ledger_path(start)
     if not path.is_file():
         return []
-    events = []
+    events, damaged = [], []
     for number, line in enumerate(path.read_text().splitlines(), 1):
         try:
             item = json.loads(line)
@@ -63,8 +70,11 @@ def read(start=".", damaged=None):
             item = None
         if isinstance(item, dict):
             events.append(item)
-        elif line.strip() and damaged is not None:
+        elif line.strip():
             damaged.append(number)
+    if damaged:
+        print(f"WARNING: {path} has {len(damaged)} unreadable line(s) ({damaged[:5]}); "
+              "an event on them is not counted", file=sys.stderr)
     return events
 
 
@@ -80,6 +90,21 @@ def provenance(plan, episode):
             "transport": settings.get("transport"), "executionId": episode.get("executionId"),
             "outcome": episode.get("outcome"), "durationMillis": episode.get("durationMillis"),
             "tokens": tokens or usage.get("total_tokens") or usage.get("totalTokens"), "cost_usd": cost}
+
+
+def unique_attempt(role, attempt, start="."):
+    """``attempt``, or ``attempt.<k>`` when the ledger already holds that name.
+
+    A regress run id is reused once `skt regress close` has removed its state
+    (the default id is the commit), so `<id>-<n>` recurs. Every attempt, and so
+    every row id derived from it, must stay addressable for `dispose` and `miss`.
+    """
+    taken = {item.get("attempt") for item in read(start) if item.get("event") == "attempt" and item.get("role") == role}
+    name, k = attempt, 1
+    while name in taken:
+        k += 1
+        name = f"{attempt}.{k}"
+    return name
 
 
 def record_attempt(role, attempt, verdict, rows, errors, origin, start=".", **extra):
@@ -166,15 +191,11 @@ def _print(attempts, owner, totals, role):
 
 
 def findings_command(args):
-    damaged = []
-    attempts, owner, totals = summarize(read(damaged=damaged), args.role)
-    if damaged:
-        print(f"WARNING: {ledger_path()} has {len(damaged)} unreadable line(s) ({damaged[:5]}); "
-              "an event on them is not counted", file=sys.stderr)
+    attempts, owner, totals = summarize(read(), args.role)
     if args.json:
         print(json.dumps({"attempts": [v for v in attempts.values()
                                        if not args.role or v.get("role") == args.role],
-                          "dispositions": list(owner.values()),
+                          "dispositions": [d for d in owner.values() if not args.role or d.get("role") == args.role],
                           "totals": [{"role": k[0], "model": k[1], **v} for k, v in totals.items()]},
                          indent=2, default=str))
     else:

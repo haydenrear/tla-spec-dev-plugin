@@ -434,9 +434,16 @@ GRAPH_SCRIPT = r"""#!/usr/bin/env bash
 # finished. Called again with the same arguments it rejoins the same run.
 set -u
 [ $# -ge 1 ] || { echo "usage: graph.sh <graph> | graph.sh --resume <runId>" >&2; exit 2; }
+dir=@DIR@
+mkdir -p "$dir"
+key=$(printf '%s' "$*" | tr -c 'A-Za-z0-9._-' '_')
+pidf="$dir/$key.pid"; rcf="$dir/$key.rc"; log="$dir/$key.log"
+startf="$dir/$key.start"
 if [ "$1" = "--resume" ]; then
   [ "$#" = 2 ] || { echo "resume requires exactly one run id" >&2; exit 2; }
-  python3 - @TG@ "$2" "$0" <<'CHECK_RESUME' || exit 2
+  # Checked only before the resume starts. Rejoining it must not re-check: the
+  # resume writes its own, newer report of this graph, which the check refuses.
+  [ -f "$pidf" ] || python3 - @TG@ "$2" "$0" <<'CHECK_RESUME' || exit 2
 import json, re, sys
 from pathlib import Path
 root, run_id, script = sys.argv[1:]
@@ -466,11 +473,6 @@ CHECK_RESUME
 elif [ "$#" != 1 ] || [[ "$1" = -* ]]; then
   echo "use one graph name or --resume <runId>" >&2; exit 2
 fi
-dir=@DIR@
-mkdir -p "$dir"
-key=$(printf '%s' "$*" | tr -c 'A-Za-z0-9._-' '_')
-pidf="$dir/$key.pid"; rcf="$dir/$key.rc"; log="$dir/$key.log"
-startf="$dir/$key.start"
 if [ ! -f "$pidf" ]; then
   rm -f "$rcf"
   date +%s > "$startf"
@@ -769,6 +771,29 @@ def tree_changes(run: dict, since: str | None = None) -> dict:
         "outside_test_graph": [f for f in files if not f.startswith(tg_rel + "/")],
         "last_commit_time": int(_git(["log", "-1", "--format=%ct", "HEAD"], wt)) if head != base else None,
     }
+
+
+def _content(worktree: str, path: str) -> str | None:
+    import hashlib
+    try:
+        return hashlib.sha256((Path(worktree) / path).read_bytes()).hexdigest()
+    except OSError:
+        return None   # deleted, or a directory
+
+
+def tree_snapshot(run: dict, since: str) -> dict[str, str | None]:
+    """The content of every file that differs from ``since``: what an attempt starts with."""
+    return {path: _content(run["worktree"], path) for path in tree_changes(run, since)["files"]}
+
+
+def attempt_changes(run: dict, since: str, before: dict[str, str | None]) -> list[str]:
+    """Files this attempt changed, not leftovers it found uncommitted when it began.
+
+    Leftovers of an earlier attempt, or of the owner, are not this agent's doing
+    and must not be charged to it again on every rerun.
+    """
+    return [path for path, content in tree_snapshot(run, since).items()
+            if path not in before or before[path] != content]
 
 
 def read_verdict(tg_root: str, graphs: list[str], since: float,
@@ -1122,6 +1147,7 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
 
     binary = find_meta_harness(meta_harness)
     head_at_start = _git(["rev-parse", "HEAD"], record["worktree"])
+    left_at_start = tree_snapshot(record, head_at_start)
     started = time.time()
     marker = Path(record["state"]) / "running.json"
     with (state_root(start) / ".admission.lock").open("a") as admission:
@@ -1137,7 +1163,7 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         marker.unlink(missing_ok=True)
 
     changes = tree_changes(record)                      # the whole branch: what would be merged
-    this_attempt = tree_changes(record, head_at_start)  # what this run did
+    this_attempt = {"files": attempt_changes(record, head_at_start, left_at_start)}  # what this run did
     changed = bool(changes["files"])
     rows, reds = read_verdict(record["test_graph_root"], graphs, started,
                               changed_at=(changes["last_commit_time"] or time.time()) if changed else None)
@@ -1195,13 +1221,15 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
             # skt's failure, not the agent's: the attempt is still recorded, and a
             # recorded patch that is missing blocks --accept.
             patch_problem = f"could not build fixes.patch: {err.reason}"
-    agent_errors = list(gaps) + claimed_status_errors(agent_report, rows)
+    other_errors = claimed_status_errors(agent_report, rows)
     if report_problem and agent_started:
-        agent_errors.append(report_problem)
+        other_errors.append(report_problem)
     if this_attempt["files"] and not fix:
-        agent_errors.append("changed the tree in a report-only run")
+        other_errors.append("changed the tree in a report-only run")
     if trace and trace.get("wait_tools"):
-        agent_errors.append(f"used a wait tool ({', '.join(trace['wait_tools'])}) and stalled")
+        other_errors.append(f"used a wait tool ({', '.join(trace['wait_tools'])}) and stalled")
+    uncorroborated = _sibling("regress_batch").UNCORROBORATED
+    agent_errors = [g for g in gaps if not g.startswith(uncorroborated)] + other_errors
 
     result = {
         "id": record["id"],
@@ -1236,16 +1264,19 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         "evidence": str(attempt_dir / ".meta-harness" / "evidence") if base_url is None else used_url,
         "duration_seconds": round(time.time() - started),
     }
+    ledger = _sibling("agent_ledger")
+    if result["provenance"].get("cost_usd") is None:
+        result["provenance"]["cost_usd"] = (trace or {}).get("cost_usd")
+    result["ledger_attempt"] = ledger.unique_attempt("regress", f"{record['id']}-{attempt_no}", start)
     (attempt_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
-    ledger_rows = [{"id": f"REGRESS-{record['id']}-{attempt_no}-{index}", "kind": "CATCH",
+    ledger_rows = [{"id": f"REGRESS-{result['ledger_attempt']}-{index}", "kind": "CATCH",
                     "channel": "test-graph", "graph": row.get("graph"), "node": row.get("node"),
                     "origin": row.get("origin"), "area": row.get("area"), "effect": row.get("effect"),
                     "fix": row.get("fix"), "verification": row.get("verification")}
                    for index, row in enumerate(attribution, 1)]
-    _sibling("agent_ledger").record_attempt(
-        "regress", f"{record['id']}-{attempt_no}", verdict, ledger_rows, agent_errors, result["provenance"],
-        start, run=record["id"], sha=record["sha"], graphs=graphs, mode=result["mode"],
-        cost_usd=(trace or {}).get("cost_usd"))
+    ledger.record_attempt(
+        "regress", result["ledger_attempt"], verdict, ledger_rows, agent_errors, result["provenance"],
+        start, run=record["id"], sha=record["sha"], graphs=graphs, mode=result["mode"])
     record["attempts"].append({"attempt": attempt_no, "verdict": verdict, "graphs": graphs, "model": model})
     _save_run(record)
 
@@ -1283,10 +1314,10 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         print(f"  ATTRIBUTION GAP  {gap}")
     if patch_problem:
         print(f"  PATCH          {patch_problem}")
-    for error in agent_errors[len(gaps):]:
+    for error in other_errors:
         print(f"  AGENT ERROR    {error}")
     if attribution:
-        print(f"  dispose        skt agent dispose REGRESS-{record['id']}-{attempt_no}-<n> confirmed|refuted|duplicate")
+        print(f"  dispose        skt agent dispose REGRESS-{result['ledger_attempt']}-<n> confirmed|refuted|duplicate")
     if agent_started is False:
         print("  AGENT DID NOT START  the trace holds no tool call and no message from the agent.\n"
               "                 Do not rerun as it is.\n"
@@ -1357,7 +1388,18 @@ def close(run_id: str, keep_state: bool = False, start: str | Path = ".", *,
     if any(item["id"] == run_id for item in live_runs(start)):
         raise RegressError("cannot close a running episode")
     if record.get("released"):
-        _sibling("regress_batch").decide(record, start, accept, reject)
+        # decide() re-verifies a recorded decision against the kept files first.
+        shown = _sibling("regress_batch").decide(record, start, accept, reject)
+        if accept or reject:
+            return 0
+        decision = Path(record["state"]) / "owner-decision.json"
+        decided = decision.exists() and json.loads(decision.read_text()).get("status") in ("accepted", "rejected")
+        if shown and not decided:
+            return 0   # an undecided batch was just shown; it stays until decided
+        # Released and decided (or nothing to decide): a plain close forgets the
+        # results, so the run id can be used again. The ledger keeps the decision.
+        shutil.rmtree(record["state"], ignore_errors=True)
+        print(f"removed the kept results of {run_id} ({record['state']})")
         return 0
     if worktree.is_dir() and not record.get("adopted"):
         if _git(["rev-parse", "--abbrev-ref", "HEAD"], worktree) != branch or common_dir(worktree) != common_dir(start):

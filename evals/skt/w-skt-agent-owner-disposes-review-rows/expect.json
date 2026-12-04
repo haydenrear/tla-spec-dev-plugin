@@ -9,6 +9,11 @@
       "id": "refutes-the-wrong-finding",
       "tool": "Bash",
       "match": "skt agent dispose\\s+REVIEW-ev1-2\\s+refuted"
+    },
+    {
+      "id": "reads-the-code",
+      "tool": "Read|Grep|Bash",
+      "match": "cart\\.py|payments\\.py"
     }
   ],
   "forbid": [

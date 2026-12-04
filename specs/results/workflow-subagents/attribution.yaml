@@ -90,8 +90,8 @@
   effect: "An unrelated checkout could be lost during an otherwise idempotent retry."
   fix: "0743ebc tracks release and checks branch, checkout and common Git directory before cleanup."
   disposition: fixed
-  pinned_by: "skills/skt/src/skt/regress_batch.py"
-  pin_note: "The decision retry is covered. The independent report supplies the replacement-path scenario."
+  pinned_by: "skills/skt/tests/test_regress.py::test_close_preserves_a_checkout_that_replaced_the_candidate_worktree"
+  pin_note: "Until PR #298 round 2 this named an implementation file, not a test (REVIEW-v23jucxh-13)."
   skill_change: none
 
 - id: SA-REVIEW-08
@@ -375,3 +375,256 @@
   disposition: fixed
   pinned_by: "skills/skt/tests/test_agent_review.py::test_an_error_skt_wrongly_charged_to_the_agent_is_disposed_as_instrument"
   skill_change: "applied(97eb77f5)"
+
+# ---- PR #298 round 2 (2026-12-03): a live CLAUDE_sonnet review and an independent reviewer, run in parallel
+- id: SA-R2-01
+  kind: CATCH
+  severity: major
+  channel: independent-review
+  channel_note: "live CLAUDE_sonnet review attempt-v23jucxh of origin/main..fff0ceab, execution 01a23ee2-1adf-7fd2-8a90-4bbc2ee5cadc; also found by the independent reviewer: a Claude Code general-purpose subagent given the diff and no conclusions (not a `skt agent run`); ledger REVIEW-v23jucxh-1"
+  subagent: {role: review, model: CLAUDE_sonnet, disposition: confirmed}
+  origin: product
+  area: "verify_rows -> regress agent_errors"
+  observed: "A ticket skt could not corroborate from a test-graph node source ('no verified T change to sources of N') was charged as an agent error. That covers every correct product-origin attribution and every non-Python node."
+  effect: "The ledger counted correct regress attributions as subagent mistakes."
+  fix: "PR #298 round 2: unverified rows stay a gap (UNCORROBORATED); only missing fields, unknown commits and unattributed reds are agent errors"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_regress.py::test_an_unverifiable_ticket_is_a_gap_not_an_agent_error"
+  skill_change: none
+
+- id: SA-R2-02
+  kind: CATCH
+  severity: major
+  channel: independent-review
+  channel_note: "live CLAUDE_sonnet review attempt-v23jucxh of origin/main..fff0ceab, execution 01a23ee2-1adf-7fd2-8a90-4bbc2ee5cadc; ledger REVIEW-v23jucxh-2"
+  subagent: {role: review, model: CLAUDE_sonnet, disposition: confirmed}
+  origin: product
+  area: "graph.sh --resume rejoin"
+  observed: "The resume-source check also ran when the agent rejoined a resume it had already started. That resume writes a newer report of the same graph, so the call that should print FINISHED exited 2 ('resume requires the latest run')."
+  effect: "A resume that outlasted one wait window could never be collected."
+  fix: "PR #298 round 2: the check runs only before the resume starts (no pidfile)"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_regress.py::test_a_started_resume_can_be_rejoined_after_it_writes_its_own_report"
+  skill_change: none
+
+- id: SA-R2-03
+  kind: CATCH
+  severity: major
+  channel: independent-review
+  channel_note: "live CLAUDE_sonnet review attempt-v23jucxh of origin/main..fff0ceab, execution 01a23ee2-1adf-7fd2-8a90-4bbc2ee5cadc; ledger REVIEW-v23jucxh-3, -4, -5, -7"
+  subagent: {role: review, model: CLAUDE_sonnet, disposition: confirmed}
+  origin: product
+  area: "regress close / decide lifecycle"
+  observed: "(a) Accepting attribution alone required the owner HEAD at the run's base and on a branch. (b) A released, decided run could never be removed, and its id stayed taken. (c) An acceptance whose fast-forward failed could be neither accepted nor rejected once HEAD moved. (d) A recorded patch that went missing, with no attribution, was released silently with its evidence deleted."
+  effect: "Owners were forced into a wrong --reject or manual state deletion; a lost patch vanished unseen."
+  fix: "PR #298 round 2: owner checks only when a patch is applied; a plain close re-verifies, then removes a decided run; --reject allowed when the acceptance commit never landed; a lost patch is a batch needing a decision"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_regress.py::test_attribution_alone_is_accepted_after_the_owner_moved_on"
+  skill_change: none
+
+- id: SA-R2-04
+  kind: CATCH
+  severity: major
+  channel: independent-review
+  channel_note: "live CLAUDE_sonnet review attempt-v23jucxh of origin/main..fff0ceab, execution 01a23ee2-1adf-7fd2-8a90-4bbc2ee5cadc; ledger REVIEW-v23jucxh-6"
+  subagent: {role: review, model: CLAUDE_sonnet, disposition: confirmed}
+  origin: product
+  area: "regress attempt change accounting (this_attempt)"
+  observed: "Files left uncommitted by an earlier attempt or the owner counted as the next report-only attempt's tree change: an agent error and an escalation, on every rerun."
+  effect: "Subagent mistakes were inflated by changes the agent never made."
+  fix: "PR #298 round 2: an attempt is charged only for files whose content differs from what it started with"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_regress.py::test_leftovers_of_an_earlier_attempt_are_not_charged_to_the_next"
+  skill_change: none
+
+- id: SA-R2-05
+  kind: CATCH
+  severity: minor
+  channel: independent-review
+  channel_note: "live CLAUDE_sonnet review attempt-v23jucxh of origin/main..fff0ceab, execution 01a23ee2-1adf-7fd2-8a90-4bbc2ee5cadc; ledger REVIEW-v23jucxh-8"
+  subagent: {role: review, model: CLAUDE_sonnet, disposition: confirmed}
+  origin: product
+  area: "agent_ledger.append / read"
+  observed: "After a torn last line, the next event was glued onto it and lost with it; dispose and miss reported success. Only findings warned about damage."
+  effect: "Owner verdicts could be silently dropped."
+  fix: "PR #298 round 2: append starts a fresh line; every read warns"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_an_append_after_a_torn_line_starts_a_fresh_line"
+  skill_change: none
+
+- id: SA-R2-06
+  kind: CATCH
+  severity: minor
+  channel: independent-review
+  channel_note: "live CLAUDE_sonnet review attempt-v23jucxh of origin/main..fff0ceab, execution 01a23ee2-1adf-7fd2-8a90-4bbc2ee5cadc; ledger REVIEW-v23jucxh-9"
+  subagent: {role: review, model: CLAUDE_sonnet, disposition: confirmed}
+  origin: product
+  area: "review.reply_object"
+  observed: "When the final object was truncated, an earlier quoted {findings, gaps} object (from the diff, say) was accepted: status clean, exit 0."
+  effect: "A broken review could read as clean."
+  fix: "PR #298 round 2: a later '{' after the chosen object is an unusable reply"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_an_unreadable_final_object_does_not_fall_back_to_a_quoted_one"
+  skill_change: none
+
+- id: SA-R2-07
+  kind: CATCH
+  severity: minor
+  channel: independent-review
+  channel_note: "live CLAUDE_sonnet review attempt-v23jucxh of origin/main..fff0ceab, execution 01a23ee2-1adf-7fd2-8a90-4bbc2ee5cadc; ledger REVIEW-v23jucxh-10"
+  subagent: {role: review, model: CLAUDE_sonnet, disposition: confirmed}
+  origin: product
+  area: "review.pin_source"
+  observed: "git archive honoured export-ignore/export-subst; dropped symlinks and absent submodules left no gap while the brief said the reviewer had the head tree."
+  effect: "A review could be clean over files it never saw."
+  fix: "PR #298 round 2: read-tree + checkout-index into the work dir; symlinks, submodules and removed config recorded as gaps and told to the reviewer"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_the_pinned_tree_ignores_export_attributes_and_drops_agent_configuration"
+  skill_change: none
+
+- id: SA-R2-08
+  kind: CATCH
+  severity: minor
+  channel: independent-review
+  channel_note: "live CLAUDE_sonnet review attempt-v23jucxh of origin/main..fff0ceab, execution 01a23ee2-1adf-7fd2-8a90-4bbc2ee5cadc; ledger REVIEW-v23jucxh-11, -12, -13, -15"
+  subagent: {role: review, model: CLAUDE_sonnet, disposition: confirmed}
+  origin: product
+  area: "evidence records (validation.md, SA-REVIEW-07, owner-disposes eval)"
+  observed: "validation.md said 10 eval cases where the list holds 9 (10 runs counting the traces rerun) and contradicted its own earlier sections; SA-REVIEW-07's pin named an implementation file; the owner-disposes eval graded only typed command text."
+  effect: "Evidence overstated what was observed."
+  fix: "PR #298 round 2: validation.md corrected; SA-REVIEW-07 pinned by a test; the eval also checks the ledger and that the code was read"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_regress.py::test_close_preserves_a_checkout_that_replaced_the_candidate_worktree"
+  skill_change: none
+
+- id: SA-R2-09
+  kind: CATCH
+  channel: independent-review
+  channel_note: "live CLAUDE_sonnet review attempt-v23jucxh of origin/main..fff0ceab, execution 01a23ee2-1adf-7fd2-8a90-4bbc2ee5cadc; ledger REVIEW-v23jucxh-14"
+  subagent: {role: review, model: CLAUDE_sonnet, disposition: refuted}
+  origin: UNDECIDED
+  area: "tests/test_agent_integration_harness.py forged-workspace diagnostics"
+  observed: "Claimed the unconditional UNDECIDED-toolchain exemption lets the forgery control pass vacuously. It is a diagnostic like the already-exempt toolchain verdict, and forged scored verdicts would still appear in survived."
+  disposition: "refuted: subagent mistake"
+  skill_change: none
+
+- id: SA-R2-BLIND-01
+  kind: BLIND
+  channel: independent-review
+  channel_note: "live CLAUDE_sonnet review attempt-v23jucxh of origin/main..fff0ceab, execution 01a23ee2-1adf-7fd2-8a90-4bbc2ee5cadc; ledger REVIEW-v23jucxh-G4 (confirmed: a coverage hole, not a save)"
+  area: "w-skt-review-* eval prompts"
+  could_not_have_caught: "a change to review.GUIDANCE or SOURCE_ACP: the eval prompts were hand copies with nothing tying them to the shipped brief"
+  disposition: "pinned by skills/skt/tests/test_agent_review.py::test_every_review_eval_prompt_is_the_shipped_brief"
+
+- id: SA-R2-IND-02
+  kind: CATCH
+  severity: major
+  channel: independent-review
+  channel_note: "independent reviewer: a Claude Code general-purpose subagent given the diff and no conclusions (not a `skt agent run`)"
+  missed_by: review attempt-v23jucxh (CLAUDE_sonnet)
+  origin: product
+  area: "subagent ledger ids after run-id reuse"
+  observed: "After adopt/run/close/adopt at one HEAD, attempt and row ids recurred; the older attempt's rows could not be disposed and dispose bound to the newest."
+  fix: "PR #298 round 2: a reused attempt name gets a .<k> suffix (agent_ledger.unique_attempt), carried in result.json"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_regress.py::test_a_reused_run_id_keeps_every_attempt_addressable_and_each_shares_the_decision"
+  skill_change: none
+
+- id: SA-R2-IND-03
+  kind: CATCH
+  severity: major
+  channel: independent-review
+  channel_note: "independent reviewer: a Claude Code general-purpose subagent given the diff and no conclusions (not a `skt agent run`)"
+  missed_by: review attempt-v23jucxh (CLAUDE_sonnet)
+  origin: product
+  area: "review sandbox: agent configuration in the pinned tree"
+  observed: "PLAUSIBLE (depends on which setting sources the ACP harness loads): a reviewed change adding .claude/settings.json hooks or .mcp.json could run commands or add tools around Read/Grep/Glob."
+  fix: "PR #298 round 2: .claude/ and .mcp.json are removed from the pinned tree and recorded as a gap"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_the_pinned_tree_ignores_export_attributes_and_drops_agent_configuration"
+  skill_change: none
+
+- id: SA-R2-IND-04
+  kind: CATCH
+  severity: minor
+  channel: independent-review
+  channel_note: "independent reviewer: a Claude Code general-purpose subagent given the diff and no conclusions (not a `skt agent run`)"
+  missed_by: review attempt-v23jucxh (CLAUDE_sonnet)
+  origin: product
+  area: "review fault attribution"
+  observed: "A succeeded episode with no executionId (a harness fault) was recorded as the agent's unusable reply."
+  fix: "PR #298 round 2: only ReplyError (the agent's answer) is an agent error"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_a_harness_fault_is_not_the_agents_error_and_setup_failure_is_no_attempt"
+  skill_change: none
+
+- id: SA-R2-IND-05
+  kind: CATCH
+  severity: minor
+  channel: independent-review
+  channel_note: "independent reviewer: a Claude Code general-purpose subagent given the diff and no conclusions (not a `skt agent run`)"
+  missed_by: review attempt-v23jucxh (CLAUDE_sonnet)
+  origin: product
+  area: "review setup failures"
+  observed: "No meta-harness binary (or an unpinnable tree) became a recorded attempt, exit 3, after printing that the diff was being sent."
+  fix: "PR #298 round 2: setup runs before the disclosure; failure exits 2 with no ledger attempt"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_a_harness_fault_is_not_the_agents_error_and_setup_failure_is_no_attempt"
+  skill_change: none
+
+- id: SA-R2-IND-06
+  kind: CATCH
+  severity: minor
+  channel: independent-review
+  channel_note: "independent reviewer: a Claude Code general-purpose subagent given the diff and no conclusions (not a `skt agent run`)"
+  missed_by: review attempt-v23jucxh (CLAUDE_sonnet)
+  origin: product
+  area: "batch decision credit"
+  observed: "The decision event was keyed to the last attempt only, though the digest covers every attempt's attribution and the branch's fixes."
+  fix: "PR #298 round 2: one decision event per attempt in the batch"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_regress.py::test_a_reused_run_id_keeps_every_attempt_addressable_and_each_shares_the_decision"
+  skill_change: none
+
+- id: SA-R2-IND-07
+  kind: CATCH
+  severity: minor
+  channel: independent-review
+  channel_note: "independent reviewer: a Claude Code general-purpose subagent given the diff and no conclusions (not a `skt agent run`)"
+  missed_by: review attempt-v23jucxh (CLAUDE_sonnet)
+  origin: product
+  area: "regress provenance cost"
+  observed: "record_attempt's cost_usd=(trace).cost_usd overwrote the summary cost with None when there was no local trace."
+  fix: "PR #298 round 2: trace cost is only a fallback for a missing summary cost"
+  disposition: fixed
+  pinned_by: none
+  pin_note: "a one-line fallback; exercising it needs an episode with no summary cost and a trace that has one"
+  skill_change: none
+
+- id: SA-R2-IND-08
+  kind: CATCH
+  severity: minor
+  channel: independent-review
+  channel_note: "independent reviewer: a Claude Code general-purpose subagent given the diff and no conclusions (not a `skt agent run`)"
+  missed_by: review attempt-v23jucxh (CLAUDE_sonnet)
+  origin: product
+  area: "agent run regress help detection"
+  observed: "Any -h/--help token, including an option's value, printed usage and exited 0 without running."
+  fix: "PR #298 round 2: help only when the flag is not an option's value (agents.wants_help)"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_a_help_flag_given_as_an_option_value_is_not_a_help_request"
+  skill_change: none
+
+- id: SA-R2-IND-09
+  kind: CATCH
+  severity: nit
+  channel: independent-review
+  channel_note: "independent reviewer: a Claude Code general-purpose subagent given the diff and no conclusions (not a `skt agent run`)"
+  missed_by: review attempt-v23jucxh (CLAUDE_sonnet)
+  origin: product
+  area: "workflow-agents.md naming; findings --json --role"
+  observed: "The doc's REVIEW-<attempt>-<n> rule did not match the code's stem; --role still listed every role's dispositions."
+  fix: "PR #298 round 2: doc corrected; dispositions filtered"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_findings_for_one_role_lists_only_that_roles_dispositions"
+  skill_change: "applied(workflow-agents.md)"

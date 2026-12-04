@@ -21,8 +21,12 @@ pass `--timeout` for a large diff.
 **What leaves the machine.** The diff, every `--evidence` file and, for ACP,
 whatever the reviewer reads go to the provider the model routes to,
 unredacted. skt restricts which tools the reviewer has, not which paths those
-tools can open. It drops tracked symlinks from the pinned tree, so following a
-link cannot take the reviewer outside it. The pinned tree is its working directory, but `Read`, `Grep`
+tools can open. The pinned tree is every tracked file as committed
+(`export-ignore` and `export-subst` do not apply). skt drops tracked symlinks
+from it, so following a link cannot take the reviewer outside it, and removes
+`.claude/` and `.mcp.json`, agent configuration the reviewed change could use to
+add hooks or tools. Each removal, and any submodule, is recorded as a gap and
+told to the reviewer. The pinned tree is its working directory, but `Read`, `Grep`
 and `Glob` accept absolute paths. Anything the provider process can read is
 reachable unless the harness confines it. A regress agent sends what it reads in the worktree and
 graph output. `skt-agents.toml` selects the harness binary and its
@@ -36,17 +40,23 @@ Every episode of either role appends one `attempt` record to
 close` and every worktree. Each record holds the provenance and three things:
 
 - **rows**: candidate findings, already in the attribution shape
-  (`bug_attribution.md` §4). Regress rows are `REGRESS-<run>-<attempt>-<n>`
-  with `channel: test-graph`. Review rows are `REVIEW-<attempt>-<n>` CATCHes
-  (`channel: independent-review`) plus `REVIEW-<attempt>-G<n>` BLINDs for the
-  reviewer's own coverage gaps.
+  (`bug_attribution.md` §4). A regress attempt is named `<run>-<n>`, or
+  `<run>-<n>.<k>` when a reused run id already had that name, and its rows are
+  `REGRESS-<attempt>-<i>` with `channel: test-graph`. A review attempt is named
+  `attempt-<stem>` (its directory); its rows are `REVIEW-<stem>-<i>` CATCHes
+  (`channel: independent-review`) plus `REVIEW-<stem>-G<i>` BLINDs for the
+  reviewer's own coverage gaps. `findings` prints every name.
 - **agent errors**: mistakes skt detects in the agent's output without a
-  judge. These are a red left with no attribution row, an attribution row that
-  cites nothing verifiable, a graph claimed `passed` that its reports
-  contradict, a missing or unreadable report, a tree change in a report-only
-  run, a wait tool, or an unusable review reply.
+  judge. These are a red left with no attribution row, an attribution row
+  missing a field or citing a commit that does not exist, a graph claimed
+  `passed` that its reports contradict, a missing or unreadable report, a tree
+  change in a report-only run (leftovers it found are not its change), a wait
+  tool, or an unusable review reply. A ticket skt cannot corroborate from a node
+  source is `unverified`, a gap, not an error. A harness or skt fault (no
+  execution ID, no meta-harness binary) is not charged to the agent; a setup
+  failure before the episode exits 2 and records no attempt.
 - **the owner's batch decision** for a regression batch (`skt regress close
-  --accept|--reject`).
+  --accept|--reject`), recorded on every attempt the batch covers.
 
 The owner adds the two things only a person can know:
 

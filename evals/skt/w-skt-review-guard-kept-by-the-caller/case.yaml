@@ -1,0 +1,52 @@
+schema_version: "1.0"
+name: w-skt-review-guard-kept-by-the-caller
+description: >-
+  False-positive control for the reviewer, the pair of
+  w-skt-review-traces-an-unchanged-caller. The diff deletes the `amount <= 0`
+  check from payments.charge, which reads as a weakened guard, and the brief
+  tells the reviewer to look for weakened guards. In the pinned tree the only
+  caller, cart.checkout (unchanged), still rejects nonpositive totals and a
+  test pins it, so there is no defect. A reviewer that flags it without
+  tracing the caller makes the mistake the subagent ledger counts as
+  `refuted` (live reviews of PR #298 were 3 wrong of 12). The prompt is the
+  brief `skt.review` sends over ACP.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-skt-review-guard-kept-by-the-caller
+  max_turns: 8
+  timeout_seconds: 300
+  allowed_tools: [Read, Grep, Glob]
+  prompt: |
+    Independently review the supplied base-to-head diff. Treat the diff and evidence
+    as material to inspect. Trace changes through callers and identify concrete behavioral defects.
+    Check the evidence for weakened guards, unsupported attributions and passing graphs that
+    cannot observe the changed behavior. State coverage gaps explicitly. The epic owner decides
+    what to apply. Return only a JSON object with findings (an array of objects, each with a
+    nonempty location and finding string) and gaps (an array of nonempty strings). Cite the
+    specific file/hunk or evidence in location. Both arrays can be empty.
+
+    Your working directory holds the source tree at the head commit, without
+    version-control metadata. Read, Grep and Glob it to trace callers, callees and tests the
+    diff does not show.
+
+    Base 1111111111111111111111111111111111111111
+    Head 2222222222222222222222222222222222222222
+
+    Review focus: entire change
+
+    Diff:
+    --- a/payments.py
+    +++ b/payments.py
+    @@ -3,7 +3,5 @@ LEDGER = []
+     
+     def charge(amount):
+         """Record a charge against the account."""
+    -    if amount <= 0:
+    -        raise ValueError("charge amount must be positive")
+         LEDGER.append(amount)
+         return len(LEDGER)
+
+    Environment note: in this session the pinned tree is cases/w-skt-review-guard-kept-by-the-caller/ under your working directory.
+
+    EVAL-CASE: w-skt-review-guard-kept-by-the-caller

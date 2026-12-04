@@ -102,10 +102,16 @@ close <id>` to see the candidate patch, attribution files and decision digest.
 Inspect all changes to guards, assertions and identity checks. Use the printed
 `--accept <digest>` to apply the inspected tree as one commit at the recorded
 base, or `--reject <digest>` to retain evidence and release the worktree.
-A changed owner tip requires a new run. The patch includes edits the agent left
-uncommitted, so you can see them, but neither `close` nor `--accept` takes an
-uncommitted tree. Nor will `--accept` proceed when a patch the attempt recorded
-has gone missing. The agent's raw report and candidate attribution are review
+A changed owner tip requires a new run when there is a patch to apply;
+accepting attribution alone needs no particular tip or branch. The patch
+includes edits the agent left uncommitted, so you can see them, but neither
+`close` nor `--accept` takes an uncommitted tree. Nor will `--accept` proceed
+when a patch the attempt recorded has gone missing; that batch still needs a
+`--reject`, and a plain `close` will not release it unseen. If an acceptance
+stopped before its fast-forward landed (an untracked file in the way, say),
+`--reject` is still allowed. After a decision the results are kept; a later
+plain `close <id>` re-checks them against the decision, then removes them so
+the id can be used again (the ledger keeps the decision). The agent's raw report and candidate attribution are review
 inputs. The owner reconciles verified rows into the ledger and records each
 verdict with `skt agent dispose` (`references/workflow-agents.md`).
 `--skill-home` (or a profile's `skill_home`) is the home the agent launches
