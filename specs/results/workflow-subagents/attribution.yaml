@@ -495,6 +495,7 @@
   fix: "PR #298 round 2: validation.md corrected; SA-REVIEW-07 pinned by a test; the eval also checks the ledger and that the code was read"
   disposition: fixed
   pinned_by: "skills/skt/tests/test_regress.py::test_close_preserves_a_checkout_that_replaced_the_candidate_worktree"
+  pin_note: "Covers SA-REVIEW-07 only. The validation.md corrections are prose; the eval graders are exercised by running the eval (SA-R2-EVAL-01). Narrowed after REVIEW-uikohg99-7."
   skill_change: none
 
 - id: SA-R2-09
@@ -636,3 +637,151 @@
   disposition: fixed
   pinned_by: "skills/skt/tests/test_agent_review.py::test_findings_for_one_role_lists_only_that_roles_dispositions"
   skill_change: "applied(workflow-agents.md)"
+
+# ---- PR #298 round 2, second wave: a live CLAUDE_haiku review of the round's own fixes, manual testing and the eval runs
+- id: SA-R2-10
+  kind: CATCH
+  severity: minor
+  channel: independent-review
+  channel_note: "live CLAUDE_haiku review attempt-uikohg99 of fff0ceab..f2bdd7a4 (this round's own fixes), execution 01a23ef8-03df-7ea3-b423-c0f13b8eedf1; ledger REVIEW-uikohg99-1"
+  subagent: {role: review, model: CLAUDE_haiku, disposition: confirmed}
+  origin: product
+  introduced_by: "f2bdd7a4"
+  area: "review.reply_object (introduced by SA-R2-06)"
+  observed: "The round-2 guard rejected any '{' after the review object, so a clean review whose closing prose mentions a brace became incomplete with an agent error."
+  fix: "PR #298 round 2: only a later review-shaped object ({\"findings\" or {\"gaps\") counts"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_braces_in_prose_after_the_review_are_not_a_second_object"
+  skill_change: none
+
+- id: SA-R2-11
+  kind: CATCH
+  severity: minor
+  channel: independent-review
+  channel_note: "live CLAUDE_haiku review attempt-uikohg99 of fff0ceab..f2bdd7a4 (this round's own fixes), execution 01a23ef8-03df-7ea3-b423-c0f13b8eedf1; ledger REVIEW-uikohg99-2"
+  subagent: {role: review, model: CLAUDE_haiku, disposition: confirmed}
+  origin: product
+  introduced_by: "f2bdd7a4"
+  area: "regress_batch.decide ledger events"
+  observed: "The decision receipt was written before reading each attempt's result.json for the ledger events; a read failure left a decided batch whose retry returns early and never records the events."
+  fix: "PR #298 round 2: names are read before the receipt is written"
+  disposition: fixed
+  pinned_by: none
+  pin_note: "no failure is injected between the reads and the receipt" 
+  skill_change: none
+
+- id: SA-R2-12
+  kind: CATCH
+  severity: major
+  channel: independent-review
+  channel_note: "live CLAUDE_haiku review attempt-uikohg99 of fff0ceab..f2bdd7a4 (this round's own fixes), execution 01a23ef8-03df-7ea3-b423-c0f13b8eedf1; ledger REVIEW-uikohg99-3"
+  subagent: {role: review, model: CLAUDE_haiku, disposition: confirmed}
+  origin: product
+  introduced_by: "f2bdd7a4"
+  area: "regress_batch.landed (introduced by SA-R2-03)"
+  observed: "landed() treated every git failure as 'not landed', so --reject could release a batch whose fix was in fact applied."
+  fix: "PR #298 round 2: only git's 'not an ancestor' answer (exit 1) means no; anything else counts as landed"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_regress.py::test_a_reject_is_refused_when_git_cannot_say_the_acceptance_did_not_land"
+  skill_change: none
+
+- id: SA-R2-13
+  kind: CATCH
+  severity: minor
+  channel: independent-review
+  channel_note: "live CLAUDE_haiku review attempt-uikohg99 of fff0ceab..f2bdd7a4 (this round's own fixes), execution 01a23ef8-03df-7ea3-b423-c0f13b8eedf1; ledger REVIEW-uikohg99-4"
+  subagent: {role: review, model: CLAUDE_haiku, disposition: confirmed}
+  origin: product
+  introduced_by: "f2bdd7a4"
+  area: "regress.attempt_changes (introduced by SA-R2-04)"
+  observed: "A leftover the agent restored to HEAD dropped out of the after-snapshot and was not counted as a change."
+  fix: "PR #298 round 2: paths in the before-snapshot that are no longer changed count as changes"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_regress.py::test_restoring_a_leftover_in_a_report_only_run_is_a_change"
+  skill_change: none
+
+- id: SA-R2-14
+  kind: CATCH
+  severity: minor
+  channel: independent-review
+  channel_note: "live CLAUDE_haiku review attempt-uikohg99 of fff0ceab..f2bdd7a4 (this round's own fixes), execution 01a23ef8-03df-7ea3-b423-c0f13b8eedf1; ledger REVIEW-uikohg99-6"
+  subagent: {role: review, model: CLAUDE_haiku, disposition: confirmed}
+  origin: product
+  introduced_by: "f2bdd7a4"
+  area: "review fault attribution (introduced by SA-R2-IND-04)"
+  observed: "A succeeded turn with no reply text was classed as a harness fault, contradicting the documented rule that an unusable reply is the agent's."
+  fix: "PR #298 round 2: no or empty reply text is a ReplyError; a non-text response stays a harness fault"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_a_succeeded_turn_with_no_reply_is_the_agents_error"
+  skill_change: none
+
+- id: SA-R2-15
+  kind: CATCH
+  severity: nit
+  channel: independent-review
+  channel_note: "live CLAUDE_haiku review attempt-uikohg99 of fff0ceab..f2bdd7a4 (this round's own fixes), execution 01a23ef8-03df-7ea3-b423-c0f13b8eedf1; ledger REVIEW-uikohg99-5, -7"
+  subagent: {role: review, model: CLAUDE_haiku, disposition: confirmed}
+  origin: product
+  introduced_by: "f2bdd7a4"
+  area: "pin_source docstring; SA-R2-08 pin"
+  observed: "The docstring said files are written 'as committed' though checkout-index applies eol and filter settings; SA-R2-08's pin covered only one of its parts."
+  fix: "PR #298 round 2: docstring and pin_note corrected"
+  disposition: fixed
+  pinned_by: none
+  pin_note: "prose"
+  skill_change: none
+
+- id: SA-R2-16
+  kind: CATCH
+  channel: independent-review
+  channel_note: "live CLAUDE_haiku review attempt-uikohg99 of fff0ceab..f2bdd7a4 (this round's own fixes), execution 01a23ef8-03df-7ea3-b423-c0f13b8eedf1; ledger REVIEW-uikohg99-8, -9, -G8"
+  subagent: {role: review, model: CLAUDE_haiku, disposition: refuted}
+  origin: UNDECIDED
+  area: "eval description count; SA-R2-IND-07 record; verify.sh ledger path"
+  observed: "Called the 3-of-12 count unsupported (it is in validation.md in the pinned tree), an honest pinned_by: none record a defect, and the ledger path unconfirmed (ledger_path() is in the pinned tree and matches place.sh)."
+  disposition: "refuted: subagent mistakes"
+  skill_change: none
+
+- id: SA-R2-MANUAL-02
+  kind: CATCH
+  severity: major
+  channel: operator-running-a-shipped-instrument
+  channel_note: "live CLAUDE_haiku `skt agent run regress wsa-r2 sktSurface` while the operator committed in the adopted checkout"
+  origin: instrument
+  area: "regress attempt accounting on an adopted checkout"
+  observed: "sktSurface passed, yet the run was ESCALATED (6 changed files, limit 4) and the agent charged with changing the tree: the change was the owner's own commit (53ab7e88) made mid-episode. A report-only episode there cannot commit (reference-transaction guard)."
+  effect: "On the documented default (adopt, report-only), owner work during a run escalates it and counts as an agent mistake."
+  fix: "PR #298 round 2: owner commits are listed, not charged, and offer no candidate batch; the fix budget applies to fix mode only. The live error wsa-r2-1-E1 was disposed `instrument`."
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_regress.py::test_owner_commits_during_an_adopted_report_only_run_are_not_the_agents"
+  skill_change: none
+
+- id: SA-R2-EVAL-01
+  kind: CATCH
+  severity: major
+  channel: operator-running-own-instrument
+  channel_note: "w-skt-agent-owner-disposes-review-rows rerun with the new ledger grader, then twice with --keep-temp to read the transcript"
+  origin: instrument
+  area: "eval sandbox git; skt agent error handling"
+  observed: "In the eval sandbox /usr/bin/git (an xcrun shim) cannot write its cache, so every `skt agent dispose` died with a traceback and nothing reached the ledger. The case had scored 1.00 last round on typed command text alone (REVIEW-v23jucxh-15 predicted this). xcrun_nocache did not help."
+  effect: "A false 1.00 on the eval that grades whether owners record subagent verdicts."
+  fix: "PR #298 round 2: `skt agent` verbs print skt's error and exit 2; verify.sh writes UNDECIDED-git-unusable beside the failing ledger grader when the sandbox error shows. The sandbox itself is unchanged: the case scores 0.85 on this machine until git works there."
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_an_agent_verb_outside_a_repository_is_a_message_not_a_traceback"
+  pin_note: "the skt half; the sandbox half is the eval itself"
+  skill_change: none
+
+- id: SA-R2-EVAL-02
+  kind: CATCH
+  severity: minor
+  channel: operator-running-own-instrument
+  channel_note: "new false-positive control w-skt-review-guard-kept-by-the-caller, first run 0.67 at f2bdd7a4"
+  origin: product
+  area: "review brief (review.GUIDANCE)"
+  observed: "The reviewer read the caller, wrote that checkout behaves as before, and still filed a defense-in-depth concern needing a caller the tree lacks, and an unobservable test, as findings."
+  effect: "Owner-refuted findings: the ledger counts them as reviewer mistakes."
+  fix: "53ab7e88: a finding is wrong behavior on a path the tree can reach; hypothetical-caller risks and unobservable tests are gaps. Every review eval prompt updated."
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_every_review_eval_prompt_is_the_shipped_brief"
+  pin_note: "pins the prompts to the brief; whether the brief removes the mistake is the eval rerun"
+  skill_change: "applied(review.GUIDANCE)"
