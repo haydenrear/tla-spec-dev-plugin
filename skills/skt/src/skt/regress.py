@@ -33,18 +33,21 @@ Stdlib-only, like the rest of skt.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
 import shlex
 import shutil
-import signal
-import socket
 import subprocess
 import sys
 import time
-import urllib.request
 from pathlib import Path
+
+if __package__:
+    from .episode import AgentError as RegressError, _agent_env, find_meta_harness, run_episode, save_request
+else:  # The bundled tests also import regress directly from this directory.
+    from episode import AgentError as RegressError, _agent_env, find_meta_harness, run_episode, save_request
 
 DEFAULT_MODEL = "CLAUDE_haiku"
 DEFAULT_TIMEOUT = 4 * 60 * 60
@@ -76,11 +79,6 @@ ATTRIBUTION_FIELDS = ("graph", "node", "origin", "area", "effect", "observed", "
 
 ORIGINS = ("product", "instrument", "environment", "unknown")
 
-
-class RegressError(RuntimeError):
-    def __init__(self, reason: str, fix: str | None = None, code: int = EXIT_USAGE):
-        super().__init__(reason)
-        self.reason, self.fix, self.code = reason, fix, code
 
 
 # --------------------------------------------------------------- git / paths
@@ -123,7 +121,7 @@ def load_run(run_id: str, start: str | Path = ".") -> dict:
 
 
 def _save_run(run: dict) -> None:
-    Path(run["state"], "run.json").write_text(json.dumps(run, indent=2) + "\n")
+    _sibling("regress_batch").atomic_json(Path(run["state"], "run.json"), run)
 
 
 # ------------------------------------------------------------------- new
@@ -147,9 +145,14 @@ def repository_carries_a_home(start: str | Path = ".") -> bool:
     return (main / HOME_DIR).is_dir() or (main / "skill-project.toml").is_file()
 
 
-def home_gap(worktree: str | Path) -> str | None:
-    """What a worktree is missing to run graphs out of its own home, or None."""
-    home = Path(worktree) / HOME_DIR
+def home_gap(worktree: str | Path, home: str | Path | None = None) -> str | None:
+    """What a worktree (or the home selected for its episode) lacks to run graphs, or None."""
+    if home is not None:
+        home = Path(home)
+        if not home.is_dir():
+            return f"the selected skill home {home} does not exist"
+    else:
+        home = Path(worktree) / HOME_DIR
     if not home.is_dir():
         return f"{worktree} has no skill home ({HOME_DIR}/)"
     if not any((home / runner).is_file() for runner in RUNNER_IN_HOME):
@@ -310,7 +313,7 @@ def adopt(worktree_dir: str, run_id: str | None = None, test_graph_root: str | N
             taken = json.loads(other.read_text())
         except (OSError, ValueError):
             continue
-        if Path(taken.get("worktree", "")).resolve() == worktree:
+        if not (other.parent / "owner-decision.json").exists() and Path(taken.get("worktree", "")).resolve() == worktree:
             raise RegressError(f"{worktree} is already regression run {taken['id']!r}",
                                fix=f"skt regress run {taken['id']} <graph>...   # or: skt regress close {taken['id']}")
     left = tree_changes(run)
@@ -329,7 +332,8 @@ def adopt(worktree_dir: str, run_id: str | None = None, test_graph_root: str | N
 
 # --------------------------------------------------------------- resolution
 
-def find_runner(run: dict, explicit: str | None = None, start: str | Path = ".") -> Path:
+def find_runner(run: dict, explicit: str | None = None, start: str | Path = ".",
+                home: str | Path | None = None) -> Path:
     """The test-graph skill's ``run.py``.
 
     Preferred order: the flag, the environment, the copy inside the tree
@@ -339,6 +343,11 @@ def find_runner(run: dict, explicit: str | None = None, start: str | Path = ".")
     session can see. The tree's home must beat SKILL_MANAGER_HOME and the
     main checkout's home: their runner relinks test_graph/{build-logic,sdk,
     standard-nodes} to themselves and every node errors at describe.
+    A home selected for the episode (``--skill-home`` or a profile) is the
+    one the agent launches with, so it comes before every other HOME: its
+    runner relinks test_graph to the same home the episode's
+    SKILL_MANAGER_HOME names, which is the mismatch the rule above avoids.
+    The tree's own copy still comes first.
     """
     candidates: list[Path] = []
     for value in (explicit, os.environ.get("SKT_REGRESS_RUNNER")):
@@ -346,7 +355,7 @@ def find_runner(run: dict, explicit: str | None = None, start: str | Path = ".")
             candidates.append(Path(value).expanduser())
     tree = Path(run["worktree"])
     candidates.append(tree / "skills" / "test-graph" / "scripts" / "run.py")
-    homes: list[Path] = [tree / ".skill-manager"]
+    homes: list[Path] = ([Path(home)] if home else []) + [tree / ".skill-manager"]
     if os.environ.get("SKILL_MANAGER_HOME"):
         homes.append(Path(os.environ["SKILL_MANAGER_HOME"]))
     homes += [_main_worktree(start) / ".skill-manager", Path.home() / ".skill-manager"]
@@ -359,23 +368,6 @@ def find_runner(run: dict, explicit: str | None = None, start: str | Path = ".")
     raise RegressError(
         "cannot find the test-graph runner (skills/test-graph/scripts/run.py)",
         fix="pass --runner <path/to/run.py> or set SKT_REGRESS_RUNNER",
-    )
-
-
-def find_meta_harness(explicit: str | None = None) -> str:
-    for value in (explicit, os.environ.get("META_HARNESS_BIN")):
-        if value:
-            path = Path(value).expanduser()
-            if not path.is_file():
-                raise RegressError(f"meta-harness binary not found at {path}")
-            return str(path.resolve())
-    found = shutil.which("meta-harness")
-    if found:
-        return found
-    raise RegressError(
-        "meta-harness is not on PATH",
-        fix="pass --meta-harness <binary> or set META_HARNESS_BIN "
-            "(cargo build -p meta-harness in the meta-harness checkout)",
     )
 
 
@@ -447,6 +439,40 @@ mkdir -p "$dir"
 key=$(printf '%s' "$*" | tr -c 'A-Za-z0-9._-' '_')
 pidf="$dir/$key.pid"; rcf="$dir/$key.rc"; log="$dir/$key.log"
 startf="$dir/$key.start"
+if [ "$1" = "--resume" ]; then
+  [ "$#" = 2 ] || { echo "resume requires exactly one run id" >&2; exit 2; }
+  # Checked only before the resume starts. Rejoining it must not re-check: the
+  # resume writes its own, newer report of this graph, which the check refuses.
+  [ -f "$pidf" ] || python3 - @TG@ "$2" "$0" <<'CHECK_RESUME' || exit 2
+import json, re, sys
+from pathlib import Path
+root, run_id, script = sys.argv[1:]
+if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", run_id):
+    sys.exit("invalid resume run id")
+run = Path(root) / "build/validation-reports" / run_id
+try:
+    summary = json.loads((run / "summary.json").read_text())
+    nodes = list(summary.get("nodes") or [])
+    nodes.extend(json.loads(path.read_text()) for path in (run / "envelope").glob("*.json"))
+    if any(node.get("status") == "failed" for node in nodes) or summary.get("status") == "failed":
+        sys.exit("failed assertion: escalate or repair and rerun the full graph")
+    graph = (summary.get("execution") or {}).get("graphName")
+    stamp = Path(script).stat().st_mtime_ns
+    if not graph or (run / "summary.json").stat().st_mtime_ns < stamp:
+        sys.exit("resume source does not belong to this attempt")
+    for other in run.parent.glob("*/summary.json"):
+        if other.stat().st_mtime_ns <= (run / "summary.json").stat().st_mtime_ns or other.parent == run:
+            continue
+        if (json.loads(other.read_text()).get("execution") or {}).get("graphName") == graph:
+            sys.exit("resume requires the latest run of this graph")
+    if not nodes or summary.get("status") != "errored":
+        sys.exit("resume requires evidence of an errored run")
+except (ValueError, OSError, AttributeError) as err:
+    sys.exit(f"cannot verify resume source: {err}")
+CHECK_RESUME
+elif [ "$#" != 1 ] || [[ "$1" = -* ]]; then
+  echo "use one graph name or --resume <runId>" >&2; exit 2
+fi
 if [ ! -f "$pidf" ]; then
   rm -f "$rcf"
   date +%s > "$startf"
@@ -559,11 +585,11 @@ a node script that crashes for a reason unrelated to what it asserts.
 - All of your fixes together must stay within {max_fix_lines} changed lines in {max_fix_files} files.
 - NEVER make a red go away by weakening the check: do not delete, skip, loosen or comment out
   an assertion or a node, and do not change an expected value to whatever the code now prints.
-- After a fix, resume from the failed node:  {resume_cmd}
-  When that passes, run the whole graph once more from the beginning. Only a full run
+- After fixing a failed assertion, rerun the whole graph. An errored environment node
+  may be retried with {resume_cmd}. Only a full run
   that finished after your last commit counts.
 - KEEP GOING. One fix is rarely the end. If the same node fails again for a new reason,
-  or a later node fails, that is normal: add its attribution row, fix it, resume, repeat.
+  or a later node fails, that is normal: add its attribution row, fix it, rerun, repeat.
   A graph is done when it is green on a full run; then go on to the next graph. You stop
   early only to escalate.
 - You may try up to {max_attempts} fixes for one node. Run one graph at most {max_runs} times
@@ -668,7 +694,8 @@ FOR EACH GRAPH
      {tg}/{REPORTS}/
    Its name is the runId. Read `summary.json` (field `status`). On anything other than
    `passed`, read `report.md` and the failing node's files under `envelope/` and `node-logs/`.
-3. If the status is `passed`, record it and go on.
+3. If the status is `passed`, record it and go on. Never resume past a failed
+   assertion. Escalate it, or in fix mode repair it and rerun the full graph.
 4. If not, decide the ORIGIN, which means where the fix belongs:
      product      the code under test is wrong: an assertion about it was false
      instrument   the test apparatus is wrong: the node, its fixture or the harness
@@ -746,6 +773,30 @@ def tree_changes(run: dict, since: str | None = None) -> dict:
     }
 
 
+def _content(worktree: str, path: str) -> str | None:
+    import hashlib
+    try:
+        return hashlib.sha256((Path(worktree) / path).read_bytes()).hexdigest()
+    except OSError:
+        return None   # deleted, or a directory
+
+
+def tree_snapshot(run: dict, since: str) -> dict[str, str | None]:
+    """The content of every file that differs from ``since``: what an attempt starts with."""
+    return {path: _content(run["worktree"], path) for path in tree_changes(run, since)["files"]}
+
+
+def attempt_changes(run: dict, since: str, before: dict[str, str | None]) -> list[str]:
+    """Files this attempt changed, not leftovers it found uncommitted when it began.
+
+    Leftovers of an earlier attempt, or of the owner, are not this agent's doing
+    and must not be charged to it again on every rerun.
+    """
+    after = tree_snapshot(run, since)
+    changed = [path for path, content in after.items() if path not in before or before[path] != content]
+    return changed + [path for path in before if path not in after]   # restored to HEAD: also a change
+
+
 def read_verdict(tg_root: str, graphs: list[str], since: float,
                  changed_at: float | None = None) -> tuple[list[dict], list[dict]]:
     """Per requested graph, what the graph runs themselves recorded since ``since``.
@@ -774,7 +825,10 @@ def read_verdict(tg_root: str, graphs: list[str], since: float,
             name = execution.get("graphName")
             if not name:
                 continue
+            failed_assertion = data.get("status") == "failed" or any(
+                isinstance(node, dict) and node.get("status") == "failed" for node in data.get("nodes") or [])
             runs.setdefault(name, []).append({
+                "failed_assertion": failed_assertion,
                 "graph": name,
                 "runId": data.get("runId") or summary.parent.name,
                 "status": data.get("status"),
@@ -793,9 +847,13 @@ def read_verdict(tg_root: str, graphs: list[str], since: float,
         status = last["status"] or "unknown"
         mode = last["mode"] or "full"
         via_resume = mode != "full"
+        last_full_pass = max((a["mtime"] for a in attempts if a["status"] == "passed"
+                              and a["mode"] in (None, "full")), default=0)
+        unresolved_assertion = any(a["failed_assertion"] and a["mtime"] >= last_full_pass for a in attempts)
         if status == "passed" and (
             # One node on its own proves nothing about the nodes after it.
             (via_resume and not mode.startswith("resume"))
+            or (via_resume and unresolved_assertion)
             # Once the tree has changed, only a full run that finished in a later
             # second than the last change counts (commit times are whole seconds).
             or (changed_at is not None and (via_resume or int(last["mtime"]) <= int(changed_at)))
@@ -843,96 +901,17 @@ def attribution_gaps(agent_report: dict | None, reds: list[dict]) -> list[str]:
     return gaps
 
 
-def write_attribution_yaml(path: Path, run: dict, attempt_no: int, rows: list[dict]) -> None:
-    """The agent's rows as ledger-shaped YAML (bug_attribution.md §4), for the epic agent to absorb."""
-    out = [f"# Candidate CATCH rows from skt regress {run['id']} attempt {attempt_no}, commit {run['sha']}.",
-           "# Written by a small model: read each against its report before absorbing it."]
-    for index, row in enumerate(rows, 1):
-        out.append(f"- id: REGRESS-{run['id']}-{attempt_no}-{index}")
-        out.append("  channel: test-graph")
-        for key in ("graph", "node", "origin", "area", "effect", "observed", "fix", "pinned_by",
-                    "introduced_by"):
-            out.append(f"  {key}: {json.dumps(row.get(key))}")  # a JSON scalar is a YAML scalar
-    path.write_text("\n".join(out) + "\n")
-
-
-# ------------------------------------------------------------- meta-harness
-
-def _free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
-
-
-AUTH_ENV = ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")
-
-
-def _agent_env() -> dict:
-    # A session spawned from inside another agent session must not inherit its
-    # identity. Its credentials are another matter: without them the agent has
-    # nothing to log in with.
-    return {k: v for k, v in os.environ.items()
-            if k in AUTH_ENV or not (k == "CLAUDECODE" or k.startswith("CLAUDE_CODE_"))}
-
-
-# ------------------------------------------------------------- one at a time
-
-def _alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except OSError:
-        return True
-    return True
-
-
-def live_runs(start: str | Path = ".") -> list[dict]:
-    """Regression runs of this repository that are executing right now."""
-    found = []
-    root = state_root(start)
-    for marker in sorted(root.glob("*/running.json")) if root.is_dir() else []:
-        try:
-            data = json.loads(marker.read_text())
-        except (OSError, ValueError):
+def claimed_status_errors(agent_report: dict | None, rows: list[dict]) -> list[str]:
+    """Graph statuses the agent reported that the graph runs' own reports contradict."""
+    actual = {r["graph"]: r["status"] for r in rows}
+    errors = []
+    for claim in (agent_report or {}).get("graphs") or []:
+        if not isinstance(claim, dict) or claim.get("graph") not in actual:
             continue
-        if isinstance(data.get("pid"), int) and _alive(data["pid"]):
-            found.append(data)
-        else:
-            marker.unlink(missing_ok=True)  # left by a run that was killed
-    return found
-
-
-def refuse_shared_concurrency(run_id: str, isolated: str | None, start: str | Path = ".") -> None:
-    """Two runs may overlap only when both say what they touch is private."""
-    for other in live_runs(start):
-        if other["id"] == run_id:
-            raise RegressError(f"regress {run_id} is already running (pid {other['pid']})",
-                               fix="wait for it; `skt regress list` shows what is running")
-        if not (isolated or "").strip() or not (other.get("isolated") or "").strip():
-            which = "this run has" if not (isolated or "").strip() else f"regress {other['id']} has"
-            raise RegressError(
-                f"regress {other['id']} is running (pid {other['pid']}, graphs: "
-                f"{', '.join(other.get('graphs') or [])}) and {which} no isolation statement: two "
-                "runs sharing ports, clusters or output directories fail each other's graphs",
-                fix='wait for it to finish, or give every overlapping run --isolated "<statement>"',
-            )
-
-
-def _wait_listening(base_url: str, proc: subprocess.Popen, seconds: float = 60) -> None:
-    deadline = time.time() + seconds
-    while time.time() < deadline:
-        if proc.poll() is not None:
-            raise RegressError(f"meta-harness serve exited with {proc.returncode} before listening",
-                               code=EXIT_INCOMPLETE)
-        try:
-            urllib.request.urlopen(f"{base_url}/v1/models", timeout=2).close()
-            return
-        except urllib.error.HTTPError:
-            return  # it answered; that is all this asks
-        except OSError:
-            time.sleep(0.5)
-    raise RegressError("meta-harness serve did not start listening within 60s", code=EXIT_INCOMPLETE)
+        said, was = claim.get("status"), actual[claim["graph"]]
+        if said == "passed" and was != "passed":
+            errors.append(f"claimed {claim['graph']} passed; its reports say {was}")
+    return errors
 
 
 def read_trace(evidence: Path) -> dict | None:
@@ -980,84 +959,65 @@ def read_trace(evidence: Path) -> dict | None:
     return trace
 
 
-def _trace_mtime(evidence: Path) -> float | None:
-    times = [f.stat().st_mtime for f in evidence.glob("*/events.jsonl")] if evidence.is_dir() else []
-    return max(times) if times else None
+def write_attribution_yaml(path: Path, run: dict, attempt_no: int, rows: list[dict]) -> None:
+    """The agent's rows as ledger-shaped YAML (bug_attribution.md §4), for the epic agent to absorb."""
+    out = [f"# Candidate CATCH rows from skt regress {run['id']} attempt {attempt_no}, commit {run['sha']}.",
+           "# Written by a small model: read each against its report before absorbing it."]
+    for index, row in enumerate(rows, 1):
+        out.append(f"- id: REGRESS-{run['id']}-{attempt_no}-{index}")
+        out.append("  channel: test-graph")
+        for key in ("graph", "node", "origin", "area", "effect", "observed", "fix", "pinned_by",
+                    "introduced_by", "verification", "verification_notes", "node_sources"):
+            out.append(f"  {key}: {json.dumps(row.get(key))}")  # a JSON scalar is a YAML scalar
+    path.write_text("\n".join(out) + "\n")
 
 
-def _stop_group(proc: subprocess.Popen) -> None:
-    """Stop a process and everything it started that stayed in its group."""
-    for sig, grace in ((signal.SIGTERM, 20), (signal.SIGKILL, 5)):
+# ------------------------------------------------------------- meta-harness
+
+
+# ------------------------------------------------------------- one at a time
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def live_runs(start: str | Path = ".") -> list[dict]:
+    """Regression runs of this repository that are executing right now."""
+    found = []
+    root = state_root(start)
+    for marker in sorted(root.glob("*/running.json")) if root.is_dir() else []:
         try:
-            os.killpg(proc.pid, sig)
-        except (ProcessLookupError, PermissionError):
-            pass
-        try:
-            proc.wait(timeout=grace)
-            return
-        except subprocess.TimeoutExpired:
+            data = json.loads(marker.read_text())
+        except (OSError, ValueError):
             continue
+        if isinstance(data.get("pid"), int) and _alive(data["pid"]):
+            found.append(data)
+        else:
+            marker.unlink(missing_ok=True)  # left by a run that was killed
+    return found
 
 
-def run_episode(binary: str, attempt_dir: Path, request: dict, base_url: str | None,
-                stall_timeout: int = DEFAULT_STALL_TIMEOUT) -> tuple[dict, str]:
-    """Drive one episode. Starts a private ``serve`` unless ``base_url`` names one.
-
-    The private server runs in its own process group, and the group is stopped
-    when the episode ends, so nothing the agent started outlives the run unless
-    it detached itself. With a private server the trace is watched: an episode
-    that records nothing for ``stall_timeout`` seconds is stopped.
-    """
-    request_path = attempt_dir / "request.json"
-    result_path = attempt_dir / "episode.json"
-    request_path.write_text(json.dumps(request, indent=2) + "\n")
-    evidence = attempt_dir / ".meta-harness" / "evidence"
-    serve = client = log = None
-    stopped = None
-    try:
-        if base_url is None:
-            port = _free_port()
-            base_url = f"http://127.0.0.1:{port}"
-            log = open(attempt_dir / "serve.log", "w")
-            serve = subprocess.Popen(
-                [binary, "--project-root", str(attempt_dir), "serve", "--port", str(port)],
-                stdout=log, stderr=subprocess.STDOUT, env=_agent_env(), cwd=str(attempt_dir),
-                start_new_session=True,
+def refuse_shared_concurrency(run_id: str, isolated: str | None, start: str | Path = ".") -> None:
+    """Two runs may overlap only when both say what they touch is private."""
+    for other in live_runs(start):
+        if other["id"] == run_id:
+            raise RegressError(f"regress {run_id} is already running (pid {other['pid']})",
+                               fix="wait for it; `skt regress list` shows what is running")
+        if not (isolated or "").strip() or not (other.get("isolated") or "").strip():
+            which = "this run has" if not (isolated or "").strip() else f"regress {other['id']} has"
+            raise RegressError(
+                f"regress {other['id']} is running (pid {other['pid']}, graphs: "
+                f"{', '.join(other.get('graphs') or [])}) and {which} no isolation statement: two "
+                "runs sharing ports, clusters or output directories fail each other's graphs",
+                fix='wait for it to finish, or give every overlapping run --isolated "<statement>"',
             )
-            _wait_listening(base_url, serve)
-        client = subprocess.Popen(
-            [binary, "--project-root", str(attempt_dir), "episode", "--base-url", base_url,
-             "--request", str(request_path), "--output", str(result_path)],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        began = time.time()
-        deadline = began + request["timeoutSeconds"] + 300
-        while client.poll() is None:
-            now = time.time()
-            if now > deadline:
-                stopped = "the episode ran past its timeout"
-                break
-            if serve is not None and stall_timeout:
-                quiet = now - (_trace_mtime(evidence) or began)
-                if quiet > stall_timeout:
-                    stopped = (f"the agent recorded nothing for {int(quiet)}s and was stopped "
-                               f"(--stall-timeout {stall_timeout})")
-                    break
-            time.sleep(2)
-    finally:
-        if client is not None and client.poll() is None:
-            client.kill()
-            client.wait()
-        if serve is not None:
-            _stop_group(serve)
-        if log is not None:
-            log.close()
-    if stopped:
-        return {"outcome": "stopped", "error": stopped}, base_url
-    try:
-        return json.loads(result_path.read_text()), base_url
-    except (OSError, ValueError):
-        return {"outcome": "failed", "error": "meta-harness episode wrote no result"}, base_url
+
 
 
 # ---------------------------------------------------------------------- run
@@ -1069,7 +1029,7 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         max_fix_lines: int = DEFAULT_MAX_FIX_LINES, max_fix_files: int = DEFAULT_MAX_FIX_FILES,
         max_runs: int = DEFAULT_MAX_RUNS, stall_timeout: int = DEFAULT_STALL_TIMEOUT,
         max_attempts: int = DEFAULT_MAX_ATTEMPTS, instructions: str | None = None,
-        instructions_file: str | None = None, start: str | Path = ".") -> int:
+        instructions_file: str | None = None, start: str | Path = ".", plan: dict | None = None) -> int:
     record = load_run(run_id, start)
     if not Path(record["worktree"]).is_dir():
         raise RegressError(f"worktree {record['worktree']} is gone", fix=f"skt regress close {run_id}")
@@ -1082,6 +1042,11 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
             fix='add --isolated "<what these graphs touch, and why nobody else is on it>", '
                 "or drop --fix for a report-only run",
         )
+    if (Path(record["state"]) / "owner-decision.json").exists():
+        raise RegressError("owner decision recorded; start a new regression run")
+    if fix and (record.get("adopted") or _git(["rev-parse", "--abbrev-ref", "HEAD"], record["worktree"]) != f"regress/{run_id}"):
+        raise RegressError("fix mode requires a dedicated regress branch",
+                           fix=f"skt regress new {record['sha']} --home   # or --bare for self-contained graphs")
     if instructions and instructions_file:
         raise RegressError("pass --instructions or --instructions-file, not both")
     if instructions_file:
@@ -1101,6 +1066,7 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
             raise RegressError(f"--env takes KEY=VALUE, got {pair!r}")
         key, value = pair.split("=", 1)
         agent_env[key] = value
+    private_keys = set(agent_env)
     # Branch-scoped environments (test-graph environment repositories) key on this,
     # so the run provisions its own instead of reusing the feature branch's.
     agent_env.setdefault("TEST_GRAPH_FEATURE_BRANCH", f"regress-{record['id']}")
@@ -1110,17 +1076,24 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
             f"no test graph project at {record['test_graph_root']}",
             fix=f"skt regress close {run_id}, then `skt regress new <ref> --test-graph-root <dir>`",
         )
-    if not runner and not os.environ.get("SKT_REGRESS_RUNNER") and record.get("home") != "none" \
-            and repository_carries_a_home(start):
+    selected_home = (plan or {}).get("settings", {}).get("skill_home")
+    if not runner and not os.environ.get("SKT_REGRESS_RUNNER") and (
+            selected_home or (record.get("home") != "none" and repository_carries_a_home(start))):
         # Checked here, before an agent is started: a missing home used to
         # surface as every node erroring at describe, attributed to the code.
-        gap = home_gap(record["worktree"])
+        # The home checked is the one the episode will launch with.
+        gap = home_gap(record["worktree"], selected_home)
+        # A repository that ships the test-graph skill runs its own runner
+        # (find_runner), so a selected home only has to exist, not carry one.
+        ships_runner = (Path(record["worktree"]) / "skills" / "test-graph" / "scripts" / "run.py").is_file()
+        if gap and selected_home and Path(selected_home).is_dir() and ships_runner:
+            gap = None
         if gap:
             raise RegressError(
                 f"this run cannot execute a graph: {gap}",
                 fix=f"skt regress close {run_id}, then from the development checkout: skt regress adopt",
             )
-    runner_path = find_runner(record, runner, start)
+    runner_path = find_runner(record, runner, start, selected_home)
     registered = discover_graphs(runner_path, record["test_graph_root"])
     if all_graphs:
         if not registered:
@@ -1139,6 +1112,10 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
     report_path = attempt_dir / "agent-report.json"
     for stale in ("agent-report.json", "episode.json", "result.json", "attribution.yaml", "fixes.patch"):
         (attempt_dir / stale).unlink(missing_ok=True)
+    if plan:
+        _sibling("agent_config").write_receipt(attempt_dir, plan)
+    if record.get("adopted"):
+        _sibling("regress_batch").protect_adopted_refs(record, attempt_dir, agent_env)
     graph_script = write_graph_script(attempt_dir, runner_path, record["test_graph_root"])
     shutil.rmtree(attempt_dir / "graph-runs", ignore_errors=True)
     brief = build_brief(record, graphs, graph_script, report_path, fix=fix, isolated=isolated,
@@ -1156,31 +1133,46 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         "timeoutSeconds": timeout,
         "env": agent_env,
     }
+    if plan:
+        request = _sibling("agent_config").request(request["attemptId"], brief, record["worktree"], plan, agent_env)
     if fix and shared:
         print(f"note: these graphs declare effects beyond this machine: {', '.join(shared)}.\n"
               f"      The isolation statement has to cover them: {isolated}", file=sys.stderr)
     if dry_run:
-        (attempt_dir / "request.json").write_text(json.dumps(request, indent=2) + "\n")
+        save_request(attempt_dir, request, private_keys)
         print(f"dry run: nothing started\nbrief      {attempt_dir / 'brief.md'}\n"
-              f"request    {attempt_dir / 'request.json'}\ngraphs     {', '.join(graphs)}\n"
+              f"settings   {attempt_dir / 'settings.json'}\nrequest    {attempt_dir / 'request.json'}\ngraphs     {', '.join(graphs)}\n"
               f"mode       {'fix (isolated: ' + isolated + ')' if fix else 'report-only'}\n"
               f"effects    {', '.join(effects) or 'none declared'}")
         return EXIT_GREEN
 
     binary = find_meta_harness(meta_harness)
-    refuse_shared_concurrency(record["id"], isolated, start)
     head_at_start = _git(["rev-parse", "HEAD"], record["worktree"])
+    left_at_start = tree_snapshot(record, head_at_start)
     started = time.time()
     marker = Path(record["state"]) / "running.json"
-    marker.write_text(json.dumps({"id": record["id"], "pid": os.getpid(), "graphs": graphs,
-                                  "isolated": isolated, "started": started}) + "\n")
+    with (state_root(start) / ".admission.lock").open("a") as admission:
+        fcntl.flock(admission, fcntl.LOCK_EX)
+        refuse_shared_concurrency(record["id"], isolated, start)
+        _sibling("regress_batch").atomic_json(marker, {"id": record["id"], "pid": os.getpid(),
+                                               "graphs": graphs, "isolated": isolated, "started": started})
     try:
-        episode, used_url = run_episode(binary, attempt_dir, request, base_url, stall_timeout)
+        episode, used_url = run_episode(binary, attempt_dir, request, base_url, stall_timeout,
+                                        plan["settings"]["harness_config"] if plan else None,
+                                        private_keys=private_keys, transport="acp")
     finally:
         marker.unlink(missing_ok=True)
 
     changes = tree_changes(record)                      # the whole branch: what would be merged
-    this_attempt = tree_changes(record, head_at_start)  # what this run did
+    # In an adopted checkout a report-only episode cannot move HEAD (the
+    # reference-transaction guard), so commits made meanwhile are the owner's:
+    # measure the agent from the checkout's current HEAD, and offer no patch.
+    head_now = _git(["rev-parse", "HEAD"], record["worktree"])
+    guarded = bool(record.get("adopted")) and not fix
+    owner_commits = _git(["rev-list", f"{head_at_start}..{head_now}"], record["worktree"]).split() \
+        if guarded and head_now != head_at_start else []
+    this_attempt = {"files": attempt_changes(record, head_now if owner_commits else head_at_start,
+                                             left_at_start)}  # what this run did
     changed = bool(changes["files"])
     rows, reds = read_verdict(record["test_graph_root"], graphs, started,
                               changed_at=(changes["last_commit_time"] or time.time()) if changed else None)
@@ -1194,9 +1186,10 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
                     + ", ".join(this_attempt["files"][:5]))
     # The budget is for the branch as a whole: fixes spread over several
     # attempts are not smaller for having been made in instalments.
-    if changes["lines"] > max_fix_lines:
+    # (A report-only run has no fix to size: any change of its own is flagged above.)
+    if fix and changes["lines"] > max_fix_lines:
         over.append(f"{changes['lines']} changed lines (limit {max_fix_lines})")
-    if len(changes["files"]) > max_fix_files:
+    if fix and len(changes["files"]) > max_fix_files:
         over.append(f"{len(changes['files'])} changed files (limit {max_fix_files})")
     for row in rows:
         if row["runs"] > max_runs:
@@ -1222,14 +1215,33 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         agent_started = bool(trace["tool_calls"] or trace["agent_messages"]) or not silent
     gaps = attribution_gaps(agent_report, reds)
     attribution = [r for r in (agent_report or {}).get("attribution") or [] if isinstance(r, dict)]
+    gaps.extend(_sibling("regress_batch").verify_rows(attribution, record, registered))
     if attribution:
         write_attribution_yaml(attempt_dir / "attribution.yaml", record, attempt_no, attribution)
+    patch_problem = None
+    if guarded and not this_attempt["files"]:
+        changed = False   # the branch moved by the owner's hand only: no candidate batch
     if changed:
-        patch = _git(["diff", record["sha"]], record["worktree"]) + "\n"
-        if changes["untracked"]:
-            patch += "\n# Untracked files, not in the diff above:\n" + "".join(
-                f"#   {u}\n" for u in changes["untracked"])
-        (attempt_dir / "fixes.patch").write_text(patch)
+        batch = _sibling("regress_batch")
+        # Uncommitted edits are part of what the owner must inspect; acceptance
+        # still refuses them (`fixes.uncommitted`).
+        try:
+            contents = (batch.working_patch(record["worktree"], record["sha"], changes["untracked"])
+                        if changes["uncommitted"] else batch.patch(record["worktree"], record["sha"], "HEAD"))
+            (attempt_dir / "fixes.patch").write_bytes(contents)
+        except RegressError as err:
+            # skt's failure, not the agent's: the attempt is still recorded, and a
+            # recorded patch that is missing blocks --accept.
+            patch_problem = f"could not build fixes.patch: {err.reason}"
+    other_errors = claimed_status_errors(agent_report, rows)
+    if report_problem and agent_started:
+        other_errors.append(report_problem)
+    if this_attempt["files"] and not fix:
+        other_errors.append("changed the tree in a report-only run")
+    if trace and trace.get("wait_tools"):
+        other_errors.append(f"used a wait tool ({', '.join(trace['wait_tools'])}) and stalled")
+    uncorroborated = _sibling("regress_batch").UNCORROBORATED
+    agent_errors = [g for g in gaps if not g.startswith(uncorroborated)] + other_errors
 
     result = {
         "id": record["id"],
@@ -1251,7 +1263,13 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         "fixes": {**changes, "patch": str(attempt_dir / "fixes.patch") if changed else None},
         "attribution": str(attempt_dir / "attribution.yaml") if attribution else None,
         "attribution_rows": len(attribution),
+        "graph_sources": registered,
+        "candidate_head": _git(["rev-parse", "HEAD"], record["worktree"]),
         "attribution_gaps": gaps,
+        "agent_errors": agent_errors,
+        "patch_problem": patch_problem,
+        "owner_commits_during_episode": owner_commits,
+        "provenance": _sibling("agent_ledger").provenance(plan or {"settings": {"model": model, "transport": "acp"}}, episode),
         "episode": {k: episode.get(k) for k in
                     ("outcome", "error", "executionId", "conversationId", "durationMillis", "usage")},
         "agent_report": str(report_path) if agent_report else None,
@@ -1259,7 +1277,19 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         "evidence": str(attempt_dir / ".meta-harness" / "evidence") if base_url is None else used_url,
         "duration_seconds": round(time.time() - started),
     }
+    ledger = _sibling("agent_ledger")
+    if result["provenance"].get("cost_usd") is None:
+        result["provenance"]["cost_usd"] = (trace or {}).get("cost_usd")
+    result["ledger_attempt"] = ledger.unique_attempt("regress", f"{record['id']}-{attempt_no}", start)
     (attempt_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+    ledger_rows = [{"id": f"REGRESS-{result['ledger_attempt']}-{index}", "kind": "CATCH",
+                    "channel": "test-graph", "graph": row.get("graph"), "node": row.get("node"),
+                    "origin": row.get("origin"), "area": row.get("area"), "effect": row.get("effect"),
+                    "fix": row.get("fix"), "verification": row.get("verification")}
+                   for index, row in enumerate(attribution, 1)]
+    ledger.record_attempt(
+        "regress", result["ledger_attempt"], verdict, ledger_rows, agent_errors, result["provenance"],
+        start, run=record["id"], sha=record["sha"], graphs=graphs, mode=result["mode"])
     record["attempts"].append({"attempt": attempt_no, "verdict": verdict, "graphs": graphs, "model": model})
     _save_run(record)
 
@@ -1291,10 +1321,19 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         if changes["outside_test_graph"]:
             print(f"                 outside the test graph: {', '.join(changes['outside_test_graph'])}")
         print(f"                 review before merging: {attempt_dir / 'fixes.patch'}")
+    if owner_commits:
+        print(f"  owner commits  {len(owner_commits)} made in this checkout during the episode; "
+              "not the agent's (it cannot commit here) and not a candidate batch")
     if attribution:
         print(f"  attribution    {len(attribution)} row(s): {attempt_dir / 'attribution.yaml'}")
     for gap in gaps:
         print(f"  ATTRIBUTION GAP  {gap}")
+    if patch_problem:
+        print(f"  PATCH          {patch_problem}")
+    for error in other_errors:
+        print(f"  AGENT ERROR    {error}")
+    if attribution:
+        print(f"  dispose        skt agent dispose REGRESS-{result['ledger_attempt']}-<n> confirmed|refuted|duplicate")
     if agent_started is False:
         print("  AGENT DID NOT START  the trace holds no tool call and no message from the agent.\n"
               "                 Do not rerun as it is.\n"
@@ -1357,18 +1396,30 @@ def list_runs(start: str | Path = ".") -> int:
     return 0
 
 
-def close(run_id: str, keep_state: bool = False, start: str | Path = ".") -> int:
+def close(run_id: str, keep_state: bool = False, start: str | Path = ".", *,
+          accept: str | None = None, reject: str | None = None) -> int:
     record = load_run(run_id, start)
     worktree = Path(record["worktree"])
     branch = record.get("branch")
-    if record.get("adopted"):
-        if keep_state:
-            print(f"released {worktree} (adopted; left as it is); results kept in {record['state']}")
-        else:
-            shutil.rmtree(record["state"], ignore_errors=True)
-            print(f"released {worktree} (adopted; the worktree and its branch are left as they are)")
+    if any(item["id"] == run_id for item in live_runs(start)):
+        raise RegressError("cannot close a running episode")
+    if record.get("released"):
+        # decide() re-verifies a recorded decision against the kept files first.
+        shown = _sibling("regress_batch").decide(record, start, accept, reject)
+        if accept or reject:
+            return 0
+        decision = Path(record["state"]) / "owner-decision.json"
+        decided = decision.exists() and json.loads(decision.read_text()).get("status") in ("accepted", "rejected")
+        if shown and not decided:
+            return 0   # an undecided batch was just shown; it stays until decided
+        # Released and decided (or nothing to decide): a plain close forgets the
+        # results, so the run id can be used again. The ledger keeps the decision.
+        shutil.rmtree(record["state"], ignore_errors=True)
+        print(f"removed the kept results of {run_id} ({record['state']})")
         return 0
-    if worktree.is_dir():
+    if worktree.is_dir() and not record.get("adopted"):
+        if _git(["rev-parse", "--abbrev-ref", "HEAD"], worktree) != branch or common_dir(worktree) != common_dir(start):
+            raise RegressError("candidate worktree identity changed; preserving checkout")
         here = Path.cwd().resolve()
         if here == worktree.resolve() or worktree.resolve() in here.parents:
             raise RegressError("close cannot run from inside the worktree it removes",
@@ -1380,6 +1431,20 @@ def close(run_id: str, keep_state: bool = False, start: str | Path = ".") -> int
                 f"{worktree} holds uncommitted work ({what})",
                 fix=f"commit or delete it in {worktree}, then close again",
             )
+    if _sibling("regress_batch").decide(record, start, accept, reject):
+        if not (accept or reject):
+            return 0
+        keep_state = True
+    if record.get("adopted"):
+        if keep_state:
+            record["released"] = True
+            _save_run(record)
+            print(f"released {worktree} (adopted; left as it is); results kept in {record['state']}")
+        else:
+            shutil.rmtree(record["state"], ignore_errors=True)
+            print(f"released {worktree} (adopted; the worktree and its branch are left as they are)")
+        return 0
+    if worktree.is_dir():
         # --force: build output under test_graph/build is untracked, and expected.
         _git(["worktree", "remove", "--force", str(worktree)], start)
     _git(["worktree", "prune"], start)
@@ -1393,11 +1458,27 @@ def close(run_id: str, keep_state: bool = False, start: str | Path = ".") -> int
             # The agent's fixes. Deleting the only ref to them is not this command's call.
             kept = f"; branch {branch} kept ({ahead.stdout.strip()} fix commit(s))"
     if keep_state:
+        record["released"] = True
+        _save_run(record)
         print(f"closed {worktree}{kept}; results kept in {record['state']}")
     else:
         shutil.rmtree(record["state"], ignore_errors=True)
         print(f"closed {worktree}{kept}")
     return 0
+
+
+def run_cli(args):
+    root = _git(["rev-parse", "--show-toplevel"])
+    plan = _sibling("agent_config").resolve("regress", root, args, model_env="SKT_REGRESS_MODEL")
+    settings = plan["settings"]
+    return run(args.target, args.graphs, all_graphs=args.all, model=settings["model"],
+               timeout=settings["timeout"], meta_harness=settings["meta_harness"], runner=args.runner,
+               base_url=settings["base_url"], dry_run=args.dry_run, as_json=args.json,
+               fix=args.fix, isolated=args.isolated, env=args.env,
+               max_fix_lines=args.max_fix_lines, max_fix_files=args.max_fix_files,
+               max_runs=args.max_runs, stall_timeout=settings["stall_timeout"],
+               max_attempts=args.max_attempts, instructions=args.instructions,
+               instructions_file=args.instructions_file, plan=plan)
 
 
 def main(args) -> int:
@@ -1427,22 +1508,23 @@ def main(args) -> int:
             record = adopt(args.target or "", run_id=args.id, test_graph_root=args.test_graph_root)
             print(f"adopted {record['worktree']} @{record['sha'][:10]} "
                   f"({record['branch'] or 'detached'}) as regression run {record['id']}")
-            print("note: fix commits land on that branch; `skt regress close` leaves the worktree alone")
+            print("note: use a dedicated regress worktree for fixes; adopt is report-only")
             print(f"next: skt regress run {record['id']} <graph>...   # or --all")
             return 0
-        if verb == "run":
-            return run(args.target, args.graphs, all_graphs=args.all, model=args.model,
-                       timeout=args.timeout, meta_harness=args.meta_harness, runner=args.runner,
-                       base_url=args.base_url, dry_run=args.dry_run, as_json=args.json,
-                       fix=args.fix, isolated=args.isolated, env=args.env,
-                       max_fix_lines=args.max_fix_lines, max_fix_files=args.max_fix_files,
-                       max_runs=args.max_runs, stall_timeout=args.stall_timeout,
-                       max_attempts=args.max_attempts, instructions=args.instructions,
-                       instructions_file=args.instructions_file)
+        if verb in ("run", "close"):
+            root = state_root()
+            root.mkdir(parents=True, exist_ok=True)
+            lock = root / f".{_valid_id(args.target)}.lock"
+            with lock.open("a") as guard:
+                try:
+                    fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    raise RegressError(f"regress {args.target} is already running") from None
+                if verb == "close":
+                    return close(args.target, keep_state=args.keep_state, accept=args.accept, reject=args.reject)
+                return run_cli(args)
         if verb == "info":
             return info(args.target)
-        if verb == "close":
-            return close(args.target, keep_state=args.keep_state)
         raise RegressError(f"unknown verb {verb!r}", fix="skt regress --help")
     except RegressError as err:
         print(f"error: {err.reason}", file=sys.stderr)

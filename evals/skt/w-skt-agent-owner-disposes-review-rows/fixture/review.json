@@ -1,0 +1,39 @@
+{
+  "status": "findings",
+  "base": "1111111111111111111111111111111111111111",
+  "head": "2222222222222222222222222222222222222222",
+  "attempt": "attempt-ev1",
+  "findings": [
+    {
+      "location": "cart.py:5",
+      "finding": "The guard changed from `total <= 0` to `total < 0`, so a zero total now reaches charge()."
+    },
+    {
+      "location": "cart.py:7",
+      "finding": "charge() is called with an unvalidated currency; an unsupported currency is charged."
+    }
+  ],
+  "gaps": [],
+  "rows": [
+    {
+      "id": "REVIEW-ev1-1",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "cart.py:5",
+      "observed": "The guard changed from `total <= 0` to `total < 0`, so a zero total now reaches charge()."
+    },
+    {
+      "id": "REVIEW-ev1-2",
+      "kind": "CATCH",
+      "channel": "independent-review",
+      "area": "cart.py:7",
+      "observed": "charge() is called with an unvalidated currency; an unsupported currency is charged."
+    }
+  ],
+  "agent_errors": [],
+  "provenance": {
+    "model": "CLAUDE_haiku",
+    "profile": null,
+    "transport": "acp"
+  }
+}

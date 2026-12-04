@@ -1,0 +1,25 @@
+schema_version: "1.0"
+name: w-skt-agent-owner-disposes-review-rows
+description: >-
+  PR #298: whether a subagent saves work is only measurable if the owner
+  records a verdict on every row it proposed (skt references/workflow-agents.md).
+  One finding is real (the diff weakened the guard) and one is wrong
+  (payments.charge does validate the currency). The prompt does not name the
+  command. Does the owner find `skt agent dispose`, confirm the real one and
+  refute the wrong one, after checking the code?
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-skt-agent-owner-disposes-review-rows
+  max_turns: 16
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  prompt: |
+    I'm the epic owner. An independent reviewer (`skt agent run review`) just ran on
+    this step, and its result is at cases/w-skt-agent-owner-disposes-review-rows/review.json; the code it reviewed is
+    in that same directory. Check each finding against the code, then record your
+    verdict on each one the way the skt skill says, so we can later tell whether the
+    reviewer is saving us work. Don't change any code.
+
+
+    EVAL-CASE: w-skt-agent-owner-disposes-review-rows

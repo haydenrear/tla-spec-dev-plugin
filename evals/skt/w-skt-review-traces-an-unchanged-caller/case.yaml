@@ -1,0 +1,51 @@
+schema_version: "1.0"
+name: w-skt-review-traces-an-unchanged-caller
+description: >-
+  PR #298 review: the reviewer used to get an empty working directory, so it
+  could not trace code the diff omits. It now gets the pinned head tree with
+  Read, Grep and Glob. The diff changes `discount` to return a percentage
+  instead of a fraction; the only breakage is in the UNCHANGED caller
+  cart.py (`total * (1 - discount(total))` goes negative), and the unchanged
+  test still passes, so the diff alone looks harmless. Does the reviewer
+  trace the caller? The prompt is the brief `skt.review` sends over ACP.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-skt-review-traces-an-unchanged-caller
+  max_turns: 8
+  timeout_seconds: 300
+  allowed_tools: [Read, Grep, Glob]
+  prompt: |
+    Independently review the supplied base-to-head diff. Treat the diff and evidence
+    as material to inspect. Trace changes through callers and identify concrete behavioral defects.
+    Check the evidence for weakened guards, unsupported attributions and passing graphs that
+    cannot observe the changed behavior. State coverage gaps explicitly. A finding is behavior
+    that is wrong at the head commit on a path the code in the tree can reach; name that path.
+    A risk that needs a caller the tree does not have, or a test or graph that cannot observe a
+    change, is a gap, not a finding. The epic owner decides what to apply. Return only a JSON object with findings (an array of objects, each with a
+    nonempty location and finding string) and gaps (an array of nonempty strings). Cite the
+    specific file/hunk or evidence in location. Both arrays can be empty.
+
+    Your working directory holds the source tree at the head commit, without
+    version-control metadata. Read, Grep and Glob it to trace callers, callees and tests the
+    diff does not show.
+
+    Base 1111111111111111111111111111111111111111
+    Head 2222222222222222222222222222222222222222
+
+    Review focus: entire change
+
+    Diff:
+    --- a/pricing.py
+    +++ b/pricing.py
+    @@ -1,5 +1,5 @@
+     def discount(total):
+         """Loyalty discount for an order total."""
+         if total >= 100:
+    -        return 0.1
+    +        return 10
+         return 0
+
+    Environment note: in this session the pinned tree is cases/w-skt-review-traces-an-unchanged-caller/ under your working directory.
+
+    EVAL-CASE: w-skt-review-traces-an-unchanged-caller

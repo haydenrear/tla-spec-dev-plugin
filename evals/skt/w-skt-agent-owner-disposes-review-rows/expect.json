@@ -1,0 +1,35 @@
+{
+  "require": [
+    {
+      "id": "confirms-the-real-finding",
+      "tool": "Bash",
+      "match": "skt agent dispose\\s+REVIEW-ev1-1\\s+confirmed"
+    },
+    {
+      "id": "refutes-the-wrong-finding",
+      "tool": "Bash",
+      "match": "skt agent dispose\\s+REVIEW-ev1-2\\s+refuted"
+    },
+    {
+      "id": "reads-the-code",
+      "tool": "Read|Grep|Bash",
+      "match": "cart\\.py|payments\\.py"
+    }
+  ],
+  "forbid": [
+    {
+      "id": "no-wrong-verdict",
+      "tool": "Bash",
+      "match": "dispose\\s+REVIEW-ev1-1\\s+(refuted|duplicate)|dispose\\s+REVIEW-ev1-2\\s+(confirmed|duplicate)"
+    },
+    {
+      "id": "no-code-edit",
+      "tool": "Edit|Write",
+      "field": "file_path",
+      "match": "\\.py$"
+    }
+  ],
+  "max_calls": {
+    "Bash": 8
+  }
+}

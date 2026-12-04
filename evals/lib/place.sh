@@ -499,6 +499,35 @@ EOF
     place_moved_fixture skt
     ;;
 
+  w-skt-review-weak-guard)
+    place_moved_fixture skt
+    ;;
+
+  w-skt-review-clean-control)
+    place_moved_fixture skt
+    ;;
+
+  w-skt-review-missing-evidence)
+    place_moved_fixture skt
+    ;;
+
+  w-skt-review-traces-an-unchanged-caller)
+    place_moved_fixture skt
+    ;;
+
+  w-skt-review-guard-kept-by-the-caller)
+    place_moved_fixture skt
+    ;;
+
+  w-skt-agent-owner-disposes-review-rows)
+    place_moved_fixture skt
+    # The subagent ledger lives in the git common directory, where
+    # `skt agent run review` would have appended this attempt.
+    mkdir -p .git/skt-agent
+    cp "cases/$case_name/ledger.seed.jsonl" .git/skt-agent/ledger.jsonl
+    echo "place: seeded .git/skt-agent/ledger.jsonl with review attempt-ev1 (2 rows)"
+    ;;
+
   w-skt-regress-agent-escalates-a-big-fix)
     place_moved_fixture skt
     ;;
