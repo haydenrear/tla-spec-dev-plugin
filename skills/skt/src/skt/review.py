@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -57,10 +58,10 @@ def reply_object(reply):
     if found is None:
         raise ReplyError("review requires findings and gaps arrays")
     value, end = found
-    # Prose may follow the object; another object may not. A later one that did
-    # not parse is the real answer, truncated or malformed: never fall back to an
-    # earlier object the agent quoted from the diff or a test.
-    if "{" in reply[end:]:
+    # Prose may follow the object, braces and all; another review object may not.
+    # A later one that did not parse is the real answer, truncated or malformed:
+    # never fall back to an earlier object the agent quoted from the diff or a test.
+    if re.search(r'\{\s*"(findings|gaps)"', reply[end:]):
         raise ReplyError("the reply's last JSON object is unreadable")
     return value
 
@@ -71,8 +72,10 @@ def report(episode, missing):
     if not episode.get("executionId"):
         raise ValueError("missing execution ID")
     reply = episode.get("response")
+    if reply is None or (isinstance(reply, str) and not reply.strip()):
+        raise ReplyError("the agent ended its turn with no reply")
     if not isinstance(reply, str):
-        raise ValueError("missing review response")
+        raise ValueError("the harness returned a non-text review response")
     data = reply_object(reply)
     for item in data["findings"]:
         if not isinstance(item, dict) or any(not isinstance(item.get(k), str) or not item[k].strip()
@@ -100,9 +103,10 @@ def pin_source(root, head, work):
     """The head tree, without .git, so the reviewer can trace code the diff omits.
 
     Returns the coverage gaps: what of the tree the reviewer will not see.
-    Every tracked file is written as committed. `git archive` is not used: it
-    honours export-ignore and export-subst, which would hide or alter files
-    without a word.
+    Every tracked file is checked out (`git checkout-index`, so the repository's
+    eol and filter settings apply, as in any checkout). `git archive` is not
+    used: it honours export-ignore and export-subst, which would hide or
+    rewrite files without a word.
     """
     with tempfile.TemporaryDirectory(prefix="skt-review-index-") as scratch:
         env = {**os.environ, "GIT_INDEX_FILE": str(Path(scratch) / "index")}

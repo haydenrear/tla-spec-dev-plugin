@@ -792,8 +792,9 @@ def attempt_changes(run: dict, since: str, before: dict[str, str | None]) -> lis
     Leftovers of an earlier attempt, or of the owner, are not this agent's doing
     and must not be charged to it again on every rerun.
     """
-    return [path for path, content in tree_snapshot(run, since).items()
-            if path not in before or before[path] != content]
+    after = tree_snapshot(run, since)
+    changed = [path for path, content in after.items() if path not in before or before[path] != content]
+    return changed + [path for path in before if path not in after]   # restored to HEAD: also a change
 
 
 def read_verdict(tg_root: str, graphs: list[str], since: float,
@@ -1163,7 +1164,15 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         marker.unlink(missing_ok=True)
 
     changes = tree_changes(record)                      # the whole branch: what would be merged
-    this_attempt = {"files": attempt_changes(record, head_at_start, left_at_start)}  # what this run did
+    # In an adopted checkout a report-only episode cannot move HEAD (the
+    # reference-transaction guard), so commits made meanwhile are the owner's:
+    # measure the agent from the checkout's current HEAD, and offer no patch.
+    head_now = _git(["rev-parse", "HEAD"], record["worktree"])
+    guarded = bool(record.get("adopted")) and not fix
+    owner_commits = _git(["rev-list", f"{head_at_start}..{head_now}"], record["worktree"]).split() \
+        if guarded and head_now != head_at_start else []
+    this_attempt = {"files": attempt_changes(record, head_now if owner_commits else head_at_start,
+                                             left_at_start)}  # what this run did
     changed = bool(changes["files"])
     rows, reds = read_verdict(record["test_graph_root"], graphs, started,
                               changed_at=(changes["last_commit_time"] or time.time()) if changed else None)
@@ -1177,9 +1186,10 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
                     + ", ".join(this_attempt["files"][:5]))
     # The budget is for the branch as a whole: fixes spread over several
     # attempts are not smaller for having been made in instalments.
-    if changes["lines"] > max_fix_lines:
+    # (A report-only run has no fix to size: any change of its own is flagged above.)
+    if fix and changes["lines"] > max_fix_lines:
         over.append(f"{changes['lines']} changed lines (limit {max_fix_lines})")
-    if len(changes["files"]) > max_fix_files:
+    if fix and len(changes["files"]) > max_fix_files:
         over.append(f"{len(changes['files'])} changed files (limit {max_fix_files})")
     for row in rows:
         if row["runs"] > max_runs:
@@ -1209,6 +1219,8 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
     if attribution:
         write_attribution_yaml(attempt_dir / "attribution.yaml", record, attempt_no, attribution)
     patch_problem = None
+    if guarded and not this_attempt["files"]:
+        changed = False   # the branch moved by the owner's hand only: no candidate batch
     if changed:
         batch = _sibling("regress_batch")
         # Uncommitted edits are part of what the owner must inspect; acceptance
@@ -1256,6 +1268,7 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         "attribution_gaps": gaps,
         "agent_errors": agent_errors,
         "patch_problem": patch_problem,
+        "owner_commits_during_episode": owner_commits,
         "provenance": _sibling("agent_ledger").provenance(plan or {"settings": {"model": model, "transport": "acp"}}, episode),
         "episode": {k: episode.get(k) for k in
                     ("outcome", "error", "executionId", "conversationId", "durationMillis", "usage")},
@@ -1308,6 +1321,9 @@ def run(run_id: str, graphs: list[str], *, all_graphs: bool = False, model: str 
         if changes["outside_test_graph"]:
             print(f"                 outside the test graph: {', '.join(changes['outside_test_graph'])}")
         print(f"                 review before merging: {attempt_dir / 'fixes.patch'}")
+    if owner_commits:
+        print(f"  owner commits  {len(owner_commits)} made in this checkout during the episode; "
+              "not the agent's (it cannot commit here) and not a candidate batch")
     if attribution:
         print(f"  attribution    {len(attribution)} row(s): {attempt_dir / 'attribution.yaml'}")
     for gap in gaps:

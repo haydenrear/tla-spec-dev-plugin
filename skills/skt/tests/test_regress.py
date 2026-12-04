@@ -1184,3 +1184,38 @@ def test_close_preserves_a_checkout_that_replaced_the_candidate_worktree(repo):
     refused = skt(repo, "close", "r1")
     assert refused.returncode == 2 and "identity changed" in refused.stderr
     assert Path(worktree).is_dir()
+
+
+def test_restoring_a_leftover_in_a_report_only_run_is_a_change(repo, tmp_path):
+    # REVIEW-uikohg99-4: a dirty file the agent puts back to HEAD changed the tree too
+    record = new(repo)
+    (Path(record["worktree"]) / "test_graph" / "keep").write_text("left by the owner\n")
+    harness = stub_harness(tmp_path, """
+        (Path(wt) / "test_graph" / "keep").write_text("")
+        write_summary("alpha", "passed")
+    """)
+    result = json.loads(skt(repo, "run", "r1", "alpha", "--meta-harness", str(harness), "--json").stdout)
+    assert "changed the tree in a report-only run" in result["agent_errors"]
+
+
+def test_a_reject_is_refused_when_git_cannot_say_the_acceptance_did_not_land(tmp_path):
+    # REVIEW-uikohg99-3: fail closed
+    sys.path.insert(0, str(CLI.parent.parent))
+    from skt import regress_batch
+    assert regress_batch.landed({"owner": str(tmp_path / "gone"), "commit": "abc", "branch": "main"})
+    assert regress_batch.landed({})
+
+
+def test_owner_commits_during_an_adopted_report_only_run_are_not_the_agents(repo, tmp_path):
+    # Live CLAUDE_haiku regress, PR #298 round 2: the owner committed in the adopted
+    # checkout mid-episode, and the run was escalated with the commit charged to the agent.
+    assert skt(repo, "adopt", "--id", "o1").returncode == 0
+    harness = stub_harness(tmp_path, """
+        commit("test_graph/owner.txt", "the owner's own work\\\\n")   # the stub runs outside the agent's guard
+        write_summary("alpha", "passed")
+        agent_report.write_text(json.dumps({"graphs": [{"graph": "alpha", "status": "passed"}], "attribution": []}))
+    """)
+    result = json.loads(skt(repo, "run", "o1", "alpha", "--meta-harness", str(harness), "--json").stdout)
+    assert result["verdict"] == "green", result["over_budget"]
+    assert result["agent_errors"] == [] and len(result["owner_commits_during_episode"]) == 1
+    assert result["fixes"]["patch"] is None

@@ -677,6 +677,11 @@ sys.exit(0 if last.get("REVIEW-ev1-1") == "confirmed" and last.get("REVIEW-ev1-2
 LEDGER
     then
       verdict ledger-records-the-verdicts "REVIEW-ev1-1 confirmed and REVIEW-ev1-2 refuted are in $ledger"
+    elif [ -n "${transcript:-}" ] && grep -q "xcrun_db.*Operation not permitted" "$transcript" 2>/dev/null; then
+      # macOS: /usr/bin/git is an xcrun shim, and the eval sandbox denies its
+      # cache write, so skt could not find the repository. Not the agent's doing.
+      verdict UNDECIDED-git-unusable "git could not run in the eval sandbox (xcrun cache write denied), so no skt agent dispose could reach $ledger"
+      say "the ledger check is UNDECIDED: git was unusable in the sandbox"
     else
       say "the ledger at $ledger does not end with both verdicts"
     fi

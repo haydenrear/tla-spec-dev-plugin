@@ -120,12 +120,19 @@ def atomic_json(path, data):
 
 
 def landed(prior):
-    """Whether a recorded acceptance commit reached its owner branch."""
+    """Whether a recorded acceptance commit reached its owner branch.
+
+    Only git's own "not an ancestor" answer means no. When git cannot answer
+    (the checkout moved or is gone), assume it landed: a reject must not
+    release a fix that may be applied.
+    """
+    import subprocess
     try:
-        git(prior["owner"], "merge-base", "--is-ancestor", prior["commit"], prior["branch"])
-    except (AgentError, KeyError, TypeError):
-        return False
-    return True
+        done = subprocess.run(["git", "-C", prior["owner"], "merge-base", "--is-ancestor",
+                               prior["commit"], prior["branch"]], capture_output=True)
+    except (KeyError, TypeError, OSError):
+        return True
+    return done.returncode != 1
 
 
 def decide(record, owner, accept, reject):
@@ -232,13 +239,15 @@ def decide(record, owner, accept, reject):
                 atomic_json(receipt, dict(status="applying", digest=token, commit=commit,
                                           owner=str(owner), branch=branch))
             git(owner, "merge", "--ff-only", commit)
-    atomic_json(receipt, dict(status=choice, digest=token, commit=commit))
-    from .agent_ledger import append
     # The digest covers every attempt's attribution and the branch's fixes, so
     # the decision is on each attempt in the batch, not only on the last model.
-    for attempt in attempts:
-        info = json.loads((attempt / "result.json").read_text())
-        name = info.get("ledger_attempt") or f"{record['id']}-{attempt.name.removeprefix('attempt-')}"
+    # Names are read before the receipt: once it says "decided", a retry
+    # returns early and could not add a missing event.
+    names = [json.loads((attempt / "result.json").read_text()).get("ledger_attempt")
+             or f"{record['id']}-{attempt.name.removeprefix('attempt-')}" for attempt in attempts]
+    atomic_json(receipt, dict(status=choice, digest=token, commit=commit))
+    from .agent_ledger import append
+    for name in names:
         append({"event": "decision", "role": "regress", "attempt": name,
                 "value": choice, "digest": token, "commit": commit}, owner)
     print(f"{choice} {token}; evidence kept in {state}")

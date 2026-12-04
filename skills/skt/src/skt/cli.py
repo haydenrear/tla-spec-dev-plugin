@@ -409,7 +409,14 @@ def main(argv: list[str] | None = None) -> int:
         return _import_sibling("regress").main(parser.regress_parser.parse_intermixed_args(raw[1:]))
     args = parser.parse_args(argv)
     if args.command == "agent":
-        return args.agent_command(args)
+        AgentError = _import_sibling("episode").AgentError
+        try:
+            return args.agent_command(args)
+        except AgentError as err:   # git unusable, no repository: a message, not a traceback
+            print(f"skt agent: {err.reason}", file=sys.stderr)
+            if err.fix:
+                print(f"fix:   {err.fix}", file=sys.stderr)
+            return err.code
     if args.command is None:
         parser.print_help()
         return 0

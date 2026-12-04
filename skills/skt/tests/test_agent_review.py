@@ -381,3 +381,25 @@ def test_a_wrong_miss_can_be_refuted(tmp_path, monkeypatch, capsys):
     assert t["misses"] == 1
     assert cli.main(["agent", "findings"]) == 0
     assert "NOT-MISSED attempt-a-M2" in capsys.readouterr().out
+
+
+def test_braces_in_prose_after_the_review_are_not_a_second_object():
+    # Live CLAUDE_haiku review of round 2 (REVIEW-uikohg99-1)
+    reply = '{"findings": [], "gaps": []}\nNote: the helper returns {} for an empty f"{cart}".'
+    assert review.report({"outcome": "succeeded", "response": reply, "executionId": "e"}, [])["status"] == "clean"
+
+
+def test_a_succeeded_turn_with_no_reply_is_the_agents_error():
+    # REVIEW-uikohg99-6: the documented rule charges an unusable reply to the agent
+    for empty in (None, "", "  "):
+        with pytest.raises(review.ReplyError):
+            review.report({"outcome": "succeeded", "response": empty, "executionId": "e"}, [])
+
+
+def test_an_agent_verb_outside_a_repository_is_a_message_not_a_traceback(tmp_path, monkeypatch, capsys):
+    # Live eval, PR #298 round 2: git was unusable in the eval sandbox and
+    # `skt agent dispose` died with a traceback, exit 1.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+    assert cli.main(["agent", "findings"]) == 2
+    assert "skt agent: git rev-parse" in capsys.readouterr().err
