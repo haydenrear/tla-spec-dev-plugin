@@ -22,19 +22,10 @@ def review_command(values, _regress_parser):
     return review.run(values)
 
 
-# Options of `skt regress run` that take no value: a help flag after one of
-# these is a request for help; after any other option it is that option's value.
-FLAGS = ("--fix", "--all", "--json", "--dry-run")
-
-
-def wants_help(values):
-    return any(value in ("-h", "--help") and (index == 0 or not values[index - 1].startswith("-")
-                                              or values[index - 1] in FLAGS)
-               for index, value in enumerate(values))
-
-
 def regress_command(values, regress_parser):
-    if wants_help(values):
+    # argparse semantics: a value that starts with "-" is passed as --opt=-h,
+    # so a bare -h or --help anywhere is a help request.
+    if any(value in ("-h", "--help") for value in values):
         print(REGRESS_USAGE)
         return 0
     args = regress_parser.parse_intermixed_args(["run", *values])

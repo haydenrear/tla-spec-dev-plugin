@@ -68,7 +68,9 @@ skt agent miss review attempt-k3x9 --channel test-graph --note "null head not ha
 ```
 
 `miss` is for a defect a later channel found inside what the agent had
-covered: a reviewed diff, or a graph it ran.
+covered: a reviewed diff, or a graph it ran. Each miss has an id,
+`<attempt>-M<n>`; if it later proves not to be a defect, withdraw it with
+`skt agent dispose <attempt>-M<n> refuted`.
 
 A detected error can itself be wrong. Each one has an id, `<attempt>-E<n>`.
 When skt charged the agent for its own defect, record `skt agent dispose

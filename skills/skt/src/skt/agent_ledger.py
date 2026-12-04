@@ -29,6 +29,11 @@ COUNTERS = ("attempts", "tokens", "proposed", "agent_errors", "instrument_errors
 def error_ids(item):
     """Addressable ids for the errors skt detected in one attempt."""
     return [f"{item.get('attempt')}-E{n}" for n in range(1, len(item.get("agent_errors") or []) + 1)]
+
+
+def miss_ids(item):
+    """Addressable ids for the misses recorded against one attempt, so a wrong one can be refuted."""
+    return [f"{item.get('attempt')}-M{n}" for n in range(1, len(item.get("misses") or []) + 1)]
 CHANNEL = {"regress": "test-graph", "review": "independent-review"}
 
 
@@ -133,6 +138,7 @@ def summarize(events, role=None):
             owner[(holder[item["row"]], item["row"])] = item
         elif kind == "miss" and key in current:
             attempts[current[key]]["misses"].append(item)
+            holder[miss_ids(attempts[current[key]])[-1]] = current[key]
         elif kind == "decision" and key in current:
             attempts[current[key]]["decision"] = item.get("value")
     totals = defaultdict(lambda: dict.fromkeys(COUNTERS, 0))
@@ -147,7 +153,7 @@ def summarize(events, role=None):
         for error_id in error_ids(item):
             wrong = (owner.get((seq, error_id)) or {}).get("value") == INSTRUMENT
             t["instrument_errors" if wrong else "agent_errors"] += 1
-        t["misses"] += len(item["misses"])
+        t["misses"] += sum((owner.get((seq, miss_id)) or {}).get("value") != "refuted" for miss_id in miss_ids(item))
         if item["decision"]:
             t[f"batch_{item['decision']}"] += 1
         for row in item.get("rows") or []:
@@ -178,8 +184,9 @@ def _print(attempts, owner, totals, role):
         for error_id, error in zip(error_ids(item), item.get("agent_errors") or []):
             label = "SKT-WRONG " if (owner.get((seq, error_id)) or {}).get("value") == INSTRUMENT else "AGENT-ERROR"
             print(f"    {label} {error_id}  {error[:100]}")
-        for miss in item["misses"]:
-            print(f"    MISSED     caught by {miss.get('channel')}: {str(miss.get('note'))[:90]}")
+        for miss_id, miss in zip(miss_ids(item), item["misses"]):
+            label = "NOT-MISSED" if (owner.get((seq, miss_id)) or {}).get("value") == "refuted" else "MISSED    "
+            print(f"    {label} {miss_id}  caught by {miss.get('channel')}: {str(miss.get('note'))[:80]}")
     print()
     print(f"{'role':<7} {'model':<24} attempts saves mistakes(refuted+errors) duplicate pending misses tokens skt-wrong")
     for (who, model), t in sorted(totals.items(), key=lambda kv: (kv[0][0] or "", kv[0][1] or "")):
@@ -210,7 +217,15 @@ def dispose_command(args):
              for item in attempts.values() for row in item.get("rows") or []}
     errors = {error_id: (item.get("role"), item.get("attempt"))
               for item in attempts.values() for error_id in error_ids(item)}
-    if args.row in errors:
+    misses = {miss_id: (item.get("role"), item.get("attempt"))
+              for item in attempts.values() for miss_id in miss_ids(item)}
+    if args.row in misses:
+        if args.value != "refuted":
+            print(f"error: {args.row} is a recorded miss; the only verdict on it is `refuted` "
+                  "(it was not a defect, or not inside what the agent covered)", file=sys.stderr)
+            return 2
+        known = misses
+    elif args.row in errors:
         if args.value != INSTRUMENT:
             print(f"error: {args.row} is an error skt detected; the only verdict on it is `{INSTRUMENT}` "
                   "(skt was wrong, not the agent)", file=sys.stderr)
@@ -251,7 +266,8 @@ def add_parsers(verbs):
     dispose.add_argument("value", choices=(*DISPOSITIONS, INSTRUMENT),
                          help="confirmed: a real defect nobody else had (a save); refuted: wrong "
                               "(an agent mistake); duplicate: real, but another channel already had it; "
-                              "instrument: for a detected error (<attempt>-E<n>), skt was wrong, not the agent")
+                              "instrument: for a detected error (<attempt>-E<n>), skt was wrong, not the agent; "
+                              "refuted on a miss (<attempt>-M<n>) withdraws it")
     dispose.add_argument("--note")
     dispose.set_defaults(agent_command=dispose_command)
     miss = verbs.add_parser("miss", help="record a defect found later inside what an agent had covered")

@@ -603,17 +603,25 @@
 
 - id: SA-R2-IND-08
   kind: CATCH
-  severity: minor
   channel: independent-review
   channel_note: "independent reviewer: a Claude Code general-purpose subagent given the diff and no conclusions (not a `skt agent run`)"
-  missed_by: review attempt-v23jucxh (CLAUDE_sonnet)
-  origin: product
+  origin: UNDECIDED
   area: "agent run regress help detection"
-  observed: "Any -h/--help token, including an option's value, printed usage and exited 0 without running."
-  fix: "PR #298 round 2: help only when the flag is not an option's value (agents.wants_help)"
-  disposition: fixed
-  pinned_by: "skills/skt/tests/test_agent_review.py::test_a_help_flag_given_as_an_option_value_is_not_a_help_request"
+  observed: "Claimed a literal -h given as an option's value wrongly prints help. Manual testing refuted it: argparse itself treats a bare -h as help, so a value starting with - must be passed as --opt=-h, which the check already lets through. The attempted fix made the output worse (generic `skt regress` usage) and was reverted."
+  disposition: "refuted: reviewer mistake, found by manual testing; the miss filed against attempt-v23jucxh was withdrawn (attempt-v23jucxh-M7 refuted)"
   skill_change: none
+
+- id: SA-R2-MANUAL-01
+  kind: CATCH
+  severity: minor
+  channel: operator-doing-the-work
+  origin: product
+  area: "subagent ledger misses"
+  observed: "A miss recorded against the Sonnet review (SA-R2-IND-08) turned out not to be a defect, and the append-only ledger had no way to withdraw it: the misses count stayed inflated."
+  fix: "PR #298 round 2: misses are addressable (<attempt>-M<n>) and `skt agent dispose <id> refuted` withdraws one"
+  disposition: fixed
+  pinned_by: "skills/skt/tests/test_agent_review.py::test_a_wrong_miss_can_be_refuted"
+  skill_change: "applied(workflow-agents.md)"
 
 - id: SA-R2-IND-09
   kind: CATCH

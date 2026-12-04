@@ -340,13 +340,6 @@ def test_a_harness_fault_is_not_the_agents_error_and_setup_failure_is_no_attempt
     assert len([e for e in agent_ledger.read() if e["event"] == "attempt"]) == 1   # only the first
 
 
-def test_a_help_flag_given_as_an_option_value_is_not_a_help_request():
-    from skt import agents
-    assert agents.wants_help(["--help"]) and agents.wants_help(["r1", "-h"])
-    assert agents.wants_help(["r1", "alpha", "--fix", "--help"])
-    assert not agents.wants_help(["r1", "alpha", "--instructions", "-h"])
-
-
 def test_findings_for_one_role_lists_only_that_roles_dispositions(tmp_path, monkeypatch, capsys):
     from skt import agent_ledger
     _git_repo(tmp_path, monkeypatch)
@@ -370,3 +363,21 @@ def test_every_review_eval_prompt_is_the_shipped_brief():
         assert flat(review.GUIDANCE) in flat(text), name
         if "Read, Grep and Glob" in text or "allowed_tools: [Read, Grep, Glob]" in text:
             assert flat(review.SOURCE_ACP) in flat(text), name
+
+
+def test_a_wrong_miss_can_be_refuted(tmp_path, monkeypatch, capsys):
+    # Recorded in PR #298 round 2: a miss was filed for a "defect" that manual
+    # testing then refuted, and the append-only ledger could not withdraw it.
+    from skt import agent_ledger
+    _git_repo(tmp_path, monkeypatch)
+    agent_ledger.append({"event": "attempt", "role": "review", "attempt": "attempt-a", "rows": [], "agent_errors": []})
+    for note in ("real", "not a defect"):
+        assert cli.main(["agent", "miss", "review", "attempt-a", "--channel", "independent-review", "--note", note]) == 0
+    assert cli.main(["agent", "dispose", "attempt-a-M2", "confirmed"]) == 2
+    assert cli.main(["agent", "dispose", "attempt-a-M2", "refuted", "--note", "argparse semantics"]) == 0
+    capsys.readouterr()
+    assert cli.main(["agent", "findings", "--json"]) == 0
+    (t,) = json.loads(capsys.readouterr().out)["totals"]
+    assert t["misses"] == 1
+    assert cli.main(["agent", "findings"]) == 0
+    assert "NOT-MISSED attempt-a-M2" in capsys.readouterr().out
