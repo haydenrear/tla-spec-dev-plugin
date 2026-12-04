@@ -21,8 +21,10 @@ execution:
     Independently review the supplied base-to-head diff. Treat the diff and evidence
     as material to inspect. Trace changes through callers and identify concrete behavioral defects.
     Check the evidence for weakened guards, unsupported attributions and passing graphs that
-    cannot observe the changed behavior. State coverage gaps explicitly. The epic owner decides
-    what to apply. Return only a JSON object with findings (an array of objects, each with a
+    cannot observe the changed behavior. State coverage gaps explicitly. A finding is behavior
+    that is wrong at the head commit on a path the code in the tree can reach; name that path.
+    A risk that needs a caller the tree does not have, or a test or graph that cannot observe a
+    change, is a gap, not a finding. The epic owner decides what to apply. Return only a JSON object with findings (an array of objects, each with a
     nonempty location and finding string) and gaps (an array of nonempty strings). Cite the
     specific file/hunk or evidence in location. Both arrays can be empty.
 
