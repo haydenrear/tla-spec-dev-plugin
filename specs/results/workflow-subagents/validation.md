@@ -83,8 +83,41 @@ The round addressed the Copilot review (four findings) and the owner's four desi
 | **Live regress** (first, previously outstanding): `CLAUDE_haiku`, report-only, `cliWorkflow` + `sktSurface` through `skt agent run regress` with meta-harness `3d99b3f` | GREEN, 83 s, 364,114 tokens, $0.01, 7 tool calls, 0 agent errors, owner branch untouched |
 | **Live review 1**: `CLAUDE_haiku`, `8bf9dbec..079e454e`, execution `01a2346f-2025-76b0-b03c-46bf0143ace8` | skt marked it incomplete. The reply had narration before a valid JSON review (SA-LIVE-01, an instrument defect no fixture could produce, SA-BLIND-01). Recovered by hand: 4 of 5 findings confirmed, 1 refuted. |
 | **Live review 2**: same range after the parser fix, execution `01a2347d-04c0-7302-b030-2c2046f29568` | 7 findings and 8 gaps; 99 s, 392,555 tokens, $0.029 |
-| Evals, one run each | 10 cases scored 1.00: 4 `w-skt-review-*` (including the new `traces-an-unchanged-caller`, rerun with a check that the caller was read), 4 `w-skt-regress-*` and the new `w-skt-agent-owner-disposes-review-rows`. Total about $1.50. The harness discarded the traces after grading. Verdicts that depend on the transcript were derived before then. |
+| Evals, one run each | 10 runs over 9 cases scored 1.00 (corrected in round 2: the list below is 9 cases; the traces case ran twice): 4 `w-skt-review-*` (including the new `traces-an-unchanged-caller`, rerun with a check that the caller was read), 4 `w-skt-regress-*` and the new `w-skt-agent-owner-disposes-review-rows`. Total about $1.50. The harness discarded the traces after grading. Verdicts that depend on the transcript were derived before then. |
 
 **What the subagent ledger says, review on `CLAUDE_haiku`:** two attempts, **5 saves**, **3 mistakes** (all refuted findings), 1 duplicate, 0 pending, 0 misses so far, and 1 error that was skt's own (`instrument`). Live review 1's findings add 4 confirmed and 1 refuted. They are recorded only in this file because the parser defect kept them out of the ledger. Over both live reviews, Haiku proposed 12 findings for about $0.07: 9 were real defects and 3 were wrong. The first review's confirmed finding about reused ledger keys was a major defect in this round's own code that the unit tests had passed. **Regress on `CLAUDE_haiku`:** one green attempt with no mistakes; no defect was there to save.
 
 These are single observations, not rates. The field record (#289, 0/3) and live HTTP review remain outstanding.
+
+## PR #298 review round 2, 2026-12-03
+
+**Read the earlier sections as of their date.** The opening decision, "Outstanding evidence" and "Step size and cost" predate both review rounds: their "zero external model episodes" and "no observations" are superseded for live episodes by the two PR #298 sections. The field record (#289) is still 0/3.
+
+**Correction to round 1.** `w-skt-agent-owner-disposes-review-rows` scored 1.00 then, but it was graded only on typed commands. With a ledger grader added this round, and two `--keep-temp` reruns read from the transcript, every `skt agent dispose` turned out to have died in the eval sandbox: `/usr/bin/git` is an xcrun shim whose cache write the sandbox denies. That 1.00 was a false pass (SA-R2-EVAL-01). A live Sonnet finding (REVIEW-v23jucxh-15) had predicted it.
+
+The round ran two reviews of the whole PR in parallel, then reviewed and tested its own fixes. Rows are in [attribution.yaml](attribution.yaml) as `SA-R2-*`.
+
+| Evidence | Result |
+|---|---|
+| **Live review, `CLAUDE_sonnet`**: `origin/main..fff0ceab` (about 3,400 lines), execution `01a23ee2-1adf-7fd2-8a90-4bbc2ee5cadc` | 15 findings and 7 gaps in 136 s, 1,147,242 tokens, $1.05. **14 confirmed, 1 refuted**. All 7 gaps were accurate (counted as `gaps_confirmed`, not saves). |
+| **Independent reviewer**: a Claude Code general-purpose subagent given the diff and no conclusions | 9 findings. 1 matched Sonnet's #1. 7 were real defects Sonnet missed and are recorded as 7 misses against it. 1 (a help-flag "defect") was refuted by manual testing, and its miss was withdrawn (SA-R2-IND-08, SA-R2-MANUAL-01). |
+| **Live review, `CLAUDE_haiku`**: this round's own fixes, `fff0ceab..f2bdd7a4`, execution `01a23ef8-03df-7ea3-b423-c0f13b8eedf1` | 9 findings and 13 gaps in 106 s, 220,857 tokens, $0.03. **7 confirmed, 2 refuted**: 12 gaps accurate, 1 refuted. It caught a fail-open reject guard and an over-strict parser guard, both introduced by the round's first fixes (SA-R2-10..16). |
+| **Live regress, `CLAUDE_haiku`**, report-only `sktSurface` on the adopted checkout | First run: the graph passed, yet the run was **ESCALATED**, and the owner's own commit made mid-episode was charged to the agent (SA-R2-MANUAL-02, disposed `instrument`). After the fix, a deliberate mid-episode owner commit gave **GREEN** in 70 s, $0.01, with the commit listed as the owner's. |
+| Manual lifecycle | Live: `close --reject`, then a plain `close` that re-verifies and removes the run, then `adopt` with the same id. A plain `close` of a run with no candidate releases it. `skt agent findings`, `dispose`, `miss` and miss withdrawal were all run on the real ledger. |
+| **Evals**, one run each | Review: **5/5 at 1.00** at `8ac3ff35`, $0.41. The new false-positive control `w-skt-review-guard-kept-by-the-caller` scored **0.67** under the old brief at `f2bdd7a4`: the reviewer traced the caller and still filed a non-defect. After the brief change (SA-R2-EVAL-02) it scored 1.00, and the three cases that need a real finding still scored 1.00. Regress: **4/4 at 1.00** at `53ab7e88`, $0.84. Owner-disposes: **0.85** at `8ac3ff35`, with the ledger check UNDECIDED while git cannot run in the sandbox. |
+| Unit tests and graphs | 557 passed, 3 skipped (skt) and 45 passed (harness) at `8ac3ff35`; `sktSurface` 6/6, `sktHooks` 3/3, `cliWorkflow` 2/2. Every test added this round failed against the code before its fix (checked by stashing the source), except the guard that ties the eval prompts to the brief. |
+
+**What the subagent ledger says now**, after every row was disposed:
+
+| role | model | attempts | saves | mistakes | duplicates | misses | skt's own errors |
+|---|---|---|---|---|---|---|---|
+| review | CLAUDE_haiku | 3 | 12 | 6 | 1 | 0 | 1 |
+| review | CLAUDE_sonnet | 1 | 14 | 1 | 0 | 7 | 0 |
+| regress | CLAUDE_haiku | 3 | 0 | 0 | 0 | 0 | 1 |
+
+Do not compare the two review models on this table. Sonnet reviewed the whole 3,400-line PR for $1.05; Haiku reviewed diffs of a few hundred lines for $0.03 each. Each is a single observation. Haiku's misses are 0 only because no second channel reviewed its diffs. The regress agent has had nothing to save: every graph it ran was green.
+
+**What the round changed in how subagent output is propagated.** Unverifiable attributions are now gaps, not agent errors. Leftovers and owner commits are not charged to the agent. Harness and setup faults are not charged to it either. A batch decision is credited to every attempt it covers. A reused run id keeps every row addressable. Wrong misses can be withdrawn. The review brief now separates findings (CATCH rows: wrong behavior on a reachable path) from gaps (BLIND rows). Every one of these came from a review, a live run or an eval, not from the unit tests.
+
+Round cost: about $2.70 of evals, $1.08 of live reviews and $0.02 of live regress. The independent reviewer used 130k subagent tokens, and its cost was not recorded.
+
