@@ -376,3 +376,131 @@
   fix: none
   pinned_by: null
   pin_note: "small sample on one repository and one kind of fault (a typo that crashes a node). Not seen live: an escalation, a fault needing more than one attempt on a node, a setup failure, a graph longer than a few minutes"
+
+- id: REGRESS-281-PIN-01
+  severity: minor
+  channel: test-suite
+  origin: instrument
+  area: "evals/skt/w-skt-regress-* briefs on PR #281"
+  observed: "tests/test_regress_eval_briefs.py failed on the PR branch: the three pinned eval briefs were not regenerated after the brief gained the OK / NO GO cases and six rules. The PR listed only the two pytest suites it ran"
+  effect: "the evals would have graded the previous brief"
+  fix: "regenerated with evals/skt/regen_regress_briefs.py; evals rerun on the result: 4 cases x 3 runs, all 1.00"
+  pinned_by: "tests/test_regress_eval_briefs.py::test_the_eval_briefs_are_the_briefs_the_code_writes"
+
+- id: REGRESS-281-LIVE-01
+  severity: major
+  channel: operator-doing-the-work
+  origin: product
+  area: "skt regress tree_changes"
+  observed: "first live report-only lap on PR #281 (sktSurface, sktHooks, Haiku, 92 s): both graphs passed and the verdict was ESCALATED, exit 4, 'the agent changed the tree in a report-only run: .DS_Store'. macOS had rewritten the repository's tracked .DS_Store in the regress worktree"
+  effect: "a false escalation on a green lap; the caller would have gone looking for an edit the agent never made"
+  fix: "tree_changes skips .DS_Store in the diff, the untracked list and the status; the repository no longer tracks its root .DS_Store. Rerun: GREEN, 92 s, $0.04"
+  pinned_by: "skills/skt/tests/test_regress.py::test_a_ds_store_the_system_rewrote_is_not_the_agents_change"
+
+- id: REGRESS-281-LIVE-02
+  severity: major
+  channel: operator-doing-the-work
+  origin: product
+  area: "skt regress close"
+  observed: "`skt regress close` on that run: git worktree remove dropped the registration and failed with 'Directory not empty' (something wrote into the directory meanwhile; a plain `git worktree remove` of a fresh worktree failed the same way minutes later). The files stayed, and every later close died on 'not a git repository'"
+  effect: "a run that could never be closed, and a full checkout left on disk"
+  fix: "close finishes the removal of its own worktree once git no longer lists it"
+  pinned_by: "skills/skt/tests/test_regress.py::test_close_finishes_a_removal_git_left_half_done"
+
+- id: REGRESS-281-REVIEW-01
+  severity: major
+  channel: independent-review
+  origin: product
+  area: "skt regress close, the fix for REGRESS-281-LIVE-02"
+  observed: "my first fix ran the uncommitted-work check only while git still listed the worktree, then deleted any unregistered directory. The reviewer edited a tracked file and added an untracked one, removed the registration, and close deleted both and the branch"
+  effect: "data loss introduced by a fix; before it, that state failed without deleting anything"
+  fix: "an orphan is compared with the run's branch through a scratch index first; any difference, or a comparison that cannot be made, refuses the delete"
+  pinned_by: "skills/skt/tests/test_regress.py::test_close_will_not_delete_an_orphan_that_holds_uncommitted_work"
+
+- id: REGRESS-281-SUITE-01
+  severity: minor
+  channel: test-suite
+  origin: instrument
+  area: "skills/test-graph/scripts/tests on main"
+  observed: "on main (2e51e378) four real-SDK fixture tests do not pass: three RealSdkResumeTest tests error at setup because the fixture's passing node records no assertion, which the SDK has required since 3cb94ec4; test_red_node_and_dead_runner_are_told_apart reports the red fixture graph as errored. Neither #273, #275 nor #279 ran this suite"
+  effect: "a red suite on main that nobody was reading"
+  fix: "the resume fixture's passing node records an assertion (3 tests pass again). The errored-vs-failed fixture is NOT fixed: it still fails, on main and here"
+  pinned_by: null
+  pin_note: "open: test_errored_vs_failed.py::GradleFixtureTest::test_red_node_and_dead_runner_are_told_apart"
+
+- id: REGRESS-281-LIVE
+  severity: none
+  channel: operator-doing-the-work
+  origin: product
+  area: "PR #281 with Haiku on meta-harness main (42c73ed), measured"
+  observed: "report-only, sktSurface and sktHooks: GREEN, 92 s, 3 tool calls, $0.04. Fix mode, one planted instrument fault (an assertion expecting 5 records where the fixture makes 4): GREEN after 3 graph runs, one commit of one changed line, attribution row written, 228 s, 19 tool calls, $0.18. Evals: 4 cases x 3 runs, all 1.00, 431 s, $2.47"
+  effect: "not a defect: the measured state at merge. First live fix-mode lap with the OK / NO GO cases in the brief"
+  fix: none
+  pinned_by: null
+  pin_note: "one fault of one kind on one repository. Not seen live: an escalation, a NO GO case being offered and refused, an idle episode ended by meta-harness"
+
+- id: REGRESS-281-MANUAL-03
+  severity: major
+  channel: operator-doing-the-work
+  origin: product
+  area: "skt regress close, the orphan comparison from REGRESS-281-REVIEW-01's fix"
+  observed: "manual test after merging main (#298): an orphaned regress worktree holding one new file was refused with 77 unrelated paths. `git status` over the scratch index also compared the run's branch with HEAD of the checkout running close (the owner's main, which had moved on), and reported every difference between them as the orphan's work"
+  effect: "fails safe (nothing deleted), but a clean orphan could never be closed once the closing checkout's HEAD differed from the run's branch, which is the normal case"
+  fix: "compare only the work tree: update-index --refresh, diff-files and ls-files --others over the scratch index"
+  introduced_by: "75b7ab1e"
+  pinned_by: "skills/skt/tests/test_regress.py::test_an_orphan_is_compared_with_its_branch_not_with_the_closing_checkouts_head"
+
+- id: REGRESS-281-MERGE-01
+  severity: none
+  channel: operator-doing-the-work
+  origin: product
+  area: "merging #281 with main after #298 moved the transport to episode.py"
+  observed: "two hazards a textual merge would have shipped. (1) #298 rebuilds the request from the role plan (agent_config.request), which drops keys set before it: denyTools and idleTimeoutSeconds had to be set after it, or every configured regress run would lose the wait-tool deny list and its idle limit. (2) #298 runs the owner decision before removing anything, #281 removed the worktree first; the merged close checks everything, then decides, then removes"
+  effect: "not shipped: resolved in the merge and confirmed live (the dry-run request carries both keys)"
+  fix: "781acc9c"
+  pinned_by: null
+  pin_note: "the request-order hazard has no test of its own; the live dry run is the evidence"
+
+- id: REGRESS-281-ENV-01
+  severity: major
+  channel: test-graph
+  origin: environment
+  area: "every test graph on this machine (standard monitoring_cluster_assert_ready node), main included"
+  observed: "describe fails: ImportError: cannot import name 'LoggingHandler' from 'opentelemetry.sdk._logs'. opentelemetry-sdk 1.46.1 no longer exports it; tracing-skill-observability 0.3.0 imports it. Same failure in the owner's main checkout. Graphs passed on 2026-12-03/04. Found by the live Haiku lap (REGRESS-m281-1-1, confirmed): it escalated with origin unknown and did not retry"
+  effect: "no graph can run, so no regress lap can be GREEN until the dependency is fixed"
+  fix: "#300 (61f39797): the test-graph SDK caps opentelemetry api/sdk/OTLP-HTTP at <1.46"
+  pinned_by: null
+  pin_note: "the cap comes off when tracing_skill (upstream main still imports the removed handler) is fixed and the pin moves"
+
+- id: REGRESS-281-LIVE-03
+  severity: none
+  channel: operator-doing-the-work
+  origin: product
+  area: "#281 merged with main (781acc9c + 4002d11a), meta-harness main 6080753, measured 2026-12-05"
+  observed: "regress report-only lap, Haiku, sktHooks: ESCALATED in 43 s, $0.01, 5 tool calls, wait tools denied with no violation, trace and cost read from the result summary, evidence path from the result (the escalation is REGRESS-281-ENV-01). Review through the shared transport, Haiku: 58 s, $0.013, 7 gap rows (2 confirmed, 4 refuted, 1 duplicate). SIGTERM to skt mid-review: exit 143, episode outcome cancelled, no meta-harness process left. Orphan close: refused with the one real file, closed once it was removed"
+  effect: "not a defect: the measured state at merge"
+  fix: none
+  pinned_by: null
+  pin_note: "no GREEN lap was possible (REGRESS-281-ENV-01); the w-skt-regress-agent-* evals were not rerun after the merge"
+
+- id: REGRESS-281-HOOK-01
+  severity: major
+  channel: test-graph
+  origin: product
+  area: "hooks/skt-post-tool.sh stdin drain added by #291"
+  observed: "once the graphs could run again, skt.hook-contract errored in sktHooks and sktSurface after 120 s: 'process-group leader exited with surviving members'. #291's plain `cat` drain waited forever on the stdin the node hands down and never closes, and the cat outlived the killed hook. Then the node's pinned 2 s budget failed against #291's 5 s"
+  effect: "a hook that promises never to stall a session could stall on any caller that leaves stdin open; both skt graphs red on main"
+  fix: "#300: the drain runs cat on a duplicate of fd 0 for at most 1 s, then stops that one PID; the graph's pin follows #291 (5 s)"
+  introduced_by: "#291 (7cc6ace3), merged without a graph run because the opentelemetry break kept every graph from running"
+  pinned_by: "skills/skt/tests/test_hook_hardening.py::test_post_tool_does_not_hang_on_a_stdin_that_is_never_closed"
+
+- id: REGRESS-281-LIVE-04
+  severity: none
+  channel: operator-doing-the-work
+  origin: product
+  area: "#281 at 36cfb25b (main with #300 merged in), meta-harness main 6080753, measured 2026-12-05"
+  observed: "graphs cliWorkflow, sktHooks, sktSurface PASSED. Live report-only regress lap, Haiku, sktHooks: GREEN in 85 s, 3 tool calls, $0.01, all 3 nodes passed, no wait tool used. skt suite 571 passed, 3 skipped on a rerun; one earlier full run had 1 failure that did not reproduce (unidentified; six repeats of test_hook_hardening and test_regress all passed)"
+  effect: "not a defect: the measured state at merge"
+  fix: none
+  pinned_by: null
+  pin_note: "the w-skt-regress-agent-* evals were not rerun after the merge"

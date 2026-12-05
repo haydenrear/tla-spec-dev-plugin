@@ -5,16 +5,16 @@ import json
 import os
 import shutil
 import signal
-import socket
 import subprocess
-import time
 import tempfile
 import threading
 from contextlib import contextmanager
-import urllib.request
 from pathlib import Path
 
 DEFAULT_STALL_TIMEOUT = 900
+# How long past its own timeout an episode client may run before it is sent
+# SIGTERM (which it turns into a cancel on the server).
+EPISODE_GRACE = int(os.environ.get("SKT_EPISODE_GRACE") or os.environ.get("SKT_REGRESS_EPISODE_GRACE") or 300)
 
 class AgentError(RuntimeError):
     def __init__(self, reason: str, fix: str | None = None, code: int = 2):
@@ -38,12 +38,6 @@ def find_meta_harness(explicit: str | None = None) -> str:
     )
 
 
-def _free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
-
-
 AUTH_ENV = ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")
 
 
@@ -53,27 +47,6 @@ def _agent_env() -> dict:
     # nothing to log in with.
     return {k: v for k, v in os.environ.items()
             if k in AUTH_ENV or not (k == "CLAUDECODE" or k.startswith("CLAUDE_CODE_"))}
-
-def _wait_listening(base_url: str, proc: subprocess.Popen, seconds: float = 60) -> None:
-    deadline = time.time() + seconds
-    while time.time() < deadline:
-        if proc.poll() is not None:
-            raise AgentError(f"meta-harness serve exited with {proc.returncode} before listening",
-                               code=3)
-        try:
-            urllib.request.urlopen(f"{base_url}/v1/models", timeout=2).close()
-            return
-        except urllib.error.HTTPError:
-            return  # it answered; that is all this asks
-        except OSError:
-            time.sleep(0.5)
-    raise AgentError("meta-harness serve did not start listening within 60s", code=3)
-
-
-def _trace_mtime(evidence: Path) -> float | None:
-    times = [f.stat().st_mtime for f in evidence.glob("*/events.jsonl")] if evidence.is_dir() else []
-    return max(times) if times else None
-
 
 def _stop_group(proc: subprocess.Popen) -> None:
     """Stop a process and everything it started that stayed in its group."""
@@ -87,6 +60,64 @@ def _stop_group(proc: subprocess.Popen) -> None:
             return
         except subprocess.TimeoutExpired:
             continue
+
+
+def start_private_server(command: list[str], attempt_dir: Path, log) -> tuple[subprocess.Popen, str]:
+    """Start a ``serve`` for one attempt and return it with its base URL.
+
+    meta-harness picks the port (``--port 0``) and says when it is ready
+    (``wait-ready`` reads the port back from the attempt's ``server.json`` and
+    waits on ``/readyz``), so there is no free-port guess to race and no
+    endpoint to poll here.
+    """
+    serve = subprocess.Popen(
+        [*command, "serve", "--port", "0"],
+        stdout=log, stderr=subprocess.STDOUT, env=_agent_env(), cwd=str(attempt_dir),
+        start_new_session=True,
+    )
+    ready = subprocess.run([*command, "wait-ready", "--timeout-seconds", "60"],
+                           capture_output=True, text=True, env=_agent_env())
+    try:
+        answer = json.loads(ready.stdout)
+    except ValueError:
+        answer = None
+    if ready.returncode == 0 and isinstance(answer, dict) and answer.get("base_url"):
+        return serve, answer["base_url"]
+    _stop_group(serve)
+    if not isinstance(answer, dict):
+        # Not a failed wait: this binary has no such command.
+        raise AgentError(
+            "this meta-harness has no `wait-ready` command, so it predates `serve --port 0` and "
+            "per-episode tool lists",
+            fix="pass a newer binary: --meta-harness <path to meta-harness>", code=2)
+    raise AgentError(f"meta-harness serve did not become ready: {answer.get('reason') or 'no reason given'}",
+                     code=3)
+
+
+def trace_of(episode: dict) -> dict | None:
+    """What the agent did, from the summary meta-harness puts in the result.
+
+    None when the episode has no summary: no session was ever opened (the
+    agent failed to start, the request was refused), or the server could not
+    be asked. meta-harness folds its own events into this, so nothing here
+    reads an event log or knows the event schema.
+    """
+    summary = episode.get("summary")
+    if not isinstance(summary, dict):
+        return None
+    calls = summary.get("toolCalls") or {}
+    return {
+        "events": summary.get("eventCount", 0),
+        "tool_calls": calls.get("total", 0),
+        "agent_messages": summary.get("agentMessages", 0),
+        "tools": dict(calls.get("byName") or {}),
+        "violated": list((summary.get("toolPolicy") or {}).get("violated") or []),
+        "last_tool": calls.get("last"),
+        "last_event": (summary.get("lastEvent") or {}).get("ts"),
+        "tokens": summary.get("tokens"),
+        "cost_usd": (summary.get("cost") or {}).get("amount"),
+        "finished": (summary.get("finished") or {}).get("outcome"),
+    }
 
 
 def save_request(attempt_dir, request, private_keys=()):
@@ -143,36 +174,36 @@ def run_episode(binary: str, attempt_dir: Path, request: dict, base_url: str | N
                 private_keys=(), transport=None) -> tuple[dict, str]:
     """Drive one episode. Starts a private ``serve`` unless ``base_url`` names one.
 
+    Stopping an episode is meta-harness's job. An agent that goes quiet for
+    ``stall_timeout`` seconds is ended by the request's ``idleTimeoutSeconds``,
+    and one that runs past ``timeoutSeconds`` by the episode's own timeout;
+    both come back as an outcome in the result. This function only waits. If
+    the episode process itself overstays, it is sent SIGTERM, which it turns
+    into a cancel on the server and a result that says ``cancelled``.
+
     The private server runs in its own process group, and the group is stopped
     when the episode ends, so nothing the agent started outlives the run unless
-    it detached itself. With a private server the trace is watched: an episode
-    that records nothing for ``stall_timeout`` seconds is stopped.
+    it detached itself.
     """
+    if stall_timeout and "idleTimeoutSeconds" not in request:
+        request = {**request, "idleTimeoutSeconds": stall_timeout}
     command = [binary, "--project-root", str(attempt_dir)]
     if harness_config:
         command.extend(["--config", harness_config])
     request_path = attempt_dir / "request.json"
     result_path = attempt_dir / "episode.json"
     save_request(attempt_dir, request, private_keys)
+    result_path.unlink(missing_ok=True)
     if transport and base_url is None:
         check_route(binary, attempt_dir, harness_config, request["model"], transport)
     if transport == "http" and base_url:
         raise AgentError("read-only HTTP review needs private serve with a verifiable provider config")
-    evidence = attempt_dir / ".meta-harness" / "evidence"
     serve = client = log = None
-    stopped = None
     launch_input = None
     try:
         if base_url is None:
-            port = _free_port()
-            base_url = f"http://127.0.0.1:{port}"
             log = open(attempt_dir / "serve.log", "w")
-            serve = subprocess.Popen(
-                [*command, "serve", "--port", str(port)],
-                stdout=log, stderr=subprocess.STDOUT, env=_agent_env(), cwd=str(attempt_dir),
-                start_new_session=True,
-            )
-            _wait_listening(base_url, serve)
+            serve, base_url = start_private_server(command, attempt_dir, log)
         if private_keys:
             launch_input = tempfile.NamedTemporaryFile(mode="w", encoding="utf8", prefix="skt-episode-")
             json.dump(request, launch_input)
@@ -183,20 +214,14 @@ def run_episode(binary: str, attempt_dir: Path, request: dict, base_url: str | N
              "--request", str(request_path), "--output", str(result_path)],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        began = time.time()
-        deadline = began + request["timeoutSeconds"] + 300
-        while client.poll() is None:
-            now = time.time()
-            if now > deadline:
-                stopped = "the episode ran past its timeout"
-                break
-            if serve is not None and stall_timeout:
-                quiet = now - (_trace_mtime(evidence) or began)
-                if quiet > stall_timeout:
-                    stopped = (f"the agent recorded nothing for {int(quiet)}s and was stopped "
-                               f"(--stall-timeout {stall_timeout})")
-                    break
-            time.sleep(2)
+        try:
+            client.wait(timeout=request["timeoutSeconds"] + EPISODE_GRACE)
+        except subprocess.TimeoutExpired:
+            client.send_signal(signal.SIGTERM)   # the episode cancels on the server and reports it
+            try:
+                client.wait(timeout=90)
+            except subprocess.TimeoutExpired:
+                pass
     finally:
         if client is not None and client.poll() is None:
             client.terminate()
@@ -211,8 +236,6 @@ def run_episode(binary: str, attempt_dir: Path, request: dict, base_url: str | N
             _stop_group(serve)
         if log is not None:
             log.close()
-    if stopped:
-        return {"outcome": "stopped", "error": stopped}, base_url
     try:
         result = json.loads(result_path.read_text())
         if not isinstance(result, dict):
