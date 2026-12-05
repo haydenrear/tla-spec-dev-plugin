@@ -152,3 +152,61 @@ def test_post_tool_drains_large_stdin_payload_within_timeout(tmp_path):
     proc = run_post_tool(home, repo, payload="x" * 300_000)
     assert proc.returncode == 0
     assert time.monotonic() - t0 < timeout
+
+
+def _post_tool_process(home: Path, cwd: Path, tmp_path: Path) -> subprocess.Popen:
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "SKT_PYTHON": sys.executable,
+        "CLAUDE_PLUGIN_ROOT": str(Path(__file__).resolve().parents[3]),
+        "CLAUDE_SESSION_ID": "drain-session",
+        "SKILL_MANAGER_HOME": str(home),
+    }
+    out = (tmp_path / "hook.out").open("w")
+    return subprocess.Popen(["bash", str(HOOKS / "skt-post-tool.sh")], cwd=cwd, env=env,
+                            stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT)
+
+
+def test_post_tool_does_not_hang_on_a_stdin_that_is_never_closed(tmp_path):
+    """Found by the sktHooks graph after #291: its node runs the hook with an
+    inherited stdin that nobody closes. A plain `cat` drain waited forever, and
+    the cat outlived the killed hook. The drain is bounded, and nothing is left
+    reading the pipe once the hook has exited."""
+    import time
+
+    repo = make_repo(tmp_path / "repo")
+    home = make_home(repo, units={})
+    proc = _post_tool_process(home, repo, tmp_path)
+    try:
+        t0 = time.monotonic()
+        assert proc.wait(timeout=5) == 0
+        assert time.monotonic() - t0 < 5
+        with pytest.raises(BrokenPipeError):   # no surviving reader holds the pipe
+            proc.stdin.write(b"late")
+            proc.stdin.flush()
+    finally:
+        # Only this test's own process, by the handle it holds. Closing stdin
+        # also ends a drain a broken hook might have left reading it.
+        try:
+            proc.stdin.close()
+        except BrokenPipeError:
+            pass
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+
+
+def test_post_tool_reads_a_large_payload_to_the_end(tmp_path):
+    """The bound must not cut a real payload short: a writer that gets EPIPE
+    mid-payload is the failure the drain exists to prevent."""
+    repo = make_repo(tmp_path / "repo")
+    home = make_home(repo, units={})
+    proc = _post_tool_process(home, repo, tmp_path)
+    try:
+        proc.stdin.write(b"x" * 5_000_000)   # raises BrokenPipeError if the drain stopped early
+        proc.stdin.close()
+        assert proc.wait(timeout=5) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()

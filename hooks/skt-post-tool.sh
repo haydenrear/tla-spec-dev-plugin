@@ -19,8 +19,26 @@
 # not one per tool call).
 set -u
 
-# Drain stdin so a large tool payload can never block or EPIPE the writer.
-cat >/dev/null 2>&1 || true
+# Drain stdin so a large tool payload can never block or EPIPE the writer --
+# but bounded. A caller that leaves stdin open and never closes it (a test
+# node, a harness that hands down its own stdin) must not hang the hook: a
+# plain `cat` waited on it forever, and the cat outlived a killed hook. The
+# harness closes stdin after the payload, so cat normally ends at once; an
+# open stdin gets one second. The drain runs on a duplicate of fd 0 because a
+# background job in a non-interactive shell otherwise reads /dev/null.
+if [ ! -t 0 ]; then
+  exec 3<&0
+  cat <&3 >/dev/null 2>&1 &
+  drain=$!
+  exec 3<&-
+  waited=0
+  while kill -0 "$drain" 2>/dev/null && [ "$waited" -lt 50 ]; do
+    sleep 0.02
+    waited=$((waited + 1))
+  done
+  kill "$drain" 2>/dev/null || true
+  wait "$drain" 2>/dev/null || true
+fi
 
 pick_python() {
   if [ -n "${SKT_PYTHON:-}" ]; then printf '%s' "$SKT_PYTHON"; return 0; fi

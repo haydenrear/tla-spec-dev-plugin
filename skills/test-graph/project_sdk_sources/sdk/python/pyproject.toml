@@ -5,6 +5,13 @@ description = "Tiny SDK for Python validation-graph nodes (uv runtime)."
 requires-python = ">=3.10"
 dependencies = [
     "tracing-skill-observability @ git+https://github.com/haydenrear/tracing_skill.git@618d33169d9aa3e168c60ab9100fb7efb24a13e6#subdirectory=sources/python",
+    # tracing-skill-observability at that pin imports LoggingHandler from
+    # opentelemetry.sdk._logs, which opentelemetry 1.46 removed. Without a cap
+    # every node fails at import (describe exits 1), so no graph can run.
+    # Lift the cap when the pin moves to a tracing_skill that no longer needs it.
+    "opentelemetry-api>=1.25.0,<1.46",
+    "opentelemetry-sdk>=1.25.0,<1.46",
+    "opentelemetry-exporter-otlp-proto-http>=1.25.0,<1.46",
 ]
 
 [build-system]
