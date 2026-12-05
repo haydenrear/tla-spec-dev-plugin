@@ -370,10 +370,12 @@ def _hooks_json_ok() -> bool:
     if set(hooks) != {"SessionStart", "PostToolUse"}:
         return False
     post = hooks["PostToolUse"][0]["hooks"][0]
-    # The 2s budget is the whole reason skt.check-cached-costs-one-read
-    # exists. If it is ever raised, that node's claim stops being the
-    # thing that makes this hook safe — so the number is asserted here.
-    return post.get("timeout") == 2 and os.access(POST_TOOL_HOOK, os.X_OK)
+    # The budget is why skt.check-cached-costs-one-read exists, so the
+    # number is asserted here: changing it must be a decision, not drift.
+    # #291 raised it from 2s to 5s (2s tripped under heavy machine I/O);
+    # the hook still spawns no git, and up to 1s of it is the bounded
+    # stdin drain.
+    return post.get("timeout") == 5 and os.access(POST_TOOL_HOOK, os.X_OK)
 
 
 if __name__ == "__main__":
