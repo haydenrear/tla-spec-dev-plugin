@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.10"
 
 [[package]]
@@ -235,11 +235,19 @@ name = "testgraphsdk"
 version = "0.1.1"
 source = { editable = "." }
 dependencies = [
+    { name = "opentelemetry-api" },
+    { name = "opentelemetry-exporter-otlp-proto-http" },
+    { name = "opentelemetry-sdk" },
     { name = "tracing-skill-observability" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "tracing-skill-observability", git = "https://github.com/haydenrear/tracing_skill.git?subdirectory=sources%2Fpython&rev=618d33169d9aa3e168c60ab9100fb7efb24a13e6" }]
+requires-dist = [
+    { name = "opentelemetry-api", specifier = ">=1.25.0,<1.46" },
+    { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.25.0,<1.46" },
+    { name = "opentelemetry-sdk", specifier = ">=1.25.0,<1.46" },
+    { name = "tracing-skill-observability", git = "https://github.com/haydenrear/tracing_skill.git?subdirectory=sources%2Fpython&rev=618d33169d9aa3e168c60ab9100fb7efb24a13e6" },
+]
 
 [[package]]
 name = "tomli"
