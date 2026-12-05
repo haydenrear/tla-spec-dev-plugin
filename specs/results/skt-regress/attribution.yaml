@@ -438,3 +438,47 @@
   fix: none
   pinned_by: null
   pin_note: "one fault of one kind on one repository. Not seen live: an escalation, a NO GO case being offered and refused, an idle episode ended by meta-harness"
+
+- id: REGRESS-281-MANUAL-03
+  severity: major
+  channel: operator-doing-the-work
+  origin: product
+  area: "skt regress close, the orphan comparison from REGRESS-281-REVIEW-01's fix"
+  observed: "manual test after merging main (#298): an orphaned regress worktree holding one new file was refused with 77 unrelated paths. `git status` over the scratch index also compared the run's branch with HEAD of the checkout running close (the owner's main, which had moved on), and reported every difference between them as the orphan's work"
+  effect: "fails safe (nothing deleted), but a clean orphan could never be closed once the closing checkout's HEAD differed from the run's branch, which is the normal case"
+  fix: "compare only the work tree: update-index --refresh, diff-files and ls-files --others over the scratch index"
+  introduced_by: "75b7ab1e"
+  pinned_by: "skills/skt/tests/test_regress.py::test_an_orphan_is_compared_with_its_branch_not_with_the_closing_checkouts_head"
+
+- id: REGRESS-281-MERGE-01
+  severity: none
+  channel: operator-doing-the-work
+  origin: product
+  area: "merging #281 with main after #298 moved the transport to episode.py"
+  observed: "two hazards a textual merge would have shipped. (1) #298 rebuilds the request from the role plan (agent_config.request), which drops keys set before it: denyTools and idleTimeoutSeconds had to be set after it, or every configured regress run would lose the wait-tool deny list and its idle limit. (2) #298 runs the owner decision before removing anything, #281 removed the worktree first; the merged close checks everything, then decides, then removes"
+  effect: "not shipped: resolved in the merge and confirmed live (the dry-run request carries both keys)"
+  fix: "781acc9c"
+  pinned_by: null
+  pin_note: "the request-order hazard has no test of its own; the live dry run is the evidence"
+
+- id: REGRESS-281-ENV-01
+  severity: major
+  channel: test-graph
+  origin: environment
+  area: "every test graph on this machine (standard monitoring_cluster_assert_ready node), main included"
+  observed: "describe fails: ImportError: cannot import name 'LoggingHandler' from 'opentelemetry.sdk._logs'. opentelemetry-sdk 1.46.1 no longer exports it; tracing-skill-observability 0.3.0 imports it. Same failure in the owner's main checkout. Graphs passed on 2026-12-03/04. Found by the live Haiku lap (REGRESS-m281-1-1, confirmed): it escalated with origin unknown and did not retry"
+  effect: "no graph can run, so no regress lap can be GREEN until the dependency is fixed"
+  fix: none
+  pinned_by: null
+  pin_note: "open; belongs to tracing-observability (a newer version is offered by skt check) or a pin in the test-graph SDK"
+
+- id: REGRESS-281-LIVE-03
+  severity: none
+  channel: operator-doing-the-work
+  origin: product
+  area: "#281 merged with main (781acc9c + 4002d11a), meta-harness main 6080753, measured 2026-12-05"
+  observed: "regress report-only lap, Haiku, sktHooks: ESCALATED in 43 s, $0.01, 5 tool calls, wait tools denied with no violation, trace and cost read from the result summary, evidence path from the result (the escalation is REGRESS-281-ENV-01). Review through the shared transport, Haiku: 58 s, $0.013, 7 gap rows (2 confirmed, 4 refuted, 1 duplicate). SIGTERM to skt mid-review: exit 143, episode outcome cancelled, no meta-harness process left. Orphan close: refused with the one real file, closed once it was removed"
+  effect: "not a defect: the measured state at merge"
+  fix: none
+  pinned_by: null
+  pin_note: "no GREEN lap was possible (REGRESS-281-ENV-01); the w-skt-regress-agent-* evals were not rerun after the merge"
