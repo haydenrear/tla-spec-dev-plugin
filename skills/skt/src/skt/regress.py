@@ -1474,20 +1474,26 @@ def _orphan_changes(record: dict, worktree: Path, start: str | Path) -> list[str
                                  capture_output=True).returncode == 0:
         ref = branch
     tg_rel = os.path.relpath(record["test_graph_root"], worktree)
+    # Only the work tree is compared with the branch's tree. `git status` would
+    # also compare that tree with HEAD, which is whatever the checkout running
+    # close has out, and report every difference between the two as work.
     with tempfile.TemporaryDirectory() as scratch:
         env = {**os.environ, "GIT_INDEX_FILE": str(Path(scratch) / "index"), "GIT_WORK_TREE": str(worktree)}
-        read = subprocess.run(["git", "read-tree", ref], cwd=str(start), env=env, capture_output=True, text=True)
-        status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=str(start),
-                                env=env, capture_output=True, text=True)
-    if read.returncode != 0 or status.returncode != 0:
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=str(start), env=env, capture_output=True, text=True)
+        read = git("read-tree", ref)
+        git("update-index", "-q", "--refresh")   # exits 1 when files differ; diff-files says which
+        modified = git("diff-files", "--name-only", "-z")
+        untracked = git("ls-files", "--others", "--exclude-standard", "-z")
+    failed = next((r for r in (read, modified, untracked) if r.returncode != 0), None)
+    if failed is not None:
         raise RegressError(
             f"{worktree} is no longer a git worktree and could not be compared with {ref}: "
-            f"{(read.stderr or status.stderr).strip()}",
+            f"{failed.stderr.strip()}",
             fix=f"inspect {worktree} by hand, delete the directory, then close again",
         )
     changed = []
-    for row in status.stdout.splitlines():
-        path = row[3:].strip().strip('"')
+    for path in sorted(set(modified.stdout.split("\0") + untracked.stdout.split("\0"))):
         if not path or _os_noise(path) or path == ".git" or path.startswith(f"{tg_rel}/build/"):
             continue
         changed.append(path)

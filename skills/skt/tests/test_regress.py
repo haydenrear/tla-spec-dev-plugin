@@ -470,6 +470,32 @@ def test_close_will_not_delete_an_orphan_that_holds_uncommitted_work(repo):
     assert "regress/r1" in branches
 
 
+def test_an_orphan_is_compared_with_its_branch_not_with_the_closing_checkouts_head(repo):
+    # Found by manual testing of #281: the comparison used `git status`, whose
+    # first column compares the branch with HEAD of the checkout running close.
+    # Once that checkout had moved on, every file it changed was called the
+    # orphan's work, and a clean orphan could never be closed.
+    record = new(repo)
+    worktree = Path(record["worktree"])
+    admin = Path(subprocess.run(["git", "-C", str(worktree), "rev-parse", "--absolute-git-dir"],
+                                capture_output=True, text=True).stdout.strip())
+    (repo / "moved_on.txt").write_text("the owner kept working\n")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(repo)]
+    subprocess.run([*git, "add", "moved_on.txt"], check=True)
+    subprocess.run([*git, "commit", "-qm", "owner moved on"], check=True)
+    shutil.rmtree(admin)
+    (worktree / "real_work.py").write_text("x = 1\n")
+
+    refused = skt(repo, "close", "r1")
+    assert refused.returncode == 2, refused.stdout
+    assert "real_work.py" in refused.stderr and "moved_on.txt" not in refused.stderr
+
+    (worktree / "real_work.py").unlink()
+    closed = skt(repo, "close", "r1")
+    assert closed.returncode == 0, closed.stderr
+    assert not worktree.exists()
+
+
 def test_a_rerun_is_not_blamed_for_the_previous_attempts_fix(repo, tmp_path):
     new(repo)
     first = stub_harness(tmp_path, """
