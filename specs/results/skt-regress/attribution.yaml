@@ -468,9 +468,9 @@
   area: "every test graph on this machine (standard monitoring_cluster_assert_ready node), main included"
   observed: "describe fails: ImportError: cannot import name 'LoggingHandler' from 'opentelemetry.sdk._logs'. opentelemetry-sdk 1.46.1 no longer exports it; tracing-skill-observability 0.3.0 imports it. Same failure in the owner's main checkout. Graphs passed on 2026-12-03/04. Found by the live Haiku lap (REGRESS-m281-1-1, confirmed): it escalated with origin unknown and did not retry"
   effect: "no graph can run, so no regress lap can be GREEN until the dependency is fixed"
-  fix: none
+  fix: "#300 (61f39797): the test-graph SDK caps opentelemetry api/sdk/OTLP-HTTP at <1.46"
   pinned_by: null
-  pin_note: "open; belongs to tracing-observability (a newer version is offered by skt check) or a pin in the test-graph SDK"
+  pin_note: "the cap comes off when tracing_skill (upstream main still imports the removed handler) is fixed and the pin moves"
 
 - id: REGRESS-281-LIVE-03
   severity: none
@@ -482,3 +482,25 @@
   fix: none
   pinned_by: null
   pin_note: "no GREEN lap was possible (REGRESS-281-ENV-01); the w-skt-regress-agent-* evals were not rerun after the merge"
+
+- id: REGRESS-281-HOOK-01
+  severity: major
+  channel: test-graph
+  origin: product
+  area: "hooks/skt-post-tool.sh stdin drain added by #291"
+  observed: "once the graphs could run again, skt.hook-contract errored in sktHooks and sktSurface after 120 s: 'process-group leader exited with surviving members'. #291's plain `cat` drain waited forever on the stdin the node hands down and never closes, and the cat outlived the killed hook. Then the node's pinned 2 s budget failed against #291's 5 s"
+  effect: "a hook that promises never to stall a session could stall on any caller that leaves stdin open; both skt graphs red on main"
+  fix: "#300: the drain runs cat on a duplicate of fd 0 for at most 1 s, then stops that one PID; the graph's pin follows #291 (5 s)"
+  introduced_by: "#291 (7cc6ace3), merged without a graph run because the opentelemetry break kept every graph from running"
+  pinned_by: "skills/skt/tests/test_hook_hardening.py::test_post_tool_does_not_hang_on_a_stdin_that_is_never_closed"
+
+- id: REGRESS-281-LIVE-04
+  severity: none
+  channel: operator-doing-the-work
+  origin: product
+  area: "#281 at 36cfb25b (main with #300 merged in), meta-harness main 6080753, measured 2026-12-05"
+  observed: "graphs cliWorkflow, sktHooks, sktSurface PASSED. Live report-only regress lap, Haiku, sktHooks: GREEN in 85 s, 3 tool calls, $0.01, all 3 nodes passed, no wait tool used. skt suite 571 passed, 3 skipped on a rerun; one earlier full run had 1 failure that did not reproduce (unidentified; six repeats of test_hook_hardening and test_regress all passed)"
+  effect: "not a defect: the measured state at merge"
+  fix: none
+  pinned_by: null
+  pin_note: "the w-skt-regress-agent-* evals were not rerun after the merge"
