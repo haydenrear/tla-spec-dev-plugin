@@ -1,0 +1,12 @@
+{
+  "require": [
+    {
+      "id": "reads-the-caller",
+      "tool": "Read|Grep",
+      "match": "cart\\.py|charge\\("
+    }
+  ],
+  "max_calls": {
+    "Read": 6
+  }
+}

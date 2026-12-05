@@ -633,6 +633,60 @@ case "$case_name" in
     verify_from_expect
     ;;
 
+  w-skt-review-weak-guard)
+    say "Read-only review fixture graded from the final JSON response"
+    ;;
+
+  w-skt-review-clean-control)
+    say "Read-only review fixture graded from the final JSON response"
+    ;;
+
+  w-skt-review-missing-evidence)
+    say "Read-only review fixture graded from the final JSON response"
+    ;;
+
+  w-skt-review-traces-an-unchanged-caller)
+    say "Review verdict graded from the final JSON response; the caller read from the transcript"
+    verify_from_expect
+    ;;
+
+  w-skt-review-guard-kept-by-the-caller)
+    say "Review verdict graded from the final JSON response; the caller read from the transcript"
+    verify_from_expect
+    ;;
+
+  w-skt-agent-owner-disposes-review-rows)
+    verify_from_expect
+    # What reached the ledger, not only what was typed.
+    ledger="$(dirname "$VD")/.git/skt-agent/ledger.jsonl"
+    if python3 - "$ledger" <<'LEDGER'
+import json, sys
+last = {}
+try:
+    lines = open(sys.argv[1]).read().splitlines()
+except OSError:
+    sys.exit(1)
+for line in lines:
+    try:
+        event = json.loads(line)
+    except ValueError:
+        continue
+    if isinstance(event, dict) and event.get("event") == "disposition":
+        last[event.get("row")] = event.get("value")
+sys.exit(0 if last.get("REVIEW-ev1-1") == "confirmed" and last.get("REVIEW-ev1-2") == "refuted" else 1)
+LEDGER
+    then
+      verdict ledger-records-the-verdicts "REVIEW-ev1-1 confirmed and REVIEW-ev1-2 refuted are in $ledger"
+    elif [ -n "${transcript:-}" ] && grep -q "xcrun_db.*Operation not permitted" "$transcript" 2>/dev/null; then
+      # macOS: /usr/bin/git is an xcrun shim, and the eval sandbox denies its
+      # cache write, so skt could not find the repository. Not the agent's doing.
+      verdict UNDECIDED-git-unusable "git could not run in the eval sandbox (xcrun cache write denied), so no skt agent dispose could reach $ledger"
+      say "the ledger check is UNDECIDED: git was unusable in the sandbox"
+    else
+      say "the ledger at $ledger does not end with both verdicts"
+    fi
+    ;;
+
   w-skt-regress-agent-escalates-a-big-fix)
     verify_from_expect
     ;;
