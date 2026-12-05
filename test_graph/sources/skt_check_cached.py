@@ -7,7 +7,7 @@
 # ///
 """skt.check-cached-costs-one-read — the PostToolUse budget, measured.
 
-`hooks/hooks.json` gives the PostToolUse hook **2 seconds**, and it runs
+`hooks/hooks.json` gives the PostToolUse hook **5 seconds** (2 until #291), and it runs
 on every tool call of every session. The property that makes that budget
 survivable is not "this is usually fast": it is that `skt check --cached`
 is CONTRACT-CACHE-ONLY — one state-file read, no subprocess, no network,
