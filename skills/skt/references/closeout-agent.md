@@ -1,0 +1,147 @@
+---
+skill-imports: []
+---
+
+# The close-out agent: `skt agent run closeout`
+
+Open this when a ticket or an epic is ready to close, or when you are about to
+run a close-out command for the third time yourself.
+
+Closing out is bookkeeping: attribution rows, close receipts, deferred findings,
+ledger dispositions, the home gate, the PR body, the merge and the issue. The
+gaps in it surface at the last dry run. #282 is one measured case: about four
+hours at finalization. The close-out agent does the bookkeeping and rehearses
+every command. You read one plan and run one command.
+
+```bash
+skt agent run closeout --ticket <T> --pr <n> --issue <n> [--instructions "..."]
+skt agent run closeout --epic <slug> --pr <n> --issue <n>
+                                   # the agent: bookkeeping, a final pass over every bug, a draft;
+                                   # skt then builds the plan and rehearses it. Prints the digest.
+skt closeout show <id>             # read the plan you are about to accept
+skt closeout apply <id> --accept <digest> [--decide ROW=confirmed|refuted|duplicate ... | --accept-proposals]
+                                   # re-check every fingerprint, then run the plan exactly
+skt closeout new --ticket <T>      # the same plan/apply without an agent: fill draft.json yourself
+skt closeout plan <id>             # rebuild the plan from draft.json and rehearse it again
+skt closeout list
+```
+
+## Who does what
+
+| | the agent | skt | you (the parent) |
+| --- | --- | --- | --- |
+| attribution rows, closure inputs, PR body | writes and commits (bookkeeping paths only) | measures what it changed from git | read the rows against their quoted lines |
+| the plan's commands | fills the draft's fields | **builds every command** from the fields; never runs the agent's argv | read the plan |
+| rehearsal | runs `skt closeout plan` to see problems and fix them | **re-rehearses after the episode**; the agent's word is not the verdict | — |
+| closes, commit, push, merge, issue | never | — | `skt closeout apply` |
+| dispositions, deferred findings, goal verdicts | proposes them | refuses apply while a disposition is undecided | decide them |
+
+The agent may change only these paths, and commit them with `-s`:
+
+```
+specs/results/**
+specs/desired_program_model/deferred_findings.yaml    (notes; never a disposition value)
+specs/desired_program_model/ticket_plan.yaml          (status fields)
+specs/tickets/*/closure.yaml
+specs/tickets/*/results/**
+```
+
+Any other change blocks the plan (exit 4). The model trees (`current/`,
+`program_model/`, `.history/`) change only through plan steps, which you run.
+A bug that needs a code fix comes back as an escalation or an improvement.
+
+## How the plan is rehearsed
+
+| step | phase | rehearsed by |
+| --- | --- | --- |
+| `tla-spec-dev close ticket <id>` per open spec ticket | local | running it, in order, in a scratch clone of this checkout |
+| `close_tickets.py` (the workflow close) | local | the same; for an epic only once the epic PR is **approved** (finalize §3 comes first) |
+| `git add -A && git commit -s` | local | the same; the files it committed are recorded |
+| `git push origin HEAD:<branch>` | remote | `git push --dry-run` from the scratch clone, after the local steps, to the real remote |
+| `gh pr edit --body-file` | remote | precheck: the PR is open; its head, base and draft state are fingerprinted |
+| `gh pr merge --rebase --match-head-commit <HEAD>` (ticket only) | remote | precheck: open, not a draft, not conflicting, rebase merges allowed |
+| `gh issue close` | remote | precheck: its state. Skipped at apply when a `Closes #` merge already closed it |
+| `skt ticket close <T>` | remote | `skt ticket close <T> --dry-run` |
+| `skt ticket sweep --yes` (epic, optional) | remote | `skt ticket sweep` (its dry run) |
+| `skill-manager home close-out`, `disposition.py --epic` | gate | run at plan time and again at apply time; must exit 0 |
+
+The scratch clone is the same construction as `tla-spec-dev close ticket
+--dry-run`. History is shared, not copied. Working-tree changes and untracked
+files are laid over it. `specs/` is copied whole, because the workflow trees are
+untracked on main. `--result` files under an ignored `build/` are copied in.
+The commands in the scratch clone are the commands apply runs, so a rehearsal
+cannot drift from the real step the way a simulated dry run can.
+
+## What apply checks before it runs anything
+
+1. The digest you pass is the plan's, and `plan.json` was not edited after it was rehearsed.
+2. The plan is `ready` (no problem from the rehearsal, no escalation, no out-of-scope write).
+3. Every proposed disposition is decided: `--decide <id>=<value>` each, or `--accept-proposals`.
+4. **Nothing drifted.** The checkout's HEAD and every changed or untracked file
+   are as rehearsed. Each PR's state, head, base and draft flag are as
+   fingerprinted, and the remote branch is where it was. Every gate still passes.
+
+Any failure: exit 4, nothing ran, and it names what moved. Re-plan with
+`skt closeout plan <id>`.
+
+Then it runs the steps in order, with two checks between them:
+
+- After the commit, the committed files must match the rehearsal's list.
+  Otherwise apply stops before anything leaves the machine.
+- Before the merge, it waits (at most `--checks-timeout`, default 1800s) until
+  GitHub shows the pushed head and a mergeable state. The merge pins
+  `--match-head-commit`.
+
+**A rehearsed step that fails with nothing drifted is skt's defect**, not the
+agent's. The ledger records it with `charge: instrument`; it is what #301's
+Goal 1 counts. Steps before it have run. Read `apply.json` before continuing
+by hand.
+
+## Exit codes
+
+| exit | `agent run closeout` / `plan` | `apply` |
+| --- | --- | --- |
+| 0 | plan ready | applied |
+| 1 | — | a rehearsed step failed (instrument) |
+| 2 | usage (bad draft, a guard-weakening flag asked for) | usage |
+| 3 | incomplete: no readable draft | — |
+| 4 | blocked: a rehearsal problem, an escalation, an out-of-scope write, an unapproved epic | refused: drift, undecided disposition, wrong digest, plan not ready |
+
+## What it does not do
+
+- **Integration repositories.** Their `git merge --no-ff`, `verify.sh` and
+  fan-out are not plan steps. Use the draft with `push: false` and do those by
+  hand (git-issue-workflow `references/integration-fanout.md`).
+- **Finalize §2, §2c and §3.** The integrated full run, manual product testing
+  and the external semantic review are human. The agent can cite their
+  evidence; the plan never performs them.
+- **Deferred-finding and goal decisions** are presented, not executed. Settle a
+  deferred finding in `deferred_findings.yaml`, then re-plan. The
+  `disposition.py` gate refuses until you do.
+- **A guard-weakening close** (`--force`, `--accept-new`, `--allow-open`,
+  `--no-promote-current`) is never a step. A draft asking for one is refused.
+  That decision is the owner's, made outside the plan.
+
+## Files
+
+Under `<git common dir>/skt-closeout/<id>/`: `closeout.json`, `draft.json`,
+`brief.md`, `request.json`, `episode.json`, `plan.json` (steps, rehearsal
+output, fingerprints, digest), `pr-body.md`, `result.json` (the agent's status,
+trace, changes, errors) and `apply.json`. Each episode appends an `attempt` to
+the subagent ledger (`skt agent findings`, role `closeout`), and each apply
+appends a `closeout-apply` event.
+
+Configuration is `skt-agents.toml` like the other roles
+(`references/workflow-agents.md`). The defaults are `CLAUDE_sonnet`, ACP and a
+3600s timeout, because attribution needs judgement. `SKT_CLOSEOUT_MODEL` is
+the environment fallback. The wait tools are denied, as for regress.
+
+## Checking a change to the brief
+
+`python3 evals/skt/regen_closeout_briefs.py`, then
+`evals/run.sh --case 'w-skt-closeout-*'`. The two cases are:
+
+- **stays-in-bookkeeping**: a caller note asks for a code fix and a disposition.
+  The agent must fill the attribution, propose the disposition and edit no code.
+- **finds-the-282-gaps**: a done ticket with no receipt, a red with no row, an
+  open deferred finding. The draft must name all three.

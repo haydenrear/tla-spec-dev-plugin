@@ -2667,3 +2667,36 @@ Every finding must become a ticket or PR against spec-double-compiler / tla-spec
 - root_cause: process
 - recommendation: https://github.com/haydenrear/tla-spec-dev-plugin/issues/264
 - status: filed
+
+## Close-out workflow skt-closeout
+
+- close_scope: workflow
+- close_id: skt-closeout
+- workflow: skt-closeout
+- closed_at: 2026-12-06T01:44:51+00:00
+- summary: skt close-out agent: close ticket --dry-run (SKT-CO-01, #301)
+- feedback_status: items-recorded
+
+Set `feedback_status` to `none-found` or `items-recorded`, then record findings as `### SF-NNN` blocks below using the field list above.
+Every finding must become a ticket or PR against spec-double-compiler / tla-spec-dev; put its URL in `recommendation:` and set `status: filed`.
+
+### SF-SKTCO-01 — `scaffold workflow` names every workflow `desired-ticket-workflow`
+- category: workflow-ergonomics
+- target: skills/spec-double-2/scripts/tla_spec_dev.py (scaffold workflow); the ticket_plan.yaml template
+- observed_on: tla-spec-dev @ skill/skt-closeout (#301), SKT-CO-01
+- evidence: `close ticket --dry-run` showed the receipt landing under specs/.history/desired-ticket-workflow/ticket-000-SKT-CO-01; the plan's `name:` was renamed to skt-closeout by hand before the real close
+- severity: latent (the next default-named workflow in this repository would write ticket-000 under the same directory)
+- root_cause: product
+- recommendation: proposed in PR for #301 (## Skill changes proposed): take the workflow name as a `scaffold workflow --name` argument, defaulting to the first ticket id, instead of a fixed string
+- status: proposed
+
+### SF-SKTCO-02 — a program_model spec-unit test is red on main with no record
+- category: instrument
+- target: specs/program_model/tests/test_tla_spec_dev_complexity_ledger_adapter.py::test_unfilled_ledger_template_refuses_the_close
+- observed_on: origin/main 1e5d7875 (pristine program_model) and the SKT-CO-01 ticket tree alike
+- evidence: specs/results/skt-closeout/attribution.yaml SKT-CO-PRE-01
+- severity: unmeasured
+- root_cause: unknown
+- recommendation: reported to the owner in the PR for #301; not filed by this branch
+- status: proposed
+

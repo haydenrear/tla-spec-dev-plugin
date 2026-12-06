@@ -1,7 +1,7 @@
 """Plugin workflow roles. Each role owns its inputs, brief and result handling."""
 import argparse
 
-from . import agent_ledger, regress, review
+from . import agent_ledger, closeout, regress, review
 
 REGRESS_USAGE = """usage: skt agent run regress <run-id> (<graph>... | --all) [options]
 
@@ -34,7 +34,11 @@ def regress_command(values, regress_parser):
 
 # Keep role-specific flags with their role; graph flags retain the same
 # intermixing behavior as the existing regress parser.
-ROLE_COMMANDS = {"regress": regress_command, "review": review_command}
+def closeout_command(values, _regress_parser):
+    return closeout.run_agent(values)
+
+
+ROLE_COMMANDS = {"closeout": closeout_command, "regress": regress_command, "review": review_command}
 
 
 def list_roles(_args):

@@ -116,6 +116,8 @@ tla-spec-dev --spec-root specs run spec-unit-tests --ticket <ticket-id>
 10. Close the ticket:
 
 ```bash
+tla-spec-dev --spec-root specs close ticket <ticket-id> --dry-run \
+  --summary "<summary>" --result <evidence-path>    # the real close, in a scratch copy: same exit, nothing written
 tla-spec-dev --spec-root specs close ticket <ticket-id> \
   --summary "What changed and why" \
   --result specs/results/tlc.txt \

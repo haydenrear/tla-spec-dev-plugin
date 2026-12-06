@@ -44,6 +44,8 @@ skt build [<id>]      # rebuild a derived artifact whose inputs you changed
 skt regress adopt      # hand THIS checkout's test graphs to a small-model agent (the default: no new worktree)
 skt regress new <ref> --home                # only when runs must overlap or must not touch this checkout: a worktree with its own home
 skt regress run <id> <graph>... [--fix --isolated "..."] [--instructions "..."]   # that agent, through meta-harness: verdict, small fixes, attribution, escalation
+skt agent run closeout --ticket <T> --pr <n> --issue <n>   # close-out bookkeeping + a rehearsed plan (or --epic <slug>)
+skt closeout apply <id> --accept <digest>                  # run that plan exactly, or refuse before anything if it drifted
 skill-manager home drift --ack --home=<home>   # clear the launch gate a sync warns about; the home is a flag, never positional
 ```
 
@@ -157,6 +159,18 @@ a `skt agent miss` when a later channel finds a defect the agent covered.
 Without that record nobody can tell whether a subagent saves work or creates it.
 See `references/workflow-agents.md` for profile selection, dry runs, evidence,
 what is sent to the provider, and how a plugin contributor adds another role.
+
+## Handing the close-out to an agent
+
+Do not run the close-out by hand. `skt agent run closeout --ticket <T>` (or
+`--epic <slug>`) does the bookkeeping, makes a final pass over every bug in the
+record, and leaves a plan that skt has rehearsed step by step: local steps run
+for real in a scratch clone, remote steps get a dry run or a fingerprinted
+precheck. Read it with `skt closeout show <id>`, then run `skt closeout apply
+<id> --accept <digest>`. Apply refuses before running anything if the checkout,
+the PR or a gate moved. Dispositions stay yours (`--decide` or
+`--accept-proposals`). Steps, write scope, exit codes and limits are in
+`references/closeout-agent.md`.
 
 ## Handing graph runs to a small model
 

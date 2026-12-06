@@ -1,0 +1,9 @@
+- id: ORD-22-R1
+  kind: CATCH
+  channel: test-graph
+  area: orders.audit.writes
+  origin: product
+  effect: faithful
+  observed: "AssertionError: audit row missing actor"
+  fix: 3c1d9e2
+  pinned_by: orders.audit.writes

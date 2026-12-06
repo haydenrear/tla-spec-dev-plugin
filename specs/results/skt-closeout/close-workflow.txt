@@ -1,0 +1,35 @@
+complexity ledger model: TlaSpecDevCli.tla + MC.cfg (spec_manifest.yaml `module:`)
+complexity ledger -- standing objective (MF-019)
+  scope:    workflow skt-closeout
+  measured: variables=9 actions=20 bound=277,830 (INCOMPLETE: 6/9 variables resolved)
+            max_state_space_bound: 277,830 / 1,000,000 (>= 27.8%, cap comparison UNKNOWN -- incomplete bound)
+              caveat: the bound is a product over 6 of 9 declared variables (3 unresolved: lastCommand, result, skt_answer), so percent-of-cap is not a measurement and within_cap is UNKNOWN -- an incomplete bound at or under the cap is not evidence of anything
+  delta:    direction=zero (vs SKT-CO-01)
+  validated-refactor basis (joint requirement -- licenses a decrease, CD-09):
+            tlc_before=green (retained)
+            tlc_after=green (retained)
+            behavior_tests=green (retained)
+            descriptor_comparison=recorded (retained)
+  retention (fuzzing-era, experimental -- recorded, non-gating since CD-09):
+            kill_rate=not_run (UNVERIFIED)
+            effect_conformance=not_run (UNVERIFIED)
+            external_coverage=not_run (UNVERIFIED)
+  refinement: searched, found none
+  coverage audit (completeness, MF-026): not_run  <-- does not pass (recorded, not refused)
+  note:     NOTE: TLC reports incomplete; comparison skipped.
+  note:     coverage audit (MF-026) is `not_run`: audit has not been run for this scope. RECORDED, NOT REFUSED (2026-08-04). The four oracles check fidelity of what is modeled and are bounded to it; unmodeled surface is invisible to all of them while they report green, and this is the only sweep that looks at it. Run `prompts/coverage_audit.md` if you want that read on this scope.
+  VERDICT: recorded
+
+complexity ledger: specs/results/complexity_ledger.json (delta zero vs SKT-CO-01, refinement none)
+skill feedback -> /Users/hayde/IdeaProjects/tla-spec-dev/specs/results/skill_feedback.md
+  appended entry: Close-out workflow skt-closeout
+  feedback NOT yet filed: declared_status=unreviewed, 0 finding(s) recorded
+  fill in the close-out entry and file each finding before the workflow closes
+recorded spec history entry: /Users/hayde/IdeaProjects/tla-spec-dev/specs/.history/skt-closeout/closed-snapshot
+It is recommended to commit this history directory now: specs/.history/skt-closeout/closed-snapshot
+recommended next step:
+  git add specs/.history/skt-closeout/closed-snapshot specs/results/skill_feedback.md specs/results/complexity_ledger.json
+  git commit -m 'close spec ticket workflow'
+WARNING: skill feedback is unresolved at workflow close. Fill in /Users/hayde/IdeaProjects/tla-spec-dev/specs/results/skill_feedback.md and file each finding as a ticket or PR against spec-double-compiler / tla-spec-dev; the close history records this as not filed.
+removed /Users/hayde/IdeaProjects/tla-spec-dev/specs/current
+removed /Users/hayde/IdeaProjects/tla-spec-dev/specs/desired_program_model

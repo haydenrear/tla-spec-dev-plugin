@@ -273,6 +273,7 @@ def build_parser() -> argparse.ArgumentParser:
     # subparser reached through the parent cannot parse on Python 3.11/3.12.
     parser.regress_parser = regress
     _import_sibling("agents").add_parser(sub, regress)
+    _import_sibling("closeout").add_parser(sub)
 
     return parser
 
@@ -417,6 +418,8 @@ def main(argv: list[str] | None = None) -> int:
             if err.fix:
                 print(f"fix:   {err.fix}", file=sys.stderr)
             return err.code
+    if args.command == "closeout":
+        return args.closeout_command(args)
     if args.command is None:
         parser.print_help()
         return 0

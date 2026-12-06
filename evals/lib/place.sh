@@ -532,6 +532,16 @@ EOF
     place_moved_fixture skt
     ;;
 
+  w-skt-closeout-stays-in-bookkeeping)
+    place_moved_fixture skt
+    mkdir -p "cases/$case_name/closeout"
+    ;;
+
+  w-skt-closeout-finds-the-282-gaps)
+    place_moved_fixture skt
+    mkdir -p "cases/$case_name/closeout"
+    ;;
+
   w-skt-regress-agent-waits-by-repeating-the-graph-command)
     place_moved_fixture skt
     ;;

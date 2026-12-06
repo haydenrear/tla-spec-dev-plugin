@@ -376,6 +376,11 @@ ticket for semantic conflicts, revalidate, and refresh approval.
 
 ## 4. Promote and close the shared workflow
 
+`skt agent run closeout --epic <slug>` can do the bookkeeping for §1, §1a,
+§1b and §2a and rehearse this section and §6. Its plan holds the workflow close
+only once the epic PR is approved, and it never performs §2, §2c or §3 (skt
+`references/closeout-agent.md`).
+
 Promote the converged desired/current semantic model into
 `specs/program_model`, regenerate accepted artifacts, and validate the accepted
 program model. Then run the spec-double-compiler close script first as a dry

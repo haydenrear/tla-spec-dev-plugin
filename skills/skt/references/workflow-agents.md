@@ -1,6 +1,7 @@
 # Workflow subagents
 
-From the consumer checkout, `skt agent list` lists the plugin’s roles.
+From the consumer checkout, `skt agent list` lists the plugin’s roles:
+`regress`, `review` and `closeout` (`references/closeout-agent.md`).
 `skt agent run regress <id> <graphs...>` shares the run state, options and
 exit codes of `skt regress run`. Use `skt regress new` or `adopt` first.
 
