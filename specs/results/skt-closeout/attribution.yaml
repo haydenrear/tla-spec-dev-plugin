@@ -69,3 +69,13 @@
   fix: none
   pinned_by: none
   pin_note: "syncing the project home is the owner's call (standing rule: no home sync without say-so). After `skt sync tla-spec-dev`, rerun `python3 test_graph/run-graphs.py --only sktSurface`"
+
+- id: SKT-CO-R5
+  kind: CATCH
+  channel: operator-running-a-shipped-instrument
+  origin: instrument
+  area: "evals/skt/w-skt-closeout-*/expect.json: the draft-content rules"
+  observed: "both cases 0.58 / 0.82 twice; the kept transcripts show the drafts DID carry REVIEW-ev2-1 under owner_decisions, ORD-21 with 'no close receipt', and ORD-21-DF-1"
+  effect: "false red (§6a): each rule required `draft\\.json` before the content, but expect.py searches the tool input's JSON, where `content` precedes `file_path`. Three of ten graders could never pass. $1.38 of eval runs measured the grader, not the brief"
+  fix: "rules match the draft's own keys instead of the path; regraded on the kept transcripts: 5/5 and 5/5 before any new run. The 282 case's timeout raised 600s -> 900s (it timed out after writing its draft)"
+  pinned_by: "the fresh eval run recorded in validation.md"
