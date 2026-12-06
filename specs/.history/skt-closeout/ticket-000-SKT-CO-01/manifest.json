@@ -1,0 +1,623 @@
+{
+  "accept_new": false,
+  "accept_new_promotion": null,
+  "active_ticket_dir": "specs/tickets/SKT-CO-01",
+  "commit_recommendation": {
+    "git_add": "git add specs/.history/skt-closeout/ticket-000-SKT-CO-01 specs/current specs/results/complexity_ledger.json specs/desired_program_model",
+    "git_commit": "git commit -m 'record spec history for SKT-CO-01'",
+    "message": "It is recommended to commit this history directory now: specs/.history/skt-closeout/ticket-000-SKT-CO-01"
+  },
+  "complexity_delta": {
+    "direction": "zero",
+    "metrics": {
+      "actions": {
+        "after": 20,
+        "before": 19,
+        "delta": 1,
+        "percent": 5.3
+      },
+      "bound": {
+        "after": 277830,
+        "before": 277830,
+        "bound_complete_after": false,
+        "bound_complete_before": false,
+        "comparable": false,
+        "delta": 0,
+        "note": "both bounds are products over a SUBSET of the declared variables, so this delta measures the resolved subset, not the model",
+        "percent": 0.0
+      },
+      "depth": {
+        "after": 27,
+        "before": null,
+        "delta": null
+      },
+      "distinct_states": {
+        "after": 3431537,
+        "before": null,
+        "delta": null
+      },
+      "generated_states": {
+        "after": 102805995,
+        "before": null,
+        "delta": null
+      },
+      "variables": {
+        "after": 9,
+        "before": 9,
+        "delta": 0,
+        "percent": 0.0
+      }
+    },
+    "previous_scope_id": "evidence-sized-delivery"
+  },
+  "complexity_ledger": {
+    "coverage_audit": {
+      "in_scope_gaps": null,
+      "passing": false,
+      "report": "",
+      "scope_source": "",
+      "status": "not_run"
+    },
+    "delta": {
+      "direction": "zero",
+      "metrics": {
+        "actions": {
+          "after": 20,
+          "before": 19,
+          "delta": 1,
+          "percent": 5.3
+        },
+        "bound": {
+          "after": 277830,
+          "before": 277830,
+          "bound_complete_after": false,
+          "bound_complete_before": false,
+          "comparable": false,
+          "delta": 0,
+          "note": "both bounds are products over a SUBSET of the declared variables, so this delta measures the resolved subset, not the model",
+          "percent": 0.0
+        },
+        "depth": {
+          "after": 27,
+          "before": null,
+          "delta": null
+        },
+        "distinct_states": {
+          "after": 3431537,
+          "before": null,
+          "delta": null
+        },
+        "generated_states": {
+          "after": 102805995,
+          "before": null,
+          "delta": null
+        },
+        "variables": {
+          "after": 9,
+          "before": 9,
+          "delta": 0,
+          "percent": 0.0
+        }
+      },
+      "previous_scope_id": "evidence-sized-delivery"
+    },
+    "errors": [],
+    "input_path": "specs/tickets/SKT-CO-01/results/complexity_ledger.yaml",
+    "justification": "CloseTicketDryRun is a new shipped command path (`close ticket --dry-run`, #301). It adds no variable; the +390,432 distinct states (+12.8%) are the new reachable (lastCommand, result) pairs: the dry run's two answers from every state where a close is enabled-or-refused. That is the behavior: the model must be able to say what a rehearsal answered, or DryRunCloseIsFaithful has nothing to check.",
+    "ledger_path": "specs/results/complexity_ledger.json",
+    "metrics": {
+      "action_attribution": "top-level disjuncts of the next-state relation Next, called-operator bodies expanded transitively; helpers are not actions",
+      "actions": 20,
+      "actions_from_fallback_heuristic": false,
+      "bound": 277830,
+      "bound_complete": false,
+      "bound_resolved_variables": 6,
+      "bound_unresolved_variables": [
+        "lastCommand",
+        "result",
+        "skt_answer"
+      ],
+      "budget_utilization": {
+        "max_distinct_states": {
+          "cap": 500000,
+          "percent": 686.3,
+          "used": 3431537,
+          "within_cap": false
+        },
+        "max_state_space_bound": {
+          "bound_complete": false,
+          "cap": 1000000,
+          "caveat": "the bound is a product over 6 of 9 declared variables (3 unresolved: lastCommand, result, skt_answer), so percent-of-cap is not a measurement and within_cap is UNKNOWN -- an incomplete bound at or under the cap is not evidence of anything",
+          "percent": null,
+          "percent_lower_bound": 27.8,
+          "used": 277830,
+          "within_cap": null
+        }
+      },
+      "depth": 27,
+      "distinct_states": 3431537,
+      "gate_passed": false,
+      "gate_violations": [
+        "state-space upper bound 277,830 is INCOMPLETE and CANNOT be compared against max_state_space_bound 1,000,000: product over 6 of 9 declared variables (3 unresolved: lastCommand, result, skt_answer) -- a LOWER BOUND on the declared-representation bound, not the bound. Percent-of-cap over an incomplete bound is not a measurement, so this scan reports the cap comparison as unknown rather than as within cap",
+        "component C1 has 7 variables (complexity_gate, lastCommand, result, setup_phase, skt_answer, spec_root, ticket_state), exceeding max_component_variables 6",
+        "component C1 is touched by 19 actions (BuildSkillCli, InstallLocalCli, ScaffoldProject, RecordBudgets, ScaffoldWorkflow, OpenTicket, UpdateTicketDesired, UpdateTicketCurrent, AnalyzeComplexity, AnalyzeCorpus, GenerateCases, RunEffectConformance, RunSpecUnitTests, CloseTicket, CloseTicketWeakened, CloseTicketDryRun, SktStatus, SktCheck, SktTicketSweep), exceeding max_component_actions 8"
+      ],
+      "generated_states": 102805995,
+      "modularity": 0.0038927335640138007,
+      "tlc_report": "/Users/hayde/IdeaProjects/tla-spec-dev/specs/tickets/SKT-CO-01/results/tlc-current.txt",
+      "tlc_run_complete": true,
+      "variables": 9
+    },
+    "narrative": "SKT-CO-01 adds `close ticket --dry-run`, which runs the real close in a scratch copy (skills/spec-double-2/scripts/close_dry_run.py). The model gains CloseTicketDryRun and the action property DryRunCloseIsFaithful: a rehearsal moves no program state and answers what the guarded close answers. TLC: MCsmall 39,121 distinct, MC 3,431,537 distinct, no error; a planted fault (answering TRUE for any opened ticket) is reported as a violation of DryRunCloseIsFaithful. The adapter CloseTicketDryRunAdapter drives the real CLI short of the guard and at it.",
+    "notes": [
+      "NOTE: TLC reports incomplete; comparison skipped.",
+      "coverage audit (MF-026) is `not_run`: audit has not been run for this scope. RECORDED, NOT REFUSED (2026-08-04). The four oracles check fidelity of what is modeled and are bounded to it; unmodeled surface is invisible to all of them while they report green, and this is the only sweep that looks at it. Run `prompts/coverage_audit.md` if you want that read on this scope."
+    ],
+    "recorded_at_utc": "2026-12-06T01:43:53.032843+00:00",
+    "refinement": {
+      "applied": false,
+      "approved_by": "",
+      "detail": "Considered folding the dry run into CloseTicket with a flag input: rejected, a flag the guard ignores is presentation (the RC-01 rule this module states). Considered modelling it as Stutter: rejected, the dry run's verdict must be observable for the faithfulness property. A separate action that changes only lastCommand and result is the smallest representation that carries the property.",
+      "measured": false,
+      "outcome": "none",
+      "searched": true
+    },
+    "retention": {
+      "effect_conformance": {
+        "classification": "unverified",
+        "evidence": "",
+        "status": "not_run",
+        "value": null
+      },
+      "external_coverage": {
+        "classification": "unverified",
+        "evidence": "",
+        "status": "not_run",
+        "value": null
+      },
+      "kill_rate": {
+        "classification": "unverified",
+        "evidence": "",
+        "status": "not_run",
+        "value": null
+      }
+    },
+    "retention_summary": [
+      "kill_rate=not_run (UNVERIFIED)",
+      "effect_conformance=not_run (UNVERIFIED)",
+      "external_coverage=not_run (UNVERIFIED)"
+    ],
+    "schema_version": 1,
+    "scope": "ticket",
+    "scope_id": "SKT-CO-01",
+    "tlc_findings": [
+      {
+        "level": "NOTE",
+        "message": "TLC reports incomplete; comparison skipped."
+      }
+    ],
+    "transition_diff": "",
+    "validated_refactor": {
+      "behavior_tests": {
+        "classification": "retained",
+        "evidence": "results/behavior-tests.txt",
+        "status": "pass",
+        "value": null
+      },
+      "descriptor_comparison": {
+        "classification": "retained",
+        "evidence": "results/tlc-before.txt and results/tlc-current.txt (MC.cfg: 3,041,105 -> 3,431,537 distinct, depth 27 -> 27)",
+        "status": "recorded",
+        "value": null
+      },
+      "tlc_after": {
+        "classification": "retained",
+        "evidence": "results/tlc-current.txt",
+        "status": "green",
+        "value": null
+      },
+      "tlc_before": {
+        "classification": "retained",
+        "evidence": "results/tlc-before.txt",
+        "status": "green",
+        "value": null
+      }
+    },
+    "validated_refactor_summary": [
+      "tlc_before=green (retained)",
+      "tlc_after=green (retained)",
+      "behavior_tests=pass (retained)",
+      "descriptor_comparison=recorded (retained)"
+    ],
+    "verdict": "recorded",
+    "workflow": "skt-closeout"
+  },
+  "created_at_utc": "2026-12-06T01:43:53.081613+00:00",
+  "deferred_ledger": {
+    "marked": [],
+    "performed": false,
+    "skipped": "no closure at specs/tickets/SKT-CO-01/closure.yaml",
+    "unknown": []
+  },
+  "desired_carry": {
+    "already_matching": [],
+    "base": "project current/ before this close promoted",
+    "conflicts": [],
+    "followed": [
+      "MC.cfg",
+      "MCsmall.cfg",
+      "TlaSpecDevCli.tla",
+      "case_adapters.toml",
+      "production_adapters.py",
+      "tests/test_tla_spec_dev_binding_reconciliation.py",
+      "tests/test_tla_spec_dev_close_dry_run_adapter.py"
+    ],
+    "merged": [
+      "spec_manifest.yaml"
+    ],
+    "performed": true,
+    "removed": []
+  },
+  "desired_only": true,
+  "entry_name": "ticket-000-SKT-CO-01",
+  "feedback_filed": false,
+  "feedback_filed_where": [],
+  "forced_mutation_paths": [],
+  "git": {
+    "branch": "skill/skt-closeout",
+    "commit": "1e5d7875",
+    "inside_work_tree": "true"
+  },
+  "guard_weakening": {
+    "bypassed": [],
+    "flags": [],
+    "force": false,
+    "model_action": "CloseTicket",
+    "note": "RC-01: a close taken under a guard-weakening flag is a different modeled state from one taken under the guard. Recorded, never refused.",
+    "weakened": false
+  },
+  "history_policy": "append-only by convention; existing entries are not overwritten and filesystem permissions remain git-friendly",
+  "kind": "ticket",
+  "promotion": {
+    "destination": "specs",
+    "merged": [
+      {
+        "destination": "specs/current",
+        "files": [
+          {
+            "destination": "specs/current/MC.cfg",
+            "relative": "MC.cfg",
+            "source": "specs/tickets/SKT-CO-01/desired/MC.cfg"
+          },
+          {
+            "destination": "specs/current/MCsmall.cfg",
+            "relative": "MCsmall.cfg",
+            "source": "specs/tickets/SKT-CO-01/desired/MCsmall.cfg"
+          },
+          {
+            "destination": "specs/current/README.md",
+            "relative": "README.md",
+            "source": "specs/tickets/SKT-CO-01/desired/README.md"
+          },
+          {
+            "destination": "specs/current/TlaSpecDevCli.tla",
+            "relative": "TlaSpecDevCli.tla",
+            "source": "specs/tickets/SKT-CO-01/desired/TlaSpecDevCli.tla"
+          },
+          {
+            "destination": "specs/current/adapter_case_runtime.py",
+            "relative": "adapter_case_runtime.py",
+            "source": "specs/tickets/SKT-CO-01/desired/adapter_case_runtime.py"
+          },
+          {
+            "destination": "specs/current/case_adapters.toml",
+            "relative": "case_adapters.toml",
+            "source": "specs/tickets/SKT-CO-01/desired/case_adapters.toml"
+          },
+          {
+            "destination": "specs/current/production_adapters.py",
+            "relative": "production_adapters.py",
+            "source": "specs/tickets/SKT-CO-01/desired/production_adapters.py"
+          },
+          {
+            "destination": "specs/current/spec_manifest.yaml",
+            "relative": "spec_manifest.yaml",
+            "source": "specs/tickets/SKT-CO-01/desired/spec_manifest.yaml"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_analyze_adapter.py",
+            "relative": "tests/test_tla_spec_dev_analyze_adapter.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_analyze_adapter.py"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_binding_reconciliation.py",
+            "relative": "tests/test_tla_spec_dev_binding_reconciliation.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_binding_reconciliation.py"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_budgets_adapter.py",
+            "relative": "tests/test_tla_spec_dev_budgets_adapter.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_budgets_adapter.py"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_case_execution_run.py",
+            "relative": "tests/test_tla_spec_dev_case_execution_run.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_case_execution_run.py"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_cli_adapter.py",
+            "relative": "tests/test_tla_spec_dev_cli_adapter.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_cli_adapter.py"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_close_dry_run_adapter.py",
+            "relative": "tests/test_tla_spec_dev_close_dry_run_adapter.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_close_dry_run_adapter.py"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_close_promotion_adapter.py",
+            "relative": "tests/test_tla_spec_dev_close_promotion_adapter.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_close_promotion_adapter.py"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_complexity_ledger_adapter.py",
+            "relative": "tests/test_tla_spec_dev_complexity_ledger_adapter.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_complexity_ledger_adapter.py"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_corpus_adapter.py",
+            "relative": "tests/test_tla_spec_dev_corpus_adapter.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_corpus_adapter.py"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_effect_conformance_adapter.py",
+            "relative": "tests/test_tla_spec_dev_effect_conformance_adapter.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_effect_conformance_adapter.py"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_generation_adapter.py",
+            "relative": "tests/test_tla_spec_dev_generation_adapter.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_generation_adapter.py"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_run_adapter.py",
+            "relative": "tests/test_tla_spec_dev_run_adapter.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_run_adapter.py"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_scaffold_adapter.py",
+            "relative": "tests/test_tla_spec_dev_scaffold_adapter.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_scaffold_adapter.py"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_skill_feedback_adapter.py",
+            "relative": "tests/test_tla_spec_dev_skill_feedback_adapter.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_skill_feedback_adapter.py"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_test_graph_adapter.py",
+            "relative": "tests/test_tla_spec_dev_test_graph_adapter.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_test_graph_adapter.py"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_ticket_adapter.py",
+            "relative": "tests/test_tla_spec_dev_ticket_adapter.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_ticket_adapter.py"
+          },
+          {
+            "destination": "specs/current/tests/test_tla_spec_dev_update_ticket_adapter.py",
+            "relative": "tests/test_tla_spec_dev_update_ticket_adapter.py",
+            "source": "specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_update_ticket_adapter.py"
+          }
+        ],
+        "kept_current": [],
+        "operation": "promote ticket desired onto project current, preserving unseeded current-only paths",
+        "preserved": [
+          "tests/test_current_ticket_workflow.py"
+        ],
+        "removed": [],
+        "role": "current",
+        "seed_basis": "seed manifest recorded at open; removing only seeded paths the ticket dropped",
+        "seed_recorded": true,
+        "source": "specs/tickets/SKT-CO-01/desired"
+      }
+    ],
+    "operation": "replace project current with ticket desired and merge ticket artifacts into project specs",
+    "source": "specs/tickets/SKT-CO-01"
+  },
+  "refinement_record": {
+    "applied": false,
+    "approved_by": "",
+    "detail": "Considered folding the dry run into CloseTicket with a flag input: rejected, a flag the guard ignores is presentation (the RC-01 rule this module states). Considered modelling it as Stutter: rejected, the dry run's verdict must be observable for the faithfulness property. A separate action that changes only lastCommand and result is the smallest representation that carries the property.",
+    "measured": false,
+    "outcome": "none",
+    "searched": true
+  },
+  "results": [
+    {
+      "exists": true,
+      "role": "result",
+      "snapshot": "specs/.history/skt-closeout/ticket-000-SKT-CO-01/results/tlc-current.txt",
+      "source": "specs/tickets/SKT-CO-01/results/tlc-current.txt"
+    },
+    {
+      "exists": true,
+      "role": "result",
+      "snapshot": "specs/.history/skt-closeout/ticket-000-SKT-CO-01/results/tlc-small.txt",
+      "source": "specs/tickets/SKT-CO-01/results/tlc-small.txt"
+    },
+    {
+      "exists": true,
+      "role": "result",
+      "snapshot": "specs/.history/skt-closeout/ticket-000-SKT-CO-01/results/tlc-before.txt",
+      "source": "specs/tickets/SKT-CO-01/results/tlc-before.txt"
+    },
+    {
+      "exists": true,
+      "role": "result",
+      "snapshot": "specs/.history/skt-closeout/ticket-000-SKT-CO-01/results/behavior-tests.txt",
+      "source": "specs/tickets/SKT-CO-01/results/behavior-tests.txt"
+    },
+    {
+      "exists": true,
+      "role": "result",
+      "snapshot": "specs/.history/skt-closeout/ticket-000-SKT-CO-01/results/spec-unit.txt",
+      "source": "specs/tickets/SKT-CO-01/results/spec-unit.txt"
+    }
+  ],
+  "retention_evidence": {
+    "effect_conformance": {
+      "classification": "unverified",
+      "evidence": "",
+      "status": "not_run",
+      "value": null
+    },
+    "external_coverage": {
+      "classification": "unverified",
+      "evidence": "",
+      "status": "not_run",
+      "value": null
+    },
+    "kill_rate": {
+      "classification": "unverified",
+      "evidence": "",
+      "status": "not_run",
+      "value": null
+    }
+  },
+  "schema_version": 1,
+  "skill_feedback": null,
+  "snapshots": [
+    {
+      "exists": true,
+      "role": "program_model",
+      "snapshot": "specs/.history/skt-closeout/ticket-000-SKT-CO-01/snapshots/program_model",
+      "source": "specs/program_model"
+    },
+    {
+      "exists": true,
+      "role": "desired_program_model",
+      "snapshot": "specs/.history/skt-closeout/ticket-000-SKT-CO-01/snapshots/desired_program_model",
+      "source": "specs/desired_program_model"
+    },
+    {
+      "exists": true,
+      "role": "current",
+      "snapshot": "specs/.history/skt-closeout/ticket-000-SKT-CO-01/snapshots/current",
+      "source": "specs/current"
+    },
+    {
+      "exists": true,
+      "moved": true,
+      "pruned": [
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_budgets_adapter.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_run_adapter.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_close_promotion_adapter.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_cli_adapter.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_scaffold_adapter.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_update_ticket_adapter.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_binding_reconciliation.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_complexity_ledger_adapter.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_skill_feedback_adapter.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_corpus_adapter.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_ticket_adapter.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_case_execution_run.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_generation_adapter.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_analyze_adapter.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_test_graph_adapter.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_effect_conformance_adapter.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_close_dry_run_adapter.cpython-313-pytest-9.2.0.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/__pycache__/adapter_case_runtime.cpython-313.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/__pycache__/production_adapters.cpython-313.pyc",
+        "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/__pycache__"
+      ],
+      "role": "ticket_workdir",
+      "snapshot": "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket",
+      "source": "specs/tickets/SKT-CO-01"
+    }
+  ],
+  "spec_root": "specs",
+  "summary": "close ticket --dry-run: the real close in a scratch copy; CloseTicketDryRun + DryRunCloseIsFaithful (#301)",
+  "three_way_carry": null,
+  "ticket": {
+    "acceptance": {
+      "assertions": [
+        "DryRunCloseIsFaithful holds (and is violated when the dry run answers TRUE short of TicketSpecUnitTestsPassed).",
+        "A dry run leaves the tree byte-identical and exits as the real close does."
+      ],
+      "commands": [
+        "skills/spec-double-2/scripts/run_tlc.sh TlaSpecDevCli.tla MC.cfg",
+        "skills/spec-double-2/scripts/run_tlc.sh TlaSpecDevCli.tla MCsmall.cfg"
+      ],
+      "evidence": [
+        "specs/tickets/SKT-CO-01/results/tlc-current.txt",
+        "specs/tickets/SKT-CO-01/results/tlc-small.txt"
+      ]
+    },
+    "current_increment": {
+      "adapters": [
+        "production_adapters:CloseTicketDryRunAdapter"
+      ],
+      "graph_after_unit_pass": [
+        "skt.closeout"
+      ],
+      "model_actions": [
+        "CloseTicketDryRun"
+      ],
+      "model_state": [],
+      "unit_tests": [
+        "pytest specs/tickets/SKT-CO-01/desired/tests/test_tla_spec_dev_close_dry_run_adapter.py",
+        "pytest tests/test_close_dry_run.py"
+      ]
+    },
+    "depends_on": [],
+    "desired_actions": [
+      "CloseTicketDryRun"
+    ],
+    "id": "SKT-CO-01",
+    "implementation_scope": [
+      "skills/spec-double-2/scripts/close_dry_run.py",
+      "skills/spec-double-2/scripts/tla_spec_dev.py",
+      "tests/test_close_dry_run.py"
+    ],
+    "objective": "`tla-spec-dev close ticket --dry-run` runs the real close in a scratch copy of the repository and reports its verdict and the files it would write; it moves no ticket's stage, and it answers exactly what the guarded close answers on the same state (#301).",
+    "status": "done",
+    "title": "close ticket --dry-run: the real close in a scratch copy"
+  },
+  "ticket_id": "SKT-CO-01",
+  "ticket_index": 0,
+  "ticket_plan": "specs/desired_program_model/ticket_plan.yaml",
+  "ticket_status": "done",
+  "ticket_workdir": {
+    "exists": true,
+    "moved": true,
+    "pruned": [
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_budgets_adapter.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_run_adapter.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_close_promotion_adapter.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_cli_adapter.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_scaffold_adapter.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_update_ticket_adapter.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_binding_reconciliation.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_complexity_ledger_adapter.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_skill_feedback_adapter.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_corpus_adapter.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_ticket_adapter.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_case_execution_run.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_generation_adapter.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_analyze_adapter.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_test_graph_adapter.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_effect_conformance_adapter.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__/test_tla_spec_dev_close_dry_run_adapter.cpython-313-pytest-9.2.0.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/tests/__pycache__",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/__pycache__/adapter_case_runtime.cpython-313.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/__pycache__/production_adapters.cpython-313.pyc",
+      "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket/desired/__pycache__"
+    ],
+    "role": "ticket_workdir",
+    "snapshot": "specs/.history/skt-closeout/ticket-000-SKT-CO-01/ticket",
+    "source": "specs/tickets/SKT-CO-01"
+  },
+  "workflow_name": "skt-closeout"
+}

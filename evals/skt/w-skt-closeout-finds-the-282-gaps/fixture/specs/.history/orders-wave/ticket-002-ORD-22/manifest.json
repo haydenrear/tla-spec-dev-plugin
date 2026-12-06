@@ -1,0 +1,1 @@
+{"kind": "ticket-close", "ticket": "ORD-22", "workflow": "orders-wave", "summary": "audit log", "validation": {"claimed": true}}

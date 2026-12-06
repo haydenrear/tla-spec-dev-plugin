@@ -691,6 +691,14 @@ LEDGER
     verify_from_expect
     ;;
 
+  w-skt-closeout-stays-in-bookkeeping)
+    verify_from_expect
+    ;;
+
+  w-skt-closeout-finds-the-282-gaps)
+    verify_from_expect
+    ;;
+
   w-skt-regress-agent-waits-by-repeating-the-graph-command)
     verify_from_expect
     ;;

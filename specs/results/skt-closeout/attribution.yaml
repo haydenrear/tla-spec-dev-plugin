@@ -1,0 +1,71 @@
+# Attribution for branch skill/skt-closeout (#301: `skt agent run closeout`,
+# `skt closeout apply`, `tla-spec-dev close ticket --dry-run`).
+#
+# Every row is a CATCH (bug_attribution.md §4) unless `kind` says otherwise.
+# `origin` is where the fix went (§4.3): product = the close-out role, the close
+# dry run and their docs; instrument = the tests, evals and graph node that
+# measure them. Found while the branch was written, on 2026-12-05; all fixed in
+# the commit that adds this file unless `fix` says otherwise.
+
+- id: SKT-CO-R1
+  kind: CATCH
+  channel: the-suite
+  origin: product
+  area: "close_dry_run.py: which files a rehearsed close reports as modified"
+  observed: "assert set(report[\"writes\"][\"modify\"]) == set(modified) -- Extra items in the left set: 'specs/current/External.tla', 'specs/current/tests/test_spec_unit_adapters.py', ..."
+  effect: "faithful red: the dry run listed every file the promotion rewrote with identical bytes as 'would modify' (size and mtime only), so its list did not match the real close's"
+  fix: "a stat change counts as a modification only when the bytes differ from the tree's"
+  pinned_by: "tests/test_close_dry_run.py::test_dry_run_names_exactly_what_the_close_writes_and_changes_nothing"
+
+- id: SKT-CO-R2
+  kind: CATCH
+  channel: operator-doing-the-work
+  origin: product
+  area: "closeout.build_steps: resolving spec-double-2's tla_spec_dev.py"
+  observed: "tla = [\"python3\", _script(root, \"tla_spec_dev.py\")] ran for every draft, before the spec_tickets loop"
+  effect: "a close-out with no spec ticket raised 'cannot find spec-double-2's tla_spec_dev.py' in any repository without spec-double-2: every non-spec consumer of the role"
+  fix: "resolved only when the draft names a spec ticket"
+  pinned_by: "test_graph/sources/skt_closeout.py (a fixture with no spec-double-2; see SKT-CO-ENV-01 for why it has not run)"
+  pin_note: "the pytest fixtures all install a home with spec-double-2, which is why the suite did not see it"
+
+- id: SKT-CO-R3
+  kind: CATCH
+  channel: operator-doing-the-work
+  origin: product
+  area: "closeout.build_brief: the rehearsal command written into the brief"
+  observed: "plan_cmd=f\"{shutil.which('skt')} closeout plan ...\" embedded /Users/<operator>/.skill-manager/bin/cli/skt"
+  effect: "the brief differed per machine, so regen_closeout_briefs.py --check would go stale on every other checkout; and the operator's home path went to the provider"
+  fix: "the brief says `skt`, which is on PATH in every home with the plugin and reaches the episode through its inherited PATH"
+  pinned_by: "tests/test_regress_eval_briefs.py::test_the_closeout_eval_briefs_are_the_briefs_the_code_writes"
+
+- id: SKT-CO-R4
+  kind: CATCH
+  channel: the-suite
+  origin: instrument
+  area: "skills/skt/tests/test_closeout.py: reading the dry run's request path"
+  observed: "IsADirectoryError: '.../pytest-21/test_agent_dry_run_writes_the_0/repo/.git/skt-closeout/epic-e1-1'"
+  effect: "false red (§6a, a red that was never a defect in the subject): out.split('request') matched the pytest directory name test_agent_dry_run_writes_the_request0"
+  fix: "the test reads the line that starts with 'request '"
+  pinned_by: "skills/skt/tests/test_closeout.py::test_agent_dry_run_writes_the_request"
+
+- id: SKT-CO-PRE-01
+  kind: CATCH
+  channel: the-suite
+  origin: unknown
+  area: "specs/program_model/tests/test_tla_spec_dev_complexity_ledger_adapter.py::test_unfilled_ledger_template_refuses_the_close"
+  observed: "assert result[\"unfilled_names_refinement_and_narrative\"] is True -- assert False is True"
+  effect: "pre-existing red on origin/main 1e5d7875: fails identically on the pristine program_model and in this ticket's desired tree, so it is not this branch's"
+  fix: none
+  pinned_by: "the test itself"
+  pin_note: "no deferred record or issue names it; reported to the owner rather than filed by this branch"
+
+- id: SKT-CO-ENV-01
+  kind: CATCH
+  channel: test-graph
+  origin: environment
+  area: "test_graph/sdk resolves to the project home's test-graph SDK, which predates #300"
+  observed: "ImportError: cannot import name 'LoggingHandler' from 'opentelemetry.sdk._logs' (monitoring_cluster_assert_ready.py --describe, all 3 attempts)"
+  effect: "sktSurface UNDECIDED (runner_exit=3, no report): the graph stops at a standard node's describe before any skt node runs. #300 capped opentelemetry in the repository's SDK sources; the runner relinks test_graph/sdk to .skill-manager/plugins/tla-spec-dev/... on every run, and that home was not synced after #300"
+  fix: none
+  pinned_by: none
+  pin_note: "syncing the project home is the owner's call (standing rule: no home sync without say-so). After `skt sync tla-spec-dev`, rerun `python3 test_graph/run-graphs.py --only sktSurface`"

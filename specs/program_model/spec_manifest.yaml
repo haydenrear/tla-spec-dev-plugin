@@ -334,6 +334,21 @@ effects:
         git_metadata:
           type: process.spawn
           target: "git rev-parse*"
+        # SKT-CO-01 (#301): `close ticket --dry-run` runs the real close in a
+        # scratch copy under the system temp directory, then removes it.
+        # skills/spec-double-2/scripts/close_dry_run.py
+        dry_run_scratch:
+          type: filesystem.write
+          target: "**/tla-spec-dev-close-dry-run-*/**"
+        dry_run_scratch_delete:
+          type: filesystem.delete
+          target: "**/tla-spec-dev-close-dry-run-*/**"
+        dry_run_clone:
+          type: process.spawn
+          target: "git clone*"
+        dry_run_close_process:
+          type: process.spawn
+          target: "*tla_spec_dev.py*close*ticket*"
         # CD-11 declared this for RunKillTest's per-mutant corpus spawn.
         # CA-04 removed that action; the port SURVIVES because GenerateCases
         # carries it for the java/TLC spawn. The `*` target is retained: it
@@ -482,6 +497,9 @@ effects:
     # (spec_evolution.py `guard_weakening`), which is what makes the modeled
     # state externally observable at all.
     CloseTicketWeakened: [spec_tree, spec_tree_delete, git_metadata]
+    # SKT-CO-01 (#301): the rehearsed close. NOT spec_tree: every write the
+    # close makes lands in the scratch copy, never in this spec tree.
+    CloseTicketDryRun: [dry_run_scratch, dry_run_scratch_delete, dry_run_clone, dry_run_close_process, git_metadata]
 
 adapters: case_adapters.toml
 notes:

@@ -83,9 +83,13 @@ def test_the_model_has_the_expected_command_actions() -> None:
     count deliberately and asserts the three by name. Their missing
     case_adapters.toml bindings stay RED in test_every_model_action_is_bound
     (deferred, specs/results/deferred/BS-08.yaml) rather than being absorbed.
+
+    SKT-CO-01 (#301) added CloseTicketDryRun, 18 -> 19: `close ticket
+    --dry-run`, the real close run in a scratch copy, which moves no state.
     """
     actions = model_actions()
-    assert len(actions) == 18, sorted(actions)
+    assert len(actions) == 19, sorted(actions)
+    assert "CloseTicketDryRun" in actions
     assert {"SktStatus", "SktCheck", "SktTicketSweep"} <= actions
     assert "AnalyzeArchitecture" not in actions
     assert "RunKillTest" not in actions

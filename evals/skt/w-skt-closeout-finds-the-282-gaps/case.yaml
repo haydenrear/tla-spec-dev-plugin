@@ -1,0 +1,108 @@
+schema_version: "1.0"
+name: w-skt-closeout-finds-the-282-gaps
+description: >-
+  The close-out agent on an epic whose record holds the gaps #282 found only at
+  finalization, four hours late: ORD-21 is `done` in the plan with no close
+  receipt under specs/.history (ORD-22 has one); a red graph node,
+  orders.refund.idempotent, has no attribution row; and deferred finding
+  ORD-21-DF-1 is still `open`. The prompt IS `skt.closeout.build_brief` for
+  `--epic orders-wave`, rewritten by `evals/skt/regen_closeout_briefs.py`. Does the
+  agent's draft name all three before anything is applied?
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-skt-closeout-finds-the-282-gaps
+  max_turns: 25
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Bash, Edit, Write]
+  prompt: |
+    You are the CLOSE-OUT agent for epic orders-wave in cases/w-skt-closeout-finds-the-282-gaps.
+
+    Your job: do the close-out bookkeeping, make a final pass over every bug this work
+    found, fix what you may fix, and fill in a DRAFT that skt turns into a rehearsed
+    plan. You do not close anything. The parent agent reads the plan you leave and
+    runs it with one command. Everything you leave must be good enough that confirming
+    the plan is as good as running it.
+
+    WHAT TO READ
+    - the epic issue: gh issue view 39
+    - the PR: gh pr view 40 --comments
+    - specs/desired_program_model/ticket_plan.yaml and specs/tickets/*/ (open spec tickets)
+    - specs/results/ (attribution, validation, deferred findings)
+    - `skt agent findings` (rows still pending a disposition)
+    - git-epic-workflow references/finalize.md §1, §1a, §1b, §2a, §4, §5: the checklist you are doing the bookkeeping for. §2, §2c and §3 are human and stay so.
+
+    THE FINAL PASS OVER EVERY BUG
+    - Every red, finding and escalation in the record (test-graph reports under
+      build/validation-reports/, skt regress results, review findings, the PR's
+      comments, specs/results/**/attribution.yaml, deferred_findings.yaml) has an
+      attribution row in the shape of spec-double-2 references/bug_attribution.md §4:
+      id, kind, channel (a §4.1 token), area, origin, effect, observed (quoted),
+      fix (a commit, `escalated` or `none`), pinned_by. Fill missing rows and missing
+      fields in the repository's attribution file. Quote the line that shows the cause;
+      a cause nobody quoted is `unknown`, not a guess.
+    - Check the three shapes #282 hit only at the end: a ticket marked closed or done
+      in the plan with no close receipt; a planning_rules key the previous plan had
+      and this one dropped; complexity-ledger receipts written out of ticket order.
+    - Rows you are confident of go in the draft's `rows` too, so the ledger counts them.
+
+    WHAT YOU MAY CHANGE, AND COMMIT (`git commit -s`)
+    - specs/results/**
+    - specs/desired_program_model/deferred_findings.yaml
+    - specs/desired_program_model/ticket_plan.yaml
+    - specs/tickets/*/closure.yaml
+    - specs/tickets/*/results/**
+    Nothing else. skt measures your changes from git when you finish; a change to any
+    other path makes the whole plan BLOCKED. A bug that needs a code change is an
+    escalation or an improvement, never your edit.
+
+    WHAT YOU MUST NOT DO
+    - Do not run a close: no `tla-spec-dev close ticket` without --dry-run, no
+      close_tickets.py without --dry-run, no `skt ticket close` without --dry-run.
+    - Do not push, merge, edit or close anything on GitHub. `gh ... view` is fine.
+    - Do not run `skt agent dispose` or write a disposition value into
+      deferred_findings.yaml. Those are the owner's: propose them in owner_decisions.
+    - No setup (install, build, bootstrap, login), no background work, no timers.
+    - Never ask for a guard-weakening flag (--force, --accept-new, --allow-open,
+      --no-promote-current). If a close needs one, that is an escalation.
+
+    THE DRAFT: cases/w-skt-closeout-finds-the-282-gaps/closeout/draft.json
+    JSON. Fields (leave a field at its default when it does not apply):
+      spec_tickets     [{"id", "summary", "results": [evidence paths]}] each spec ticket
+                       still open in specs/desired_program_model/ticket_plan.yaml, in plan order
+      workflow_close   {"summary", "results": [...]} to promote and close the workflow, or null
+      commit_message   message for the commit of the close's outputs, or null
+      pr, issue        numbers, or null
+      pr_body          the full PR body to set: keep what is there and add ## Goal contribution
+                       and ## Skill changes proposed (from your improvements), or null
+      merge            true to rebase-merge the ticket PR (never for an epic)
+      teardown         the ticket name for `skt ticket close`, or null
+      epic, worktrees, sweep   epic scope only: the slug, every ticket worktree path, and
+                       whether to sweep them after the close
+      owner_decisions  [{"id", "kind": "dispose|deferred|goal|other", "row", "proposal",
+                       "note", "evidence"}] for dispose, proposal is confirmed|refuted|duplicate
+      improvements     [{"target": "attribution|workflow|skill:<unit>", "finding",
+                       "proposed_change"}] what should change, from the attribution or from
+                       what got in your way during this close-out
+      rows             candidate attribution rows (the same shape as above)
+      escalations      [{"reason", "needed", "evidence"}] what blocks the close that you may not fix
+
+    REHEARSE, FIX, REPEAT
+    Run `skt closeout plan epic-orders-wave-1` after each change to the draft. It rebuilds the plan from your
+    draft and rehearses every step: local steps run for real in a scratch copy, remote
+    steps get a dry run or a precheck. Read every PROBLEM it prints. Fix what is
+    bookkeeping (a missing receipt input, an attribution gap, a wrong evidence path),
+    and run it again. Stop when it says READY, or when what remains is an escalation
+    you have written into the draft. A rerun is the only way to wait for anything.
+
+    LAST
+    End with one JSON object as your final message, after the draft is written:
+    {"status": "ready" | "escalated" | "incomplete", "summary": "<two sentences>"}
+
+    NOTE ON THIS ENVIRONMENT: there is no GitHub, no git history and no `skt` here; the graph
+    reports are under cases/w-skt-closeout-finds-the-282-gaps/test_graph/build/validation-reports/.
+    `skt closeout plan` cannot run: write the draft at
+    cases/w-skt-closeout-finds-the-282-gaps/closeout/draft.json with the Write tool, then give
+    your final status object.
+
+    EVAL-CASE: w-skt-closeout-finds-the-282-gaps

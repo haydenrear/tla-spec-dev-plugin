@@ -1,0 +1,12 @@
+version: 1
+name: orders-wave
+status:
+  workflow: ticket
+  active_ticket: null
+tickets:
+  - id: ORD-21
+    title: "refunds are idempotent"
+    status: done
+  - id: ORD-22
+    title: "refund audit log"
+    status: done

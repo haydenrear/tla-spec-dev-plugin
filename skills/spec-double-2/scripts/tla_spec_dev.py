@@ -544,6 +544,11 @@ def run_close_ticket(args: argparse.Namespace) -> int:
 
     repo_root = Path(args.repo_root).resolve()
     specs_dir = resolved_spec_root(repo_root, args.spec_root)
+    if args.dry_run:
+        # The real close, run in a scratch copy: never a simulation of it.
+        from scripts.close_dry_run import rehearse
+
+        return rehearse(args.argv, repo_root=repo_root, specs_dir=specs_dir, report=args.dry_run_report)
     force = gates_forced(args.force)
     plan = load_ticket_plan(specs_dir)
     resolved_workflow = workflow_name(plan, args.workflow_name)
@@ -1361,6 +1366,20 @@ def build_parser() -> argparse.ArgumentParser:
             "beside the ledger for scripts/census.py; never blocks."
         ),
     )
+    close_ticket.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=(
+            "Run this exact close against a scratch copy of the repository (same commit, same working-tree "
+            "changes, same spec root) and report its exit and every file it would write. Nothing here changes. "
+            "Exits 0 exactly when the close would succeed. Not a guard-weakening flag: it closes nothing."
+        ),
+    )
+    close_ticket.add_argument(
+        "--dry-run-report",
+        type=Path,
+        help="With --dry-run: also write the verdict, the files it would write and the output as JSON here.",
+    )
     close_ticket.set_defaults(
         func=run_close_ticket,
         command_path="tla-spec-dev close ticket",
@@ -1373,6 +1392,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    # The close's --dry-run re-runs this command line in a scratch copy.
+    args.argv = list(sys.argv[1:] if argv is None else argv)
     handler = getattr(args, "func", None)
     if handler is None:
         parser.print_help()

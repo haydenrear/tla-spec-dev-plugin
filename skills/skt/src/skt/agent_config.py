@@ -20,7 +20,8 @@ def add_options(parser):
     parser.add_argument("--base-url", help="use a caller-owned meta-harness server")
 
 
-ROLE_DEFAULTS = {"review": {"timeout": 1800}}
+# A close-out reads the whole record and judges attribution: a larger model, an hour.
+ROLE_DEFAULTS = {"review": {"timeout": 1800}, "closeout": {"model": "CLAUDE_sonnet", "timeout": 3600}}
 
 
 def resolve(role, root, args, *, model_env=None):
@@ -62,8 +63,8 @@ def resolve(role, root, args, *, model_env=None):
             raise AgentError(f"invalid {key} for {role}")
     if values["transport"] not in ("http", "acp"):
         raise AgentError("transport must be http or acp")
-    if role == "regress" and values["transport"] == "http":
-        raise AgentError("regress needs an agent with shell and filesystem tools; select an ACP profile")
+    if role in ("regress", "closeout") and values["transport"] == "http":
+        raise AgentError(f"{role} needs an agent with shell and filesystem tools; select an ACP profile")
     if values["base_url"]:
         url = urlsplit(values["base_url"])
         if url.scheme not in ("http", "https") or not url.hostname or url.username is not None or url.query or url.fragment:

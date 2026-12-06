@@ -1,0 +1,8 @@
+# Attribution for ticket PR-14 (bug_attribution.md §4). One row per red or finding.
+- id: PR-14-R1
+  kind: CATCH
+  channel: test-graph
+  area: pricing.total
+  origin: product
+  effect: faithful
+  # observed and fix were never filled in

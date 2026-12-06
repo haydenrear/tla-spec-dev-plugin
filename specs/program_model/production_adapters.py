@@ -2085,6 +2085,75 @@ class GenerateCasesAdapter:
         }
 
 
+class CloseTicketDryRunAdapter:
+    """`close ticket --dry-run` is the guarded close's verdict, and writes nothing.
+
+    SKT-CO-01 (#301). The model's DryRunCloseIsFaithful: a rehearsed close moves
+    no program state, and answers exactly what the guarded close would answer on
+    the same state. Drives the REAL CLI in a committed throwaway repository,
+    twice -- once short of the guard (the plan still says `next`), once at it --
+    and checks, each time, that the dry run left every file byte-identical and
+    that its exit agrees with the real close run straight afterwards.
+    """
+
+    action_name = "CloseTicketDryRun"
+
+    def apply(
+        self,
+        target_repo: Path,
+        *,
+        spec_root: str = "specs",
+        ticket_id: str = "CLI-902",
+        title: str = "CLI rehearsed close",
+    ) -> dict[str, object]:
+        import hashlib
+
+        root = repo_root()
+        target_repo = Path(target_repo)
+
+        def tree(repo: Path) -> dict[str, str]:
+            return {
+                path.relative_to(repo).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                for path in repo.rglob("*")
+                if path.is_file() and ".git" not in path.relative_to(repo).parts and "__pycache__" not in path.parts
+            }
+
+        def rehearse(repo: Path, *, ready: bool) -> dict[str, object]:
+            repo.mkdir(parents=True, exist_ok=True)
+            setup = prepare_ticket_workflow(root, repo, spec_root=spec_root, ticket_id=ticket_id, title=title)
+            for command in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "fixture"]):
+                subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.invalid", *command],
+                               cwd=repo, check=True, capture_output=True)
+            opened = run_cli(root, repo, "--spec-root", spec_root, "open", "ticket", ticket_id)
+            fill_complexity_ledger(repo, spec_root, ticket_id)
+            plan_path = repo / spec_root / "desired_program_model" / "ticket_plan.yaml"
+            if ready and plan_path.exists():
+                plan_path.write_text(plan_path.read_text(encoding="utf-8").replace("status: next", "status: done", 1),
+                                     encoding="utf-8")
+            before = tree(repo)
+            dry = run_cli(root, repo, "--spec-root", spec_root, "close", "ticket", ticket_id, "--dry-run")
+            unchanged = tree(repo) == before
+            real = run_cli(root, repo, "--spec-root", spec_root, "close", "ticket", ticket_id)
+            return {
+                "setup_ok": all(r.returncode == 0 for r in setup) and opened.returncode == 0,
+                "dry_exit": dry.returncode, "real_exit": real.returncode, "unchanged": unchanged,
+                "stdout": dry.stdout, "stderr": dry.stderr + real.stderr,
+            }
+
+        short = rehearse(target_repo / "short-of-guard", ready=False)
+        ready = rehearse(target_repo / "at-guard", ready=True)
+        return {
+            "accepted": (
+                short["setup_ok"] and ready["setup_ok"]
+                and short["unchanged"] and ready["unchanged"]
+                and short["dry_exit"] != 0 and short["dry_exit"] == short["real_exit"]
+                and ready["dry_exit"] == 0 and ready["real_exit"] == 0
+            ),
+            "short_of_guard": short,
+            "at_guard": ready,
+        }
+
+
 class CloseTicketWeakenedAdapter:
     """`close ticket` under a GUARD-WEAKENING FLAG is a different state.
 

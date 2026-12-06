@@ -57,3 +57,7 @@ adapter = "production_adapters:GenerateCasesAdapter"
 
 [adapters.CloseTicketWeakened]
 adapter = "production_adapters:CloseTicketWeakenedAdapter"
+
+# SKT-CO-01 (#301): the rehearsed close, `close ticket --dry-run`.
+[adapters.CloseTicketDryRun]
+adapter = "production_adapters:CloseTicketDryRunAdapter"

@@ -655,6 +655,11 @@ CloseTicket(root, ticket) ==
 \*                                              all, under a command whose whole
 \*                                              contract is what it wrote.
 \*
+\* `close ticket --dry-run` (SKT-CO-01, #301) is NOT one of the six and is not
+\* this action. It closes nothing: it runs the real close in a scratch copy and
+\* reports the verdict, so it is modeled as CloseTicketDryRun below, a step
+\* that changes no ticket's stage.
+\*
 \* A RECORDED LIMIT OF OBSERVATION, not of this model: the first three reach the
 \* close path and are recorded there (skills/spec-double-2/scripts/spec_evolution.py writes
 \* `guard_weakening` into the append-only history entry, which is what makes
@@ -677,6 +682,41 @@ CloseTicketWeakened(root, ticket) ==
   /\ result' = CommandResult(TRUE, NoReason, "Closed under a guard-weakening flag -- the spec-unit precondition was not checked")
   /\ UNCHANGED << setup_phase,
                   spec_root,
+                  complexity_gate,
+                  corpus_gate,
+                  effect_conformance, skt_answer >>
+
+\* CLI: `tla-spec-dev --spec-root <root> close ticket <ticket-name> --dry-run`
+\* SKT-CO-01 (#301). The close-out agent's plan rests on one property: a close
+\* rehearsed as a dry run is as good as the close itself. So the dry run runs
+\* the REAL close, unchanged, against a scratch copy of the repository (same
+\* commit, same working-tree changes, same spec root) and reports its exit and
+\* the files it wrote there (skills/spec-double-2/scripts/close_dry_run.py).
+\* Two things follow, and the action states both:
+\*   - it changes no ticket's stage and no other program state: only the
+\*     command and its answer move;
+\*   - its answer is the guarded close's answer on the same state: accepted
+\*     exactly when CloseTicket is enabled for this ticket.
+\* It is not a guard-weakening close (the RC-01 table above): it closes nothing.
+\* @command CloseTicketDryRun
+\* @result CliWorkflowResult
+\* @port TlaSpecDevCliPort.dry_run_scratch
+\* @port TlaSpecDevCliPort.dry_run_scratch_delete
+\* @port TlaSpecDevCliPort.dry_run_clone
+\* @port TlaSpecDevCliPort.dry_run_close_process
+\* @port TlaSpecDevCliPort.git_metadata
+CloseTicketDryRun(root, ticket) ==
+  /\ setup_phase >= 2
+  /\ root = spec_root
+  /\ ticket \in ActiveTickets
+  /\ lastCommand' = "tla-spec-dev close ticket --dry-run"
+  /\ result' = IF ticket_state[ticket] = TicketSpecUnitTestsPassed
+                THEN CommandResult(TRUE, NoReason, "Run the same close without --dry-run")
+                ELSE CommandResult(FALSE, NoReason,
+                                   "The close would refuse: run spec-unit-tests for the ticket, then rehearse again")
+  /\ UNCHANGED << setup_phase,
+                  spec_root,
+                  ticket_state,
                   complexity_gate,
                   corpus_gate,
                   effect_conformance, skt_answer >>
@@ -865,6 +905,8 @@ Next ==
       CloseTicket(root, ticket)
   \/ \E root \in SpecRoots, ticket \in Tickets:
       CloseTicketWeakened(root, ticket)
+  \/ \E root \in SpecRoots, ticket \in Tickets:
+      CloseTicketDryRun(root, ticket)
   \/ SktStatus
   \/ SktCheck
   \/ SktTicketSweep
@@ -1037,6 +1079,18 @@ ClosedTicketsPassedSpecUnitTests ==
 WeakenedClosesCertifyNothing ==
   \A ticket \in WeakenedClosedTickets:
     ~TicketReached(ticket, TicketSpecUnitTestsPassed)
+
+\* SKT-CO-01 (#301): a rehearsed close is faithful. An ACTION property, so it
+\* is checked under PROPERTIES, not INVARIANTS: a dry run moves no program
+\* state, and its verdict is the guarded close's enabling condition on the
+\* state it ran in. Reintroducing a ticket_state write into CloseTicketDryRun,
+\* or answering TRUE for a ticket short of TicketSpecUnitTestsPassed, violates it.
+DryRunCloseIsFaithful ==
+  [][\A root \in SpecRoots, ticket \in Tickets:
+       CloseTicketDryRun(root, ticket) =>
+         /\ UNCHANGED << setup_phase, spec_root, ticket_state, complexity_gate,
+                         corpus_gate, effect_conformance, skt_answer >>
+         /\ result'.accepted = (ticket_state[ticket] = TicketSpecUnitTestsPassed)]_vars
 
 \* ---- the four skt honesty invariants; each one is a repaired defect --------
 \*
