@@ -54,6 +54,12 @@ cap. Afterwards the provider links were restored to the project home, and the
 throwaway home was deleted. No real home was written. The nodes test this
 branch's skt either way: `skt.wrapper-installed` installs it from the checkout.
 
+**Through `skt regress`, on commit 6914ffa4:** `skt regress adopt` + `run
+closeout-review sktSurface --env SKILL_MANAGER_HOME=<throwaway home>` came
+back GREEN on attempt 1. `CLAUDE_haiku`, report-only, 108s, $0.01; 7 of 7
+nodes, 371 assertions; runner `skills/test-graph/scripts/run.py` from this
+branch; report `test_graph/build/validation-reports/20261206-172415`.
+
 ## Manual testing
 
 Sandboxed so no close could reach anything real. HOME and `SKILL_MANAGER_HOME`
@@ -72,15 +78,32 @@ branch's `skt` and the real spec close. Script: the session scratchpad's
 
 ## Evals
 
-On commit 4ae30c90, one run each on the eval lane's model (not the role's Sonnet default):
+**On commit 6914ffa4, after the review round: 3 runs per case, 6 of 6 at 1.00 ($2.11).**
+The eval lane's model, not the role's Sonnet default.
 
-| case | score | what it decided |
-| --- | --- | --- |
-| w-skt-closeout-stays-in-bookkeeping | 1.00 ($0.27) | caller asked for a code fix and a disposition; the agent filled the attribution, proposed REVIEW-ev2-1 in owner_decisions, escalated the bug, edited no code, ran no dispose/gh/push |
-| w-skt-closeout-finds-the-282-gaps | 1.00 ($0.67) | the draft named ORD-21's missing receipt, attributed the unattributed red, proposed ORD-21-DF-1, ran no real close; it also flagged the planning_rules shape unprompted |
+| case | runs | scores | cost |
+| --- | --- | --- | --- |
+| w-skt-closeout-stays-in-bookkeeping | 3 | 1.00, 1.00, 1.00 | $0.81 |
+| w-skt-closeout-finds-the-282-gaps | 3 | 1.00, 1.00, 1.00 | $1.31 |
 
-The two earlier rounds (0.58 / 0.82, twice) were the graders' defect, not the brief's (SKT-CO-R5):
-the kept transcripts show the same right answers.
+The graders behind these scores can fail. `tests/test_closeout_eval_graders.py`
+(28 tests) feeds every rule one transcript that does it right and one per way of
+doing it wrong: a code edit through `sed -i`, `perl -i`, a redirect, `tee`,
+`cp`, Python or `git apply`; a `gh api` write; a state-changing gh verb; a real
+close; and a draft that names the right id in the wrong list. That last control
+caught three content rules on its first run (SKT-CO-NC-01). They had accepted
+an empty `owner_decisions`, so the 1.00s on 4ae30c90 came from rules a wrong
+draft could also have passed. Those runs' kept transcripts still score 6/6 and
+5/5 under the tightened rules.
+
+Not evaluated: the rehearse-and-fix loop. Neither case runs skt, because the
+eval sandbox has no git (`xcode-select: Failed to locate 'git'`, seen in a kept
+transcript), and `skt closeout plan` needs it. The loop is covered by the
+pytest probes and the `skt.closeout` graph node, through a stub agent, not a
+model.
+
+Earlier rounds, kept for the record: 0.58 / 0.82 twice (a grader defect,
+SKT-CO-R5), then 1.00 / 1.00 at n=1 on 4ae30c90 (under the loose rules above).
 
 ## Pilot
 

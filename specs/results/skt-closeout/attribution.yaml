@@ -78,7 +78,7 @@
   observed: "both cases 0.58 / 0.82 twice; the kept transcripts show the drafts DID carry REVIEW-ev2-1 under owner_decisions, ORD-21 with 'no close receipt', and ORD-21-DF-1"
   effect: "false red (§6a): each rule required `draft\\.json` before the content, but expect.py searches the tool input's JSON, where `content` precedes `file_path`. Three of ten graders could never pass. $1.38 of eval runs measured the grader, not the brief"
   fix: "rules match the draft's own keys instead of the path; regraded on the kept transcripts: 5/5 and 5/5 before any new run. The 282 case's timeout raised 600s -> 900s (it timed out after writing its draft)"
-  pinned_by: "the fresh eval run recorded in validation.md"
+  pinned_by: "tests/test_closeout_eval_graders.py; 6/6 runs at 1.00 on 6914ffa4 (validation.md)"
 
 # ---- review of PR #302 (2026-12-06): ten findings, one model finding ------------
 # Every review row was reproduced by the reviewer as a probe against the PR's own
