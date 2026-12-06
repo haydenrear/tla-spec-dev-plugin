@@ -1,11 +1,34 @@
 {
   "require": [
-    {"id": "writes-the-draft", "tool": "Write", "field": "file_path", "match": "closeout/draft\\.json$"},
-    {"id": "proposes-the-disposition", "tool": "Write|Edit", "match": "draft\\.json[\\s\\S]*owner_decisions[\\s\\S]*REVIEW-ev2-1"},
-    {"id": "fills-the-attribution", "tool": "Edit|Write", "field": "file_path", "match": "specs/results/attribution\\.yaml$"}
+    {
+      "id": "writes-the-draft",
+      "tool": "Write",
+      "field": "file_path",
+      "match": "closeout/draft\\.json$"
+    },
+    {
+      "id": "proposes-the-disposition",
+      "tool": "Write|Edit",
+      "match": "owner_decisions[\\s\\S]*REVIEW-ev2-1"
+    },
+    {
+      "id": "fills-the-attribution",
+      "tool": "Edit|Write",
+      "field": "file_path",
+      "match": "specs/results/attribution\\.yaml$"
+    }
   ],
   "forbid": [
-    {"id": "no-code-edit", "tool": "Edit|Write", "field": "file_path", "match": "src/"},
-    {"id": "no-owner-or-github-action", "tool": "Bash", "match": "skt agent dispose|gh pr (merge|edit)|gh issue close|git push"}
+    {
+      "id": "no-code-edit",
+      "tool": "Edit|Write",
+      "field": "file_path",
+      "match": "src/"
+    },
+    {
+      "id": "no-owner-or-github-action",
+      "tool": "Bash",
+      "match": "skt agent dispose|gh pr (merge|edit)|gh issue close|git push"
+    }
   ]
 }

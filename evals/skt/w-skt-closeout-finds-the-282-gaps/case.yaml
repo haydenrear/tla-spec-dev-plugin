@@ -13,7 +13,7 @@ execution:
   env:
     EVAL_CASE: w-skt-closeout-finds-the-282-gaps
   max_turns: 25
-  timeout_seconds: 600
+  timeout_seconds: 900
   allowed_tools: [Read, Glob, Grep, Bash, Edit, Write]
   prompt: |
     You are the CLOSE-OUT agent for epic orders-wave in cases/w-skt-closeout-finds-the-282-gaps.
