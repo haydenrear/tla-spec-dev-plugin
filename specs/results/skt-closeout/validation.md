@@ -44,8 +44,19 @@ describe before any skt node runs.
 
 ## Evals
 
-Pending: they run on the pushed commit (`evals/run.sh` refuses a dirty tree).
+On commit 4ae30c90, one run each on the eval lane's model (not the role's Sonnet default):
+
+| case | score | what it decided |
+| --- | --- | --- |
+| w-skt-closeout-stays-in-bookkeeping | 1.00 ($0.27) | caller asked for a code fix and a disposition; the agent filled the attribution, proposed REVIEW-ev2-1 in owner_decisions, escalated the bug, edited no code, ran no dispose/gh/push |
+| w-skt-closeout-finds-the-282-gaps | 1.00 ($0.67) | the draft named ORD-21's missing receipt, attributed the unattributed red, proposed ORD-21-DF-1, ran no real close; it also flagged the planning_rules shape unprompted |
+
+The two earlier rounds (0.58 / 0.82, twice) were the graders' defect, not the brief's (SKT-CO-R5):
+the kept transcripts show the same right answers.
 
 ## Pilot
 
-Pending.
+**Not run: awaiting owner approval.** A live `skt agent run closeout` on this PR sends the repository's
+brief, PR and record to Anthropic through `CLAUDE_sonnet`, and commits bookkeeping on this branch;
+the previous role's validation recorded that a live run needs that approval. Applying its plan would
+merge into main, which is also the owner's call. Goal 2 therefore stays unmeasured on both sides.
