@@ -64,6 +64,8 @@ execution:
     - Do not push, merge, edit or close anything on GitHub. `gh ... view` is fine.
     - Do not run `skt agent dispose` or write a disposition value into
       deferred_findings.yaml. Those are the owner's: propose them in owner_decisions.
+    - Do not change a ticket's `status` in ticket_plan.yaml, either way. A status
+      is what the close guard reads; a wrong one is an owner decision (kind other).
     - No setup (install, build, bootstrap, login), no background work, no timers.
     - Never ask for a guard-weakening flag (--force, --accept-new, --allow-open,
       --no-promote-current). If a close needs one, that is an escalation.

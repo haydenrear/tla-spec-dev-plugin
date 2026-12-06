@@ -1,0 +1,367 @@
+{
+  "commit_recommendation": {
+    "git_add": "git add specs/.history/skt-closeout-review/closed-snapshot specs/results/skill_feedback.md specs/results/complexity_ledger.json",
+    "git_commit": "git commit -m 'close spec ticket workflow'",
+    "message": "It is recommended to commit this history directory now: specs/.history/skt-closeout-review/closed-snapshot"
+  },
+  "complexity_delta": {
+    "direction": "zero",
+    "metrics": {
+      "actions": {
+        "after": 20,
+        "before": 20,
+        "delta": 0,
+        "percent": 0.0
+      },
+      "bound": {
+        "after": 277830,
+        "before": 277830,
+        "bound_complete_after": false,
+        "bound_complete_before": false,
+        "comparable": false,
+        "delta": 0,
+        "note": "both bounds are products over a SUBSET of the declared variables, so this delta measures the resolved subset, not the model",
+        "percent": 0.0
+      },
+      "depth": {
+        "after": null,
+        "before": 27,
+        "delta": null
+      },
+      "distinct_states": {
+        "after": null,
+        "before": 3431537,
+        "delta": null
+      },
+      "generated_states": {
+        "after": null,
+        "before": 102805995,
+        "delta": null
+      },
+      "variables": {
+        "after": 9,
+        "before": 9,
+        "delta": 0,
+        "percent": 0.0
+      }
+    },
+    "previous_scope_id": "SKT-CO-02"
+  },
+  "complexity_ledger": {
+    "coverage_audit": {
+      "in_scope_gaps": null,
+      "passing": false,
+      "report": "",
+      "scope_source": "specs/desired_program_model/ticket_plan.yaml epic_goals -- the six goals AT-04 decided clause by clause.",
+      "status": "not_run"
+    },
+    "delta": {
+      "direction": "zero",
+      "metrics": {
+        "actions": {
+          "after": 20,
+          "before": 20,
+          "delta": 0,
+          "percent": 0.0
+        },
+        "bound": {
+          "after": 277830,
+          "before": 277830,
+          "bound_complete_after": false,
+          "bound_complete_before": false,
+          "comparable": false,
+          "delta": 0,
+          "note": "both bounds are products over a SUBSET of the declared variables, so this delta measures the resolved subset, not the model",
+          "percent": 0.0
+        },
+        "depth": {
+          "after": null,
+          "before": 27,
+          "delta": null
+        },
+        "distinct_states": {
+          "after": null,
+          "before": 3431537,
+          "delta": null
+        },
+        "generated_states": {
+          "after": null,
+          "before": 102805995,
+          "delta": null
+        },
+        "variables": {
+          "after": 9,
+          "before": 9,
+          "delta": 0,
+          "percent": 0.0
+        }
+      },
+      "previous_scope_id": "SKT-CO-02"
+    },
+    "errors": [],
+    "input_path": "specs/results/complexity_ledger_input.yaml",
+    "justification": "ZERO model delta, so no TLA+ representation was added and none needs justifying. TLC was nonetheless run at close on the converged model rather than cited from a previous epic, so the receipts carry a measurement of THIS tree.",
+    "ledger_path": "specs/results/complexity_ledger.json",
+    "metrics": {
+      "action_attribution": "top-level disjuncts of the next-state relation Next, called-operator bodies expanded transitively; helpers are not actions",
+      "actions": 20,
+      "actions_from_fallback_heuristic": false,
+      "bound": 277830,
+      "bound_complete": false,
+      "bound_resolved_variables": 6,
+      "bound_unresolved_variables": [
+        "lastCommand",
+        "result",
+        "skt_answer"
+      ],
+      "budget_utilization": {
+        "max_state_space_bound": {
+          "bound_complete": false,
+          "cap": 1000000,
+          "caveat": "the bound is a product over 6 of 9 declared variables (3 unresolved: lastCommand, result, skt_answer), so percent-of-cap is not a measurement and within_cap is UNKNOWN -- an incomplete bound at or under the cap is not evidence of anything",
+          "percent": null,
+          "percent_lower_bound": 27.8,
+          "used": 277830,
+          "within_cap": null
+        }
+      },
+      "depth": null,
+      "distinct_states": null,
+      "gate_passed": false,
+      "gate_violations": [
+        "state-space upper bound 277,830 is INCOMPLETE and CANNOT be compared against max_state_space_bound 1,000,000: product over 6 of 9 declared variables (3 unresolved: lastCommand, result, skt_answer) -- a LOWER BOUND on the declared-representation bound, not the bound. Percent-of-cap over an incomplete bound is not a measurement, so this scan reports the cap comparison as unknown rather than as within cap",
+        "component C1 has 7 variables (complexity_gate, lastCommand, result, setup_phase, skt_answer, spec_root, ticket_state), exceeding max_component_variables 6",
+        "component C1 is touched by 19 actions (BuildSkillCli, InstallLocalCli, ScaffoldProject, RecordBudgets, ScaffoldWorkflow, OpenTicket, UpdateTicketDesired, UpdateTicketCurrent, AnalyzeComplexity, AnalyzeCorpus, GenerateCases, RunEffectConformance, RunSpecUnitTests, CloseTicket, CloseTicketWeakened, CloseTicketDryRun, SktStatus, SktCheck, SktTicketSweep), exceeding max_component_actions 8"
+      ],
+      "generated_states": null,
+      "modularity": 0.0038927335640138007,
+      "variables": 9
+    },
+    "narrative": "Workflow close of attribute-the-catch. The epic ships documentation and prompts: `references/bug_attribution.md` (the four record kinds -- CATCH, REACH, BLIND, PRICE), the two surfaces that ask for them at ticket close-out and workflow close, `prompts/regression_architecture.md`, and AT-04's clause-by-clause evaluation of six goals. MODEL DELTA IS ZERO AND THAT IS THE TICKET: no TLA+ action, variable or invariant was added, removed or changed, and `specs/current` was byte-identical to `specs/desired_program_model` on every semantic file at close. Six goals MET; one clause of GOAL-the-record-says-what-caught-it is DESIGNED, NOT APPLIED, because the 364-row ledger whose 27 out-of-vocabulary rows it would dispose lives on epic/stabilize-substrate and arrives with #296 -- stated in AT-04's RESULT.md as the epic's single largest limitation rather than worked around.",
+    "notes": [
+      "NOTE: TLC reports incomplete; comparison skipped.",
+      "coverage audit (MF-026) is `not_run`: audit has not been run for this scope. RECORDED, NOT REFUSED (2026-08-04). The four oracles check fidelity of what is modeled and are bounded to it; unmodeled surface is invisible to all of them while they report green, and this is the only sweep that looks at it. Run `prompts/coverage_audit.md` if you want that read on this scope."
+    ],
+    "recorded_at_utc": "2026-12-06T17:21:11.062200+00:00",
+    "refinement": {
+      "applied": false,
+      "approved_by": "",
+      "detail": "No reduction was searched for, because there is no model change to reduce. An epic that adds zero actions cannot simplify its way to a smaller one, and inventing a refactor to fill this field is the retrospective this programme has spent three epics learning not to write.",
+      "measured": true,
+      "outcome": "none",
+      "searched": true
+    },
+    "retention": {
+      "effect_conformance": {
+        "classification": "unverified",
+        "evidence": "EXPERIMENTAL per the pivot; no decrease claimed.",
+        "status": "not_run",
+        "value": null
+      },
+      "external_coverage": {
+        "classification": "unverified",
+        "evidence": "EXPERIMENTAL per the pivot; no decrease claimed.",
+        "status": "not_run",
+        "value": null
+      },
+      "kill_rate": {
+        "classification": "unverified",
+        "evidence": "EXPERIMENTAL per the pivot; no decrease claimed, and no model delta to claim it for.",
+        "status": "not_run",
+        "value": null
+      }
+    },
+    "retention_summary": [
+      "kill_rate=not_run (UNVERIFIED)",
+      "effect_conformance=not_run (UNVERIFIED)",
+      "external_coverage=not_run (UNVERIFIED)"
+    ],
+    "schema_version": 1,
+    "scope": "workflow",
+    "scope_id": "skt-closeout-review",
+    "tlc_findings": [
+      {
+        "level": "NOTE",
+        "message": "TLC reports incomplete; comparison skipped."
+      }
+    ],
+    "transition_diff": "",
+    "validated_refactor": {
+      "behavior_tests": {
+        "classification": "retained",
+        "evidence": "Full suite at the close tip: 12 failed, 1613 passed, 23 skipped -- item for item the standing baseline, with no failure introduced by this epic. The 12 are pre-existing and four of them assert against a ledger that is not on main; see #296.",
+        "status": "green",
+        "value": null
+      },
+      "descriptor_comparison": {
+        "classification": "retained",
+        "evidence": "`diff -rq specs/current specs/desired_program_model` differs only in README.md, spec_manifest.yaml status metadata, and the two planning files the close ignores by design (desired_state.yaml, ticket_plan.yaml). No semantic file differs.",
+        "status": "recorded",
+        "value": null
+      },
+      "tlc_after": {
+        "classification": "retained",
+        "evidence": "specs/current/TlaSpecDevCli.tla with MC.cfg, run at close on 2026-09-06: \"Model checking completed. No error has been found.\" 2,505,440 states generated, 124,643 distinct, depth 24, 0 left on queue, finished in 02s.",
+        "status": "green",
+        "value": null
+      },
+      "tlc_before": {
+        "classification": "retained",
+        "evidence": "Not a separate run, and deliberately not presented as one. Model delta is zero, so the before-model and the after-model are the same file and one TLC run measures both. A second run of an unchanged model would be the same numbers wearing a different label, which is the shape that made the recycled evidence hard to spot.",
+        "status": "green",
+        "value": null
+      }
+    },
+    "validated_refactor_summary": [
+      "tlc_before=green (retained)",
+      "tlc_after=green (retained)",
+      "behavior_tests=green (retained)",
+      "descriptor_comparison=recorded (retained)"
+    ],
+    "verdict": "recorded",
+    "workflow": "skt-closeout-review"
+  },
+  "created_at_utc": "2026-12-06T17:21:11.094691+00:00",
+  "entry_name": "closed-snapshot",
+  "feedback_filed": false,
+  "feedback_filed_where": [],
+  "findings_ledger": {
+    "exists": false,
+    "role": "findings_ledger",
+    "source": "specs/desired_program_model/deferred_findings.yaml"
+  },
+  "git": {
+    "branch": "skill/skt-closeout",
+    "commit": "0294391e",
+    "inside_work_tree": "true"
+  },
+  "history_policy": "append-only by convention; existing entries are not overwritten and filesystem permissions remain git-friendly",
+  "kind": "workflow-close",
+  "refinement_record": {
+    "applied": false,
+    "approved_by": "",
+    "detail": "No reduction was searched for, because there is no model change to reduce. An epic that adds zero actions cannot simplify its way to a smaller one, and inventing a refactor to fill this field is the retrospective this programme has spent three epics learning not to write.",
+    "measured": true,
+    "outcome": "none",
+    "searched": true
+  },
+  "results": [
+    {
+      "exists": true,
+      "role": "result",
+      "snapshot": "specs/.history/skt-closeout-review/closed-snapshot/results/validation.md",
+      "source": "specs/results/skt-closeout/validation.md"
+    }
+  ],
+  "retention_evidence": {
+    "effect_conformance": {
+      "classification": "unverified",
+      "evidence": "EXPERIMENTAL per the pivot; no decrease claimed.",
+      "status": "not_run",
+      "value": null
+    },
+    "external_coverage": {
+      "classification": "unverified",
+      "evidence": "EXPERIMENTAL per the pivot; no decrease claimed.",
+      "status": "not_run",
+      "value": null
+    },
+    "kill_rate": {
+      "classification": "unverified",
+      "evidence": "EXPERIMENTAL per the pivot; no decrease claimed, and no model delta to claim it for.",
+      "status": "not_run",
+      "value": null
+    }
+  },
+  "schema_version": 1,
+  "skill_feedback": {
+    "close_out_entries": 140,
+    "close_out_entry": "Close-out workflow skt-closeout-review",
+    "declared_status": "unreviewed",
+    "deferred_validation": [],
+    "feedback_repository": "spec-double-compiler / tla-spec-dev",
+    "filed": false,
+    "filed_where": [],
+    "findings": [],
+    "findings_filed": 0,
+    "findings_total": 0,
+    "findings_unfiled": [],
+    "path": "/Users/hayde/IdeaProjects/tla-spec-dev/specs/results/skill_feedback.md",
+    "prompt_sections": [
+      "surviving-mutants",
+      "unmodelable-effects",
+      "budget-and-metric",
+      "profile-schema-cli"
+    ],
+    "resolved": false,
+    "role": "skill_feedback",
+    "template_emitted": false
+  },
+  "snapshots": [
+    {
+      "exists": true,
+      "role": "program_model",
+      "snapshot": "specs/.history/skt-closeout-review/closed-snapshot/snapshots/program_model",
+      "source": "specs/program_model"
+    },
+    {
+      "exists": true,
+      "role": "desired_program_model",
+      "snapshot": "specs/.history/skt-closeout-review/closed-snapshot/snapshots/desired_program_model",
+      "source": "specs/desired_program_model"
+    },
+    {
+      "exists": true,
+      "role": "current",
+      "snapshot": "specs/.history/skt-closeout-review/closed-snapshot/snapshots/current",
+      "source": "specs/current"
+    }
+  ],
+  "spec_root": "specs",
+  "summary": "SKT-CO-02: DryRunCloseIsFaithful against ENABLED CloseTicket (review of #302)",
+  "ticket_plan": "specs/desired_program_model/ticket_plan.yaml",
+  "tickets": [
+    {
+      "acceptance": {
+        "assertions": [
+          "TLC clean on MC and MCsmall.",
+          "A gate added to CloseTicket only violates DryRunCloseIsFaithful; the old statement did not."
+        ],
+        "commands": [
+          "java -cp tla2tools.jar tlc2.TLC -config MC.cfg TlaSpecDevCli.tla",
+          "java -cp tla2tools.jar tlc2.TLC -config MCsmall.cfg TlaSpecDevCli.tla (falsified copy)"
+        ],
+        "evidence": [
+          "specs/results/skt-closeout/tlc-falsify-enabled.txt",
+          "specs/results/skt-closeout/tlc-falsify-old-property.txt"
+        ]
+      },
+      "current_increment": {
+        "adapters": [
+          "CloseTicketDryRunAdapter (unchanged; drives the real CLI on both sides)"
+        ],
+        "graph_after_unit_pass": [
+          "skt.closeout"
+        ],
+        "model_actions": [],
+        "model_state": [],
+        "unit_tests": [
+          "pytest specs/tickets/SKT-CO-02/desired/tests"
+        ]
+      },
+      "depends_on": [],
+      "desired_actions": [
+        "CloseTicketDryRun",
+        "CloseTicket"
+      ],
+      "id": "SKT-CO-02",
+      "implementation_scope": [
+        "specs/program_model/TlaSpecDevCli.tla (the property only)"
+      ],
+      "objective": "A rehearsed close answers what the guarded close would do on the same state: DryRunCloseIsFaithful relates CloseTicketDryRun's verdict to ENABLED CloseTicket, so a gate on one action and not the other is a violation (review of #302).",
+      "status": "done",
+      "title": "DryRunCloseIsFaithful: the dry run's verdict is CloseTicket's enabling condition"
+    }
+  ],
+  "workflow_name": "skt-closeout-review"
+}

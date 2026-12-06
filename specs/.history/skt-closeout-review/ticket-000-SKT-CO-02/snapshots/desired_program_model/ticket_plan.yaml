@@ -1,0 +1,63 @@
+# This file is part of the desired program model.
+# It is intentionally general: use it for any model-backed ticket workflow,
+# not only migrations. Keep it synchronized with spec_manifest.yaml status.
+version: 1
+name: skt-closeout-review
+updated: null
+purpose: "Break the desired whole-program change into tickets that can be implemented, modeled in specs/current, unit-tested, and then validated with broader graph or integration checks."
+
+planning_rules:
+  current_model_rule: Update specs/current after each production slice lands as a whole-program working copy of specs/program_model, not a ticket projection.
+  unit_validation_rule: Run current-model TLC and adapter/unit tests before adding graph execution.
+  graph_rule: Add graph or integration nodes only after current-model validation passes.
+  semantic_model_rule: Do not add test graph nodes, pytest jobs, CI workflow steps, integration harnesses, or validation scripts as TLA+ program state/actions.
+  evidence_rule: Record tests and graph runs as evidence for semantic program actions in manifests or ticket status.
+  desired_sync_rule: Update this file and spec_manifest.yaml whenever scope, order, acceptance checks, or status changes.
+  promotion_rule: When specs/current equals specs/desired_program_model, promote the converged model to specs/program_model.
+
+status:
+  workflow: ticket
+  active_ticket: SKT-CO-02
+  active_ticket_title: "DryRunCloseIsFaithful: the dry run's verdict is CloseTicket's enabling condition"
+  desired_module: TlaSpecDevCli
+  phase: planning
+
+# Replace or extend these sections with project-specific domains. Service,
+# process, queue, database, file, API, model, permission, or UI boundaries can
+# all be listed here when they matter to correctness.
+service_catalog:
+  existing_boundaries: []
+  desired_boundaries: []
+  adapter_boundaries: []
+  known_gaps: []
+
+tickets:
+  - id: SKT-CO-02
+    title: "DryRunCloseIsFaithful: the dry run's verdict is CloseTicket's enabling condition"
+    status: done
+    depends_on: []
+    objective: "A rehearsed close answers what the guarded close would do on the same state: DryRunCloseIsFaithful relates CloseTicketDryRun's verdict to ENABLED CloseTicket, so a gate on one action and not the other is a violation (review of #302)."
+    desired_actions:
+      - CloseTicketDryRun
+      - CloseTicket
+    implementation_scope:
+      - specs/program_model/TlaSpecDevCli.tla (the property only)
+    current_increment:
+      model_state: []
+      model_actions: []
+      adapters:
+        - CloseTicketDryRunAdapter (unchanged; drives the real CLI on both sides)
+      unit_tests:
+        - pytest specs/tickets/SKT-CO-02/desired/tests
+      graph_after_unit_pass:
+        - skt.closeout
+    acceptance:
+      commands:
+        - java -cp tla2tools.jar tlc2.TLC -config MC.cfg TlaSpecDevCli.tla
+        - java -cp tla2tools.jar tlc2.TLC -config MCsmall.cfg TlaSpecDevCli.tla (falsified copy)
+      assertions:
+        - TLC clean on MC and MCsmall.
+        - A gate added to CloseTicket only violates DryRunCloseIsFaithful; the old statement did not.
+      evidence:
+        - specs/results/skt-closeout/tlc-falsify-enabled.txt
+        - specs/results/skt-closeout/tlc-falsify-old-property.txt

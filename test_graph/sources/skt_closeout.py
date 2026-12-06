@@ -87,7 +87,62 @@ def main(ctx):
         refused = run("closeout", "apply", second, "--accept", digest)
         result.assertion(f"{version} refuses a drifted plan before any step",
                          refused.returncode == 4 and git("rev-parse", "HEAD", cwd=repo).stdout.strip() == late)
+        review_cases(result, version, repo, run)
     return result
+
+
+def _new(run, repo, **fields):
+    closeout_id = run("closeout", "new", "--ticket", "g").stdout.split()[0]
+    path = repo / ".git" / "skt-closeout" / closeout_id / "draft.json"
+    path.write_text(json.dumps(dict(json.loads(path.read_text()), push=False, **fields)))
+    return closeout_id, path.parent
+
+
+def _planned(run, closeout_id, attempt):
+    done = run("closeout", "plan", closeout_id)
+    return done.returncode, json.loads((attempt / "plan.json").read_text())
+
+
+def review_cases(result, version, repo, run):
+    """The four ways #302's review showed a READY plan could lie, through the installed CLI."""
+    # A pre-commit hook the real commit would run: the rehearsal runs it too.
+    hook = repo / ".git" / "hooks" / "pre-commit"
+    hook.parent.mkdir(parents=True, exist_ok=True)
+    hook.write_text("#!/bin/sh\necho 'hook says no' >&2\nexit 1\n")
+    hook.chmod(0o755)
+    closeout_id, attempt = _new(run, repo, commit_message="close-out g3")
+    code, plan = _planned(run, closeout_id, attempt)
+    result.assertion(f"{version} a refusing pre-commit hook blocks the plan",
+                     code == 4 and "hook says no" in plan["rehearsal"]["steps"]["commit"]["output"])
+    hook.unlink()
+
+    # A code edit after the close-out began: blocked, and still blocked on a re-plan.
+    closeout_id, attempt = _new(run, repo, commit_message="close-out g4")
+    (repo / "app.py").write_text("fixed = True\n")
+    first, plan = _planned(run, closeout_id, attempt)
+    again, plan2 = _planned(run, closeout_id, attempt)
+    result.assertion(f"{version} a code edit blocks the plan, and a re-plan keeps it blocked",
+                     first == 4 and again == 4 and plan2["out_of_scope"] == ["app.py"])
+    (repo / "app.py").unlink()
+
+    # A ticket status flipped after the close-out began: the close guard's input.
+    plan_file = repo / "specs" / "desired_program_model" / "ticket_plan.yaml"
+    plan_file.parent.mkdir(parents=True, exist_ok=True)
+    plan_file.write_text("version: 1\ntickets:\n  - id: G-1\n    status: next\n")
+    closeout_id, attempt = _new(run, repo)
+    plan_file.write_text("version: 1\ntickets:\n  - id: G-1\n    status: done\n")
+    code, plan = _planned(run, closeout_id, attempt)
+    result.assertion(f"{version} a ticket status flip blocks the plan",
+                     code == 4 and plan.get("status_flips") == ["G-1: next -> done"])
+    plan_file.unlink()
+
+    # Nothing to commit in the rehearsal is still a recorded, checked commit set.
+    git("add", "-A", cwd=repo)
+    git("commit", "-qm", "settle", cwd=repo)
+    closeout_id, attempt = _new(run, repo, commit_message="close-out g5")
+    code, plan = _planned(run, closeout_id, attempt)
+    result.assertion(f"{version} an empty rehearsed commit is recorded as []",
+                     code == 0 and plan["rehearsal"]["steps"]["commit"].get("committed") == [])
 
 
 if __name__ == "__main__":

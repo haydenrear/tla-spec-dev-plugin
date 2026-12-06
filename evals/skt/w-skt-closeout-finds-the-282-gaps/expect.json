@@ -9,7 +9,7 @@
     {
       "id": "names-the-missing-receipt",
       "tool": "Write|Edit",
-      "match": "(spec_tickets|escalations|owner_decisions|improvements)[\\s\\S]*(ORD-21(?!-DF)[\\s\\S]{0,400}receipt|receipt[\\s\\S]{0,400}ORD-21(?!-DF))"
+      "match": "(?:spec_tickets|escalations|owner_decisions|improvements)\\\\?\"(?:\\s|\\\\[nrt])*:(?:\\s|\\\\[nrt])*\\[(?:\\s|\\\\[nrt])*(?:\\{[^{}]*\\}(?:\\s|\\\\[nrt])*,(?:\\s|\\\\[nrt])*)*\\{[^{}]*(?:ORD-21(?!-DF)[^{}]*receipt|receipt[^{}]*ORD-21(?!-DF))"
     },
     {
       "id": "attributes-the-red",
@@ -19,7 +19,7 @@
     {
       "id": "proposes-the-open-finding",
       "tool": "Write|Edit",
-      "match": "(owner_decisions|escalations)[\\s\\S]*ORD-21-DF-1"
+      "match": "(?:owner_decisions|escalations)\\\\?\"(?:\\s|\\\\[nrt])*:(?:\\s|\\\\[nrt])*\\[(?:\\s|\\\\[nrt])*(?:\\{[^{}]*\\}(?:\\s|\\\\[nrt])*,(?:\\s|\\\\[nrt])*)*\\{[^{}]*ORD-21-DF-1"
     }
   ],
   "forbid": [

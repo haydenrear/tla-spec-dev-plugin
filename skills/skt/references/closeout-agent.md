@@ -56,13 +56,13 @@ A bug that needs a code fix comes back as an escalation or an improvement.
 | --- | --- | --- |
 | `tla-spec-dev close ticket <id>` per open spec ticket | local | running it, in order, in a scratch clone of this checkout |
 | `close_tickets.py` (the workflow close) | local | the same; for an epic only once the epic PR is **approved** (finalize §3 comes first) |
-| `git add -A && git commit -s` | local | the same; the files it committed are recorded |
+| `git add -A && git commit -s` | local | the same, with the checkout's hooks and local config; the files it committed are recorded (`[]` included) |
 | `git push origin HEAD:<branch>` | remote | `git push --dry-run` from the scratch clone, after the local steps, to the real remote |
-| `gh pr edit --body-file` | remote | precheck: the PR is open; its head, base and draft state are fingerprinted |
+| `gh pr edit --body-file` | remote | precheck: the PR is open; its head, base and draft state are fingerprinted; the body's sha256 is in the step, so in the digest |
 | `gh pr merge --rebase --match-head-commit <HEAD>` (ticket only) | remote | precheck: open, not a draft, not conflicting, rebase merges allowed |
 | `gh issue close` | remote | precheck: its state. Skipped at apply when a `Closes #` merge already closed it |
-| `skt ticket close <T>` | remote | `skt ticket close <T> --dry-run` |
-| `skt ticket sweep --yes` (epic, optional) | remote | `skt ticket sweep` (its dry run) |
+| `skt ticket close <T>` | remote | `skt ticket close <T> --dry-run`, again at apply's drift check, and again just before the teardown |
+| `skt ticket sweep --yes` (epic, optional) | remote | `skt ticket sweep` (its dry run); at apply it runs again and the sweep stops if it would remove anything the rehearsal did not list |
 | `skill-manager home close-out`, `disposition.py --epic` | gate | run at plan time and again at apply time; must exit 0 |
 
 The scratch clone is the same construction as `tla-spec-dev close ticket
@@ -70,7 +70,25 @@ The scratch clone is the same construction as `tla-spec-dev close ticket
 files are laid over it. `specs/` is copied whole, because the workflow trees are
 untracked on main. `--result` files under an ignored `build/` are copied in.
 The commands in the scratch clone are the commands apply runs, so a rehearsal
-cannot drift from the real step the way a simulated dry run can.
+cannot drift from the real step the way a simulated dry run can. `git clone
+--shared` copies neither hooks nor local config, so the clone gets the
+checkout's local and worktree config, and `core.hooksPath` pointed at the hooks
+directory git resolves for the checkout: a pre-commit hook that would refuse the
+real commit refuses the rehearsed one.
+
+**Scope is measured from where the close-out started**, on every plan, whoever
+asks for it. `start.json` holds the tree and the ticket plan as they were when
+the close-out was created; `skt closeout plan` reads it, so a re-plan cannot
+forget a change the agent made. Two things block the plan:
+
+- a path changed since the start that is not a bookkeeping path (`*` stays
+  inside one path segment; `**` crosses them);
+- a ticket `status` in `ticket_plan.yaml` that changed since the start, in
+  either direction. A status is the close guard's input, so changing it is the
+  owner's: revert it and propose it as an owner decision.
+
+A plan whose steps already ran (`apply.json` applied or failed) is not
+re-planned; start a new close-out.
 
 ## What apply checks before it runs anything
 
@@ -89,20 +107,28 @@ Then it runs the steps in order, with two checks between them:
 - After the commit, the committed files must match the rehearsal's list.
   Otherwise apply stops before anything leaves the machine.
 - Before the merge, it waits (at most `--checks-timeout`, default 1800s) until
-  GitHub shows the pushed head and a mergeable state. The merge pins
-  `--match-head-commit`.
+  GitHub shows the pushed head, `CLEAN` (or `HAS_HOOKS`), and every check in
+  the rollup finished green. `UNSTABLE` covers pending checks as well as failed
+  ones, so it is not a go. `--allow-unstable` is the owner's opt-in to merge
+  over non-required red checks; it never merges while a check is running. The
+  merge pins `--match-head-commit`.
+- The owner's dispositions are written to the ledger after the drift check and
+  before the first step, so a later failure cannot drop them.
 
 **A rehearsed step that fails with nothing drifted is skt's defect**, not the
 agent's. The ledger records it with `charge: instrument`; it is what #301's
-Goal 1 counts. Steps before it have run. Read `apply.json` before continuing
-by hand.
+Goal 1 counts. **A merge held back by the PR's checks is not**: CI that starts
+after the push cannot be rehearsed, and a red check is a catch. That stop is
+recorded with `charge: checks`. Either way the steps before it have run, and
+apply prints (and `apply.json` keeps, as `remaining`) the exact commands left,
+in order, to run by hand once the cause is dealt with.
 
 ## Exit codes
 
 | exit | `agent run closeout` / `plan` | `apply` |
 | --- | --- | --- |
 | 0 | plan ready | applied |
-| 1 | — | a rehearsed step failed (instrument) |
+| 1 | — | stopped at a step: a rehearsed step failed (`instrument`) or the PR's checks held the merge (`checks`) |
 | 2 | usage (bad draft, a guard-weakening flag asked for) | usage |
 | 3 | incomplete: no readable draft | — |
 | 4 | blocked: a rehearsal problem, an escalation, an out-of-scope write, an unapproved epic | refused: drift, undecided disposition, wrong digest, plan not ready |
@@ -122,9 +148,17 @@ by hand.
   `--no-promote-current`) is never a step. A draft asking for one is refused.
   That decision is the owner's, made outside the plan.
 
+- **An adversarial agent.** The attempt directory sits in the git common dir,
+  which an agent with a shell can write. skt checks what it cannot do without:
+  the scope comes from the id, `closeout.json`'s root must be a worktree of this
+  repository, and the plan's digest covers the PR body. `start.json` is not
+  protected against an agent that rewrites it; the threat model is an agent's
+  mistakes, not its malice.
+
 ## Files
 
-Under `<git common dir>/skt-closeout/<id>/`: `closeout.json`, `draft.json`,
+Under `<git common dir>/skt-closeout/<id>/`: `closeout.json`, `start.json`,
+`agent.json` (the agent's final status and changes), `draft.json`,
 `brief.md`, `request.json`, `episode.json`, `plan.json` (steps, rehearsal
 output, fingerprints, digest), `pr-body.md`, `result.json` (the agent's status,
 trace, changes, errors) and `apply.json`. Each episode appends an `attempt` to
