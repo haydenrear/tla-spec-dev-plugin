@@ -2700,3 +2700,26 @@ Every finding must become a ticket or PR against spec-double-compiler / tla-spec
 - recommendation: reported to the owner in the PR for #301; not filed by this branch
 - status: proposed
 
+
+## Close-out workflow skt-closeout-review
+
+- close_scope: workflow
+- close_id: skt-closeout-review
+- workflow: skt-closeout-review
+- closed_at: 2026-12-06T17:21:11+00:00
+- summary: SKT-CO-02: DryRunCloseIsFaithful against ENABLED CloseTicket (review of #302)
+- feedback_status: items-recorded
+
+Set `feedback_status` to `none-found` or `items-recorded`, then record findings as `### SF-NNN` blocks below using the field list above.
+Every finding must become a ticket or PR against spec-double-compiler / tla-spec-dev; put its URL in `recommendation:` and set `status: filed`.
+
+### SF-SKTCO-03 — SF-SKTCO-01 recurred on the next workflow, a day later
+- category: workflow-ergonomics
+- target: skills/spec-double-2/scripts/tla_spec_dev.py (scaffold workflow)
+- observed_on: tla-spec-dev @ skill/skt-closeout, SKT-CO-02 (review round of #302)
+- evidence: the scaffolded plan again said `name: desired-ticket-workflow`; renamed by hand to skt-closeout-review before the close
+- severity: latent
+- root_cause: product
+- recommendation: same as SF-SKTCO-01 (proposed in PR #302's ## Skill changes proposed); a second occurrence in two workflows
+- status: proposed
+

@@ -270,7 +270,7 @@ def test_agent_writing_code_blocks_the_plan(fixture, capsys, monkeypatch):
 
     assert code == 4
     out = capsys.readouterr().out
-    assert "outside bookkeeping: app.py" in out and "specs/results/attribution.yaml" not in out.split("PROBLEM")[-1]
+    assert "outside bookkeeping since the close-out started: app.py" in out and "specs/results/attribution.yaml" not in out.split("PROBLEM")[-1]
 
 
 def test_agent_dry_run_writes_the_request(fixture, capsys):
@@ -284,10 +284,255 @@ def test_agent_dry_run_writes_the_request(fixture, capsys):
     assert "finalize.md" in brief and "Do not run `skt agent dispose`" in brief
 
 
+def _start_epic(capsys, **fields):
+    assert cli.main(["closeout", "new", "--epic", "e1"]) == 0
+    closeout_id = capsys.readouterr().out.split()[0]
+    _draft(closeout_id, **{"epic": None, **fields})     # no epic slug: no disposition gate in this fixture
+    return closeout_id
+
+
 def test_epic_workflow_close_waits_for_review(fixture, capsys):
-    closeout_id = _start(capsys, workflow_close={"summary": "s"}, push=False, pr=7)
-    meta = closeout.state_root() / closeout_id / "closeout.json"
-    meta.write_text(json.dumps(dict(json.loads(meta.read_text()), scope="epic")))
+    closeout_id = _start_epic(capsys, workflow_close={"summary": "s"}, push=False, pr=7)
     code, _, plan = _plan(closeout_id, capsys)
     assert code == 4
     assert "blocked until the epic PR is approved" in " ".join(plan["problems"])
+
+
+# ---- review of #302: one probe per finding ---------------------------------
+
+def _agent_stub(repo, monkeypatch, write):
+    def stub(binary, attempt, request, base_url, stall, config, **options):
+        write(Path(attempt))
+        return {"outcome": "succeeded", "executionId": "e",
+                "response": '{"status": "ready", "summary": "s"}'}, "url"
+    monkeypatch.setattr(closeout, "run_episode", stub)
+    monkeypatch.setattr(closeout, "find_meta_harness", lambda _: "stub")
+
+
+def test_finding1_a_replan_still_blocks_the_agents_code_edit(fixture, capsys, monkeypatch):
+    repo = fixture["repo"]
+
+    def write(attempt):
+        (repo / "app.py").write_text("fixed = True\n")
+        draft = json.loads((attempt / "draft.json").read_text())
+        draft.update(commit_message="close", push=False)
+        (attempt / "draft.json").write_text(json.dumps(draft))
+    _agent_stub(repo, monkeypatch, write)
+    assert cli.main(["agent", "run", "closeout", "--ticket", "x"]) == 4
+    closeout_id = sorted(p.name for p in closeout.state_root().iterdir())[-1]
+    capsys.readouterr()
+
+    code, out, plan = _plan(closeout_id, capsys)     # the command apply's drift message names
+
+    assert code == 4 and plan["status"] == "blocked"
+    assert plan["out_of_scope"] == ["app.py"], plan["problems"]
+
+
+def test_finding2_a_rewritten_pr_body_is_refused(fixture, capsys):
+    closeout_id = _start(capsys, **FULL)
+    _, _, plan = _plan(closeout_id, capsys)
+    (closeout.state_root() / closeout_id / "pr-body.md").write_text("TAMPERED")
+
+    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4
+
+    assert "not the body the plan rehearsed" in capsys.readouterr().err
+    assert "pr_body" not in json.loads(fixture["state"].read_text())
+    assert not (fixture["repo"] / "specs" / ".history").exists()
+
+
+@pytest.mark.parametrize("rollup,status,allow,expect", [
+    ([{"name": "ci", "status": "IN_PROGRESS", "conclusion": ""}], "UNSTABLE", False, "did not become mergeable"),
+    ([{"name": "ci", "status": "COMPLETED", "conclusion": "FAILURE"}], "UNSTABLE", False, "checks failed"),
+    ([{"context": "lint", "state": "PENDING"}], "UNSTABLE", True, "did not become mergeable"),
+    ([{"name": "ci", "status": "COMPLETED", "conclusion": "FAILURE"}], "UNSTABLE", True, None),
+    ([{"name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS"}], "CLEAN", False, None),
+])
+def test_finding3_merge_waits_for_green_checks(monkeypatch, rollup, status, allow, expect):
+    monkeypatch.setattr(closeout, "_gh_json", lambda argv, cwd: {
+        "headRefOid": "abc", "mergeStateStatus": status, "statusCheckRollup": rollup})
+    monkeypatch.setattr(closeout.time, "sleep", lambda _: None)
+    got = closeout._wait_mergeable(7, "abc", Path("."), timeout=0, allow_unstable=allow)
+    assert (got is None) if expect is None else (expect in got), got
+
+
+def test_finding3_apply_does_not_merge_while_checks_run(fixture, capsys):
+    gh = json.loads(fixture["state"].read_text())
+    gh["pr"].update(mergeStateStatus="UNSTABLE",
+                    statusCheckRollup=[{"name": "ci", "status": "IN_PROGRESS", "conclusion": ""}])
+    fixture["state"].write_text(json.dumps(gh))
+    closeout_id = _start(capsys, **FULL)
+    _, _, plan = _plan(closeout_id, capsys)
+
+    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"], "--checks-timeout", "0"]) == 1
+
+    assert json.loads(fixture["state"].read_text())["pr"]["state"] == "OPEN"
+    # Not skt's defect, and the parent is told exactly what is left (manual test of #302).
+    err = capsys.readouterr().err
+    assert "not by skt" in err and "gh pr merge 7 --rebase --match-head-commit $(git rev-parse HEAD)" in err
+    applied = json.loads((closeout.state_root() / closeout_id / "apply.json").read_text())
+    assert applied["remaining"][-1].startswith("gh issue close 9")
+    events = [json.loads(l) for l in (closeout.state_root().parent / "skt-agent" / "ledger.jsonl").read_text().splitlines()]
+    assert next(e for e in events if e["event"] == "closeout-apply")["charge"] == "checks"
+
+
+def test_finding4_the_rehearsal_runs_the_checkouts_hooks(fixture, capsys):
+    hook = fixture["repo"] / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\necho 'pre-commit: refused' >&2\nexit 1\n")
+    hook.chmod(0o755)
+    closeout_id = _start(capsys, **FULL)
+
+    code, _, plan = _plan(closeout_id, capsys)
+
+    assert code == 4 and any(p.startswith("commit: exit") for p in plan["problems"]), plan["problems"]
+    assert "pre-commit: refused" in plan["rehearsal"]["steps"]["commit"]["output"]
+
+
+def test_finding4_local_config_reaches_the_clone(fixture, tmp_path):
+    repo = fixture["repo"]
+    _git(repo, "config", "commit.verbose", "true")
+    clone = closeout.build_scratch(repo, Path(tempfile_dir(tmp_path)))
+    assert _git(clone, "config", "--local", "commit.verbose") == "true"
+    assert _git(clone, "config", "--local", "core.hooksPath") == str((repo / ".git" / "hooks").resolve())
+
+
+def tempfile_dir(tmp_path):
+    path = tmp_path / "scratch"
+    path.mkdir()
+    return path
+
+
+def test_finding5_a_status_flip_blocks_the_plan(fixture, capsys):
+    plan_file = fixture["repo"] / "specs" / "desired_program_model" / "ticket_plan.yaml"
+    plan_file.write_text(plan_file.read_text().replace("status: done", "status: next", 1))
+    closeout_id = _start(capsys, **FULL)
+    plan_file.write_text(plan_file.read_text().replace("status: next", "status: done", 1))   # the agent's flip
+
+    code, _, plan = _plan(closeout_id, capsys)
+
+    assert code == 4 and plan["status_flips"] == [f"{TICKET}: next -> done"], plan["problems"]
+
+
+def test_ticket_statuses_reads_the_plan_without_yaml():
+    text = ("version: 1\nstatus:\n  workflow: ticket\ntickets:\n  - id: A\n    title: \"x\"\n    status: done\n"
+            "  - title: y\n    id: 'B'\n    status: next  # comment\n    acceptance:\n      - status: not-mine\n"
+            "next_key:\n  - id: Z\n    status: done\n")
+    assert closeout.ticket_statuses(text) == {"A": "done", "B": "next"}
+    assert closeout.status_flips(text, text.replace("status: next", "status: done")) == ["B: next -> done"]
+
+
+def test_finding6_an_unrehearsed_commit_is_caught(fixture, capsys, monkeypatch):
+    _git(fixture["repo"], "add", "-A")
+    _git(fixture["repo"], "commit", "-qm", "everything")               # nothing left for the rehearsal
+    closeout_id = _start(capsys, commit_message="close", push=False)
+    _, _, plan = _plan(closeout_id, capsys)
+    assert plan["rehearsal"]["steps"]["commit"]["committed"] == []
+    # A file that appears between the drift check and the commit.
+    monkeypatch.setattr(closeout, "_run_steps", _with_late_file(closeout._run_steps, fixture["repo"]))
+
+    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 1
+
+    applied = json.loads((closeout.state_root() / closeout_id / "apply.json").read_text())
+    assert applied["failed"]["committed"] == ["late.txt"] and applied["failed"]["rehearsed"] == []
+
+
+def _with_late_file(run_steps, repo):
+    def wrapped(*args, **kwargs):
+        (repo / "late.txt").write_text("late\n")
+        return run_steps(*args, **kwargs)
+    return wrapped
+
+
+def test_finding7_decisions_are_ledgered_when_a_later_step_fails(fixture, capsys):
+    gh = json.loads(fixture["state"].read_text())
+    gh["pr"].update(mergeStateStatus="BLOCKED")          # the merge will time out
+    fixture["state"].write_text(json.dumps(gh))
+    decision = {"id": "D1", "kind": "dispose", "row": "REVIEW-k3x9-1", "proposal": "confirmed"}
+    closeout_id = _start(capsys, **dict(FULL, owner_decisions=[decision]))
+    _, _, plan = _plan(closeout_id, capsys)
+
+    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"], "--decide", "D1=refuted",
+                     "--checks-timeout", "0"]) == 1
+
+    ledger = closeout.state_root().parent / "skt-agent" / "ledger.jsonl"
+    events = [json.loads(line) for line in ledger.read_text().splitlines()]
+    assert any(e["event"] == "disposition" and e["value"] == "refuted" for e in events)
+
+
+FAKE_SKT = r'''#!/bin/sh
+# Records every call; `ticket close X` removes the worktree it is told to.
+echo "$*" >> {log}
+case "$*" in
+  "ticket close x --dry-run") [ -f {refuse} ] && exit 4; exit 0 ;;
+  "ticket close x") git -C {main} worktree remove --force {wt}; exit 0 ;;
+  "ticket sweep") echo "  would remove [x] /w/x"; [ -f {extra} ] && echo "  would remove [y] /w/y"; exit 0 ;;
+  "ticket sweep --yes") exit 0 ;;
+esac
+exit 9
+'''
+
+
+@pytest.fixture
+def ticket_worktree(fixture, tmp_path, monkeypatch):
+    """The close-out runs in a linked ticket worktree, which its own teardown removes."""
+    repo = fixture["repo"]
+    wt = tmp_path / "wt"
+    _git(repo, "worktree", "add", "-q", "-b", "ticket/x", str(wt))
+    log = tmp_path / "skt-calls"
+    skt = tmp_path / "bin" / "skt"
+    skt.write_text(FAKE_SKT.format(log=log, main=repo, wt=wt, refuse=tmp_path / "refuse",
+                                   extra=tmp_path / "extra"))
+    skt.chmod(0o755)
+    monkeypatch.chdir(wt)
+    return {"wt": wt, "log": log, "refuse": tmp_path / "refuse", "extra": tmp_path / "extra"}
+
+
+def test_finding8_teardown_then_sweep_completes_and_records(ticket_worktree, capsys):
+    closeout_id = _start_epic(capsys, push=False, teardown="x", sweep=True)
+    code, out, plan = _plan(closeout_id, capsys)
+    assert code == 0, plan["problems"]
+    state = closeout.state_root()
+
+    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 0, capsys.readouterr()
+
+    assert not ticket_worktree["wt"].exists()
+    calls = ticket_worktree["log"].read_text().splitlines()
+    assert calls[-4:] == ["ticket close x --dry-run", "ticket close x", "ticket sweep", "ticket sweep --yes"]
+    assert json.loads((state / closeout_id / "apply.json").read_text())["status"] == "applied"
+    events = [json.loads(l) for l in (state.parent / "skt-agent" / "ledger.jsonl").read_text().splitlines()]
+    assert any(e["event"] == "closeout-apply" and e["status"] == "applied" for e in events)
+
+
+def test_finding8_teardown_rechecked_at_apply(ticket_worktree, capsys):
+    closeout_id = _start_epic(capsys, push=False, teardown="x")
+    _, _, plan = _plan(closeout_id, capsys)
+    ticket_worktree["refuse"].write_text("")
+
+    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4
+
+    assert "teardown" in capsys.readouterr().err and ticket_worktree["wt"].exists()
+
+
+def test_finding8_a_sweep_wider_than_rehearsed_stops(ticket_worktree, capsys):
+    closeout_id = _start_epic(capsys, push=False, sweep=True)
+    _, _, plan = _plan(closeout_id, capsys)
+    ticket_worktree["extra"].write_text("")
+
+    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 1
+
+    applied = json.loads((closeout.state_root() / closeout_id / "apply.json").read_text())
+    assert applied["failed"]["extra"] == ["would remove [y] /w/y"]
+    assert "ticket sweep --yes" not in ticket_worktree["log"].read_text()
+
+
+def test_finding9_star_stays_in_one_segment():
+    assert closeout.out_of_scope(["specs/tickets/T/desired/x/results/y", "specs/tickets/T/a/closure.yaml"]) == [
+        "specs/tickets/T/desired/x/results/y", "specs/tickets/T/a/closure.yaml"]
+    assert closeout.out_of_scope(["specs/tickets/T/results/deep/r.txt", "specs/results/a/b/c.md"]) == []
+
+
+def test_finding10_an_edited_scope_is_refused(fixture, capsys):
+    closeout_id = _start(capsys, push=False, merge=False)
+    meta = closeout.state_root() / closeout_id / "closeout.json"
+    meta.write_text(json.dumps(dict(json.loads(meta.read_text()), scope="epic")))
+    assert cli.main(["closeout", "plan", closeout_id]) == 4
+    assert "it was edited" in capsys.readouterr().err

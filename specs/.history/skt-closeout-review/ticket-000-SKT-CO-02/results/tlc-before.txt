@@ -1,0 +1,34 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Warning: Please run the Java VM which executes TLC with a throughput optimized garbage collector by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 113 and seed 7690560913354273394 with 1 worker on 10 cores with 16384MB heap and 64MB offheap memory [pid: 10616] (Mac OS X 27.2.1 aarch64, Oracle Corporation 21 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /Users/hayde/IdeaProjects/tla-spec-dev/specs/tickets/SKT-CO-01/desired/TlaSpecDevCli.tla
+Parsing file /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/Naturals.tla
+Parsing file /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/FiniteSets.tla
+Parsing file /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/TLC.tla
+Parsing file /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module TlaSpecDevCli
+Starting... (2026-12-05 20:19:05)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-05 20:19:05.
+Progress(11) at 2026-12-05 20:19:08: 494,864 states generated (494,864 s/min), 67,407 distinct states found (67,407 ds/min), 44,364 states left on queue.
+Progress(15) at 2026-12-05 20:20:08: 13,328,102 states generated (12,833,238 s/min), 914,526 distinct states found (847,119 ds/min), 392,870 states left on queue.
+Progress(16) at 2026-12-05 20:21:08: 26,524,758 states generated (13,196,656 s/min), 1,512,781 distinct states found (598,255 ds/min), 519,740 states left on queue.
+Progress(17) at 2026-12-05 20:22:08: 40,009,108 states generated (13,484,350 s/min), 1,969,517 distinct states found (456,736 ds/min), 516,212 states left on queue.
+Progress(18) at 2026-12-05 20:23:08: 53,771,840 states generated (13,762,732 s/min), 2,367,877 distinct states found (398,360 ds/min), 460,789 states left on queue.
+Progress(19) at 2026-12-05 20:24:08: 67,646,681 states generated (13,874,841 s/min), 2,723,653 distinct states found (355,776 ds/min), 374,772 states left on queue.
+Progress(20) at 2026-12-05 20:25:08: 81,638,110 states generated (13,991,429 s/min), 3,047,913 distinct states found (324,260 ds/min), 268,847 states left on queue.
+Progress(22) at 2026-12-05 20:26:08: 95,787,267 states generated (14,149,157 s/min), 3,329,705 distinct states found (281,792 ds/min), 122,015 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 1.8E-5
+  based on the actual fingerprints:  val = 6.8E-6
+102805995 states generated, 3431537 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 27.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 31 and the 95th percentile is 9).
+Finished in 07min 33s at (2026-12-05 20:26:38)

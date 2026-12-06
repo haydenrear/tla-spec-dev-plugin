@@ -1,0 +1,36 @@
+complexity ledger model: TlaSpecDevCli.tla + MC.cfg (spec_manifest.yaml `module:`)
+complexity ledger -- standing objective (MF-019)
+  scope:    ticket SKT-CO-02
+  measured: variables=9 actions=20 bound=277,830 (INCOMPLETE: 6/9 variables resolved)
+            distinct=3,431,537 generated=102,805,995 depth=27
+            max_state_space_bound: 277,830 / 1,000,000 (>= 27.8%, cap comparison UNKNOWN -- incomplete bound)
+              caveat: the bound is a product over 6 of 9 declared variables (3 unresolved: lastCommand, result, skt_answer), so percent-of-cap is not a measurement and within_cap is UNKNOWN -- an incomplete bound at or under the cap is not evidence of anything
+            max_distinct_states: 3,431,537 / 500,000 (686.3%, OVER CAP)
+  delta:    direction=zero (vs skt-closeout)
+  validated-refactor basis (joint requirement -- licenses a decrease, CD-09):
+            tlc_before=green (retained)
+            tlc_after=green (retained)
+            behavior_tests=pass (retained)
+            descriptor_comparison=recorded (retained)
+  retention (fuzzing-era, experimental -- recorded, non-gating since CD-09):
+            kill_rate=not_run (UNVERIFIED)
+            effect_conformance=not_run (UNVERIFIED)
+            external_coverage=not_run (UNVERIFIED)
+  refinement: searched, found none
+  coverage audit (completeness, MF-026): not_run  <-- does not pass (recorded, not refused)
+  note:     NOTE: TLC reports incomplete; comparison skipped.
+  note:     coverage audit (MF-026) is `not_run`: audit has not been run for this scope. RECORDED, NOT REFUSED (2026-08-04). The four oracles check fidelity of what is modeled and are bounded to it; unmodeled surface is invisible to all of them while they report green, and this is the only sweep that looks at it. Run `prompts/coverage_audit.md` if you want that read on this scope.
+  VERDICT: recorded
+
+desired carry (followed): desired_program_model/TlaSpecDevCli.tla
+promotion -> specs/current
+  basis: seed manifest recorded at open; removing only seeded paths the ticket dropped
+  removed 0 paths
+  preserved 1 current-only path(s) the ticket never carried:
+    = tests/test_current_ticket_workflow.py
+complexity ledger: specs/results/complexity_ledger.json (delta zero vs skt-closeout, refinement none)
+recorded spec history entry: /Users/hayde/IdeaProjects/tla-spec-dev/specs/.history/skt-closeout-review/ticket-000-SKT-CO-02
+It is recommended to commit this history directory now: specs/.history/skt-closeout-review/ticket-000-SKT-CO-02
+recommended next step:
+  git add specs/.history/skt-closeout-review/ticket-000-SKT-CO-02 specs/current specs/results/complexity_ledger.json specs/desired_program_model
+  git commit -m 'record spec history for SKT-CO-02'

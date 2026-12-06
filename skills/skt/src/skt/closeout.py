@@ -25,10 +25,11 @@ the owner passes `--decide <id>=<value>` or `--accept-proposals`.
 from __future__ import annotations
 
 import argparse
-import fnmatch
 import hashlib
 import json
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -137,8 +138,80 @@ def changed_since(root: Path, start: dict) -> list[str]:
     return sorted(paths)
 
 
+def _glob_regex(pattern: str) -> re.Pattern:
+    """A path glob where `*` stays inside one segment and `**` crosses segments.
+
+    fnmatch's `*` matches `/`, so `specs/tickets/*/results/**` would also allow
+    `specs/tickets/T/desired/x/results/y` (review of #302, finding 9).
+    """
+    out, i = [], 0
+    while i < len(pattern):
+        if pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif pattern[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.compile("".join(out) + r"\Z")
+
+
+ALLOWED_RES = tuple(_glob_regex(p) for p in ALLOWED_WRITES)
+
+
 def out_of_scope(paths) -> list[str]:
-    return [p for p in paths if not any(fnmatch.fnmatchcase(p, pattern) for pattern in ALLOWED_WRITES)]
+    return [p for p in paths if not any(r.match(p) for r in ALLOWED_RES)]
+
+
+TICKET_PLAN = "specs/desired_program_model/ticket_plan.yaml"
+_ITEM = re.compile(r"^(\s*)-\s+(.*)$")
+_KEY = re.compile(r"^\s*(id|status):\s*['\"]?([^'\"#\s]+)")
+
+
+def ticket_statuses(text: str | None) -> dict[str, str]:
+    """{ticket id: status} from a ticket_plan.yaml's `tickets:` list, without a YAML parser."""
+    found: dict[str, str] = {}
+    if not text:
+        return found
+    inside, item = False, None
+    for line in text.splitlines():
+        if re.match(r"^tickets:\s*$", line):
+            inside = True
+            continue
+        if inside and line and not line[0].isspace() and not line.startswith("-"):
+            break   # the next top-level key
+        if not inside:
+            continue
+        begin = _ITEM.match(line)
+        if begin and (item is None or len(begin.group(1)) <= item["indent"]):
+            if item and item.get("id"):
+                found[item["id"]] = item.get("status", "")
+            item = {"indent": len(begin.group(1))}
+            line = " " * (len(begin.group(1)) + 2) + begin.group(2)
+        key = _KEY.match(line)
+        if item is not None and key and key.group(1) not in item:
+            item[key.group(1)] = key.group(2)
+    if item and item.get("id"):
+        found[item["id"]] = item.get("status", "")
+    return found
+
+
+def status_flips(before: str | None, after: str | None) -> list[str]:
+    """Ticket statuses that differ between two plans: the close guard's input (finding 5)."""
+    old, new = ticket_statuses(before), ticket_statuses(after)
+    flips = [f"{tid}: {old.get(tid, '(absent)')} -> {new.get(tid, '(absent)')}"
+             for tid in sorted(set(old) | set(new)) if old.get(tid) != new.get(tid)]
+    if not flips and before != after and not (old or new):
+        # A plan this reader cannot parse: compare its status lines verbatim.
+        lines = lambda text: sorted(l.strip() for l in (text or "").splitlines() if "status:" in l)
+        if lines(before) != lines(after):
+            flips.append("a status line changed (the plan's tickets list could not be read)")
+    return flips
 
 
 # ------------------------------------------------------------------- scratch copy
@@ -190,11 +263,39 @@ def build_scratch(root: Path, scratch: Path) -> Path:
     url = _git(["remote", "get-url", "origin"], root, check=False)
     if url:
         _git(["remote", "set-url", "origin", url], clone)
-    for key in ("user.name", "user.email"):
-        value = _git(["config", key], root, check=False)
-        if value:
-            _git(["config", key, value], clone)
+    copy_local_config(root, clone)
     return clone
+
+
+# Local config that describes the source repository's own layout or remotes, not
+# how a commit or push behaves there; everything else is copied into the clone.
+_LOCAL_ONLY = ("remote.", "branch.", "submodule.", "extensions.", "include.", "includeif.", "gc.",
+               "maintenance.", "core.bare", "core.worktree", "core.repositoryformatversion",
+               "core.hookspath")
+
+
+def copy_local_config(root: Path, clone: Path) -> None:
+    """Make the clone's commits and pushes behave as the checkout's (review of #302, finding 4).
+
+    `git clone --shared` copies neither `.git/hooks`, a local `core.hooksPath`,
+    nor local settings such as `commit.gpgsign`: a rehearsed commit would skip
+    the pre-commit hook the real commit runs. The clone gets the checkout's
+    local (and worktree) config and points `core.hooksPath` at the hooks
+    directory git resolves for the checkout. Set after the checkout, so no
+    post-checkout hook runs for the clone's own construction.
+    """
+    for scope in ("--local", "--worktree"):
+        done = _run(["git", "config", scope, "--list", "-z"], root)
+        if done.returncode:
+            continue
+        for entry in filter(None, done.stdout.split("\0")):
+            key, _, value = entry.partition("\n")
+            if key.lower().startswith(_LOCAL_ONLY):
+                continue
+            _git(["config", "--add", key, value], clone, check=False)
+    hooks = _git(["rev-parse", "--path-format=absolute", "--git-path", "hooks"], root, check=False)
+    if hooks:
+        _git(["config", "core.hooksPath", hooks], clone)
 
 
 # ---------------------------------------------------------------- the step plan
@@ -280,7 +381,10 @@ def build_steps(root: Path, draft: dict, scope: str, attempt: Path) -> list[dict
     pr = draft.get("pr")
     if isinstance(pr, int) and draft.get("pr_body"):
         body = attempt / "pr-body.md"
+        # The text's hash is in the step, so in the digest: a body rewritten
+        # after the parent accepted is drift, not what gets posted (finding 2).
         steps.append({"id": "pr-body", "phase": "remote", "cwd": ".", "pr": pr, "body_file": str(body),
+                      "body_sha256": hashlib.sha256(str(draft["pr_body"]).encode()).hexdigest(),
                       "commands": [["gh", "pr", "edit", str(pr), "--body-file", str(body)]]})
     if isinstance(pr, int) and draft.get("merge"):
         steps.append({"id": "pr-merge", "phase": "remote", "cwd": ".", "pr": pr, "merge": True,
@@ -411,7 +515,9 @@ def rehearse(root: Path, steps: list[dict], gates: list[dict], draft: dict, scop
                 if exit_code:
                     break
             entry = {"exit": exit_code, "output": "\n".join(outputs).replace(str(clone), str(root))}
-            if step.get("commit") and exit_code == 0 and _git(["rev-parse", "HEAD"], clone) != head_before:
+            if step.get("commit") and exit_code == 0:
+                # Always recorded, `[]` included: a missing key would switch
+                # apply's commit-set check off (finding 6).
                 entry["committed"] = sorted(filter(None, _git(
                     ["diff", "--name-only", "--no-renames", head_before, "HEAD"], clone).splitlines()))
             results[step["id"]] = entry
@@ -437,7 +543,7 @@ def rehearse(root: Path, steps: list[dict], gates: list[dict], draft: dict, scop
                     issues.append(f"skt ticket close --dry-run exited {done.returncode}")
             elif step["id"] == "sweep":
                 done = _run(["skt", "ticket", "sweep"], step["cwd"])
-                entry.update(exit=done.returncode, output=_output(done))
+                entry.update(exit=done.returncode, output=_output(done), would_remove=would_remove(done.stdout))
                 if done.returncode:
                     issues.append(f"skt ticket sweep (dry run) exited {done.returncode}")
             elif step["id"] == "issue-close" and fingerprint.get("state") == "CLOSED":
@@ -478,11 +584,49 @@ def plan_digest(plan: dict) -> str:
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:16]
 
 
-def make_plan(closeout_id: str, start=".", *, agent_changes: list[str] | None = None,
-              agent_status: str | None = None) -> tuple[dict, int]:
-    attempt = attempt_dir(closeout_id, start)
+def would_remove(text: str) -> list[str]:
+    """The `would remove <ticket> <path>` lines of `skt ticket sweep`'s dry run."""
+    return sorted(line.strip() for line in (text or "").splitlines() if line.strip().startswith("would remove"))
+
+
+def load_meta(attempt: Path, start=".") -> dict:
+    """closeout.json, checked against what the agent cannot rename (finding 10).
+
+    The attempt directory sits in the git common dir, where an agent with a
+    shell can write. Its id is the parent's handle, so the scope comes from the
+    id, and the root must be one of this repository's worktrees.
+    """
     meta = json.loads((attempt / "closeout.json").read_text())
+    scope = attempt.name.split("-", 1)[0]
+    if meta.get("scope") != scope or meta.get("id") != attempt.name:
+        raise CloseoutError(f"{attempt / 'closeout.json'} names scope {meta.get('scope')!r} and id "
+                            f"{meta.get('id')!r}, not the id's {scope!r}: it was edited", code=EXIT_BLOCKED)
+    worktrees = [Path(line.split(" ", 1)[1]).resolve() for line in
+                 _git(["worktree", "list", "--porcelain"], start).splitlines() if line.startswith("worktree ")]
+    if Path(meta.get("root", "")).resolve() not in worktrees:
+        raise CloseoutError(f"closeout.json's root {meta.get('root')} is not a worktree of this repository",
+                            code=EXIT_BLOCKED)
+    return meta
+
+
+def write_start(attempt: Path, root: Path) -> dict:
+    """The tree and the ticket plan as the close-out found them. Every plan measures from here."""
+    plan_file = root / TICKET_PLAN
+    start = {"tree": tree_state(root),
+             "ticket_plan": plan_file.read_text() if plan_file.is_file() else None}
+    atomic_json(attempt / "start.json", start)
+    return start
+
+
+def make_plan(closeout_id: str, start=".") -> tuple[dict, int]:
+    attempt = attempt_dir(closeout_id, start)
+    meta = load_meta(attempt, start)
     root = Path(meta["root"])
+    applied = attempt / "apply.json"
+    if applied.is_file() and json.loads(applied.read_text()).get("status") in ("applied", "failed"):
+        raise CloseoutError(f"steps of {closeout_id} already ran (apply.json): a new plan would measure the "
+                            "agent's scope against the close's own commits. Start a new close-out.",
+                            code=EXIT_BLOCKED)
     draft_path = attempt / "draft.json"
     try:
         draft = json.loads(draft_path.read_text())
@@ -495,12 +639,25 @@ def make_plan(closeout_id: str, start=".", *, agent_changes: list[str] | None = 
     gates = audit_gates(root, draft, meta["scope"])
     rehearsal = rehearse(root, steps, gates, draft, meta["scope"])
     problems = list(rehearsal["problems"])
-    out = out_of_scope(agent_changes or [])
+    # Scope is measured from the state the close-out started in, on every plan,
+    # whoever asks for it (finding 1): `skt closeout plan` after the agent, or
+    # apply's re-plan advice, must not forget what the agent changed.
+    begun = json.loads((attempt / "start.json").read_text()) if (attempt / "start.json").is_file() else None
+    changes = changed_since(root, begun["tree"]) if begun else []
+    out = out_of_scope(changes)
     if out:
-        problems.append(f"the agent changed paths outside bookkeeping: {', '.join(out[:8])}")
+        problems.append(f"changed outside bookkeeping since the close-out started: {', '.join(out[:8])}"
+                        f"{' …' if len(out) > 8 else ''}. The commit step would carry them. Revert them, or "
+                        "start a new close-out so its rehearsal starts from them")
+    flips = status_flips(begun.get("ticket_plan"), _read(root / TICKET_PLAN)) if begun else []
+    if flips:
+        problems.append(f"ticket status changed in {TICKET_PLAN} since the close-out started ({'; '.join(flips)}). "
+                        "A status is the close guard's input, so changing it is the owner's: revert it and "
+                        "propose it in owner_decisions (kind other)")
     problems += [f"escalation: {e.get('reason', e) if isinstance(e, dict) else e}" for e in draft.get("escalations", [])]
-    if agent_status and agent_status != "ready":
-        problems.append(f"agent: {agent_status}")
+    agent = json.loads((attempt / "agent.json").read_text()) if (attempt / "agent.json").is_file() else {}
+    if agent.get("status") and agent["status"] != "ready":
+        problems.append(f"agent: {agent['status']}")
     status = "ready" if not problems else "blocked"
     plan = {
         "id": closeout_id, "scope": meta["scope"], "target": meta["target"], "root": str(root),
@@ -508,12 +665,17 @@ def make_plan(closeout_id: str, start=".", *, agent_changes: list[str] | None = 
         "tree": tree_state(root), "steps": steps, "gates": gates, "rehearsal": rehearsal,
         "owner_decisions": draft.get("owner_decisions", []), "improvements": draft.get("improvements", []),
         "rows": draft.get("rows", []), "escalations": draft.get("escalations", []),
-        "agent_changes": agent_changes or [], "out_of_scope": out, "status": status, "problems": problems,
+        "agent_changes": changes, "out_of_scope": out, "status_flips": flips,
+        "status": status, "problems": problems,
         "written_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     plan["digest"] = plan_digest(plan)
     atomic_json(attempt / "plan.json", plan)
     return plan, EXIT_READY if status == "ready" else EXIT_BLOCKED
+
+
+def _read(path: Path) -> str | None:
+    return path.read_text() if path.is_file() else None
 
 
 def print_plan(plan: dict) -> None:
@@ -543,25 +705,72 @@ def print_plan(plan: dict) -> None:
 
 # ------------------------------------------------------------------ apply
 
-def _wait_mergeable(pr: int, head: str, root: Path, timeout: int) -> str | None:
-    """Wait until GitHub shows the pushed head and a mergeable state. None means go."""
+_GREEN = {"SUCCESS", "NEUTRAL", "SKIPPED"}
+_PENDING = {"PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED", ""}
+
+
+def checks_state(rollup) -> tuple[str, list[str]]:
+    """("green" | "pending" | "red", names) from gh's statusCheckRollup.
+
+    A CheckRun carries status and conclusion; a StatusContext carries state.
+    No checks at all is green: there is nothing to wait for.
+    """
+    pending, red = [], []
+    for check in rollup or []:
+        name = check.get("name") or check.get("context") or "?"
+        if "state" in check and "conclusion" not in check:
+            verdict = (check.get("state") or "").upper()
+        elif (check.get("status") or "").upper() != "COMPLETED":
+            verdict = "PENDING"
+        else:
+            verdict = (check.get("conclusion") or "").upper()
+        if verdict in _GREEN:
+            continue
+        (pending if verdict in _PENDING else red).append(name)
+    if red:
+        return "red", red
+    return ("pending", pending) if pending else ("green", [])
+
+
+def _wait_mergeable(pr: int, head: str, root: Path, timeout: int, allow_unstable: bool = False) -> str | None:
+    """Wait for GitHub to show the pushed head with every check finished green. None means go.
+
+    UNSTABLE means mergeable with a non-passing status, pending as well as
+    failed (finding 3): it is not a go unless the owner passed --allow-unstable,
+    and then only once no check is still running.
+    """
     deadline = time.time() + timeout
     while True:
-        view = _gh_json(["pr", "view", str(pr), "--json", PR_FIELDS], root) or {}
+        view = _gh_json(["pr", "view", str(pr), "--json", "headRefOid,mergeStateStatus,statusCheckRollup"],
+                        root) or {}
         status = view.get("mergeStateStatus")
-        if view.get("headRefOid") == head and status in ("CLEAN", "HAS_HOOKS", "UNSTABLE"):
-            return None
-        if view.get("headRefOid") == head and status in ("DIRTY", "BEHIND"):
-            return f"PR #{pr} is {status} after the push"
+        checks, names = checks_state(view.get("statusCheckRollup"))
+        if view.get("headRefOid") == head:
+            if status in ("DIRTY", "BEHIND"):
+                return f"PR #{pr} is {status} after the push"
+            if checks == "red" and not allow_unstable:
+                return f"PR #{pr}: checks failed after the push ({', '.join(names[:6])}); nothing was merged"
+            if checks == "green" and status in ("CLEAN", "HAS_HOOKS"):
+                return None
+            if checks != "pending" and status == "UNSTABLE" and allow_unstable:
+                return None
         if time.time() > deadline:
-            return (f"PR #{pr} did not become mergeable within {timeout}s "
-                    f"(head {view.get('headRefOid')}, {status}); nothing was merged")
+            hint = (" (--allow-unstable merges over non-required red checks)"
+                    if status == "UNSTABLE" and checks == "red" else "")
+            return (f"PR #{pr} did not become mergeable within {timeout}s (head {view.get('headRefOid')}, "
+                    f"{status}, checks {checks}{': ' + ', '.join(names[:6]) if names else ''}){hint}; "
+                    "nothing was merged")
         time.sleep(10)
 
 
+def _teardown_dry(step: dict) -> subprocess.CompletedProcess:
+    return _run(["skt", "ticket", "close", step["ticket"], "--dry-run"], step["cwd"])
+
+
 def apply(closeout_id: str, accept: str, decide: list[str], accept_proposals: bool, checks_timeout: int,
-          start=".") -> int:
+          start=".", allow_unstable: bool = False) -> int:
     attempt = attempt_dir(closeout_id, start)
+    load_meta(attempt, start)
     plan = json.loads((attempt / "plan.json").read_text())
     root = Path(plan["root"])
     if plan_digest(plan) != plan["digest"]:
@@ -572,8 +781,9 @@ def apply(closeout_id: str, accept: str, decide: list[str], accept_proposals: bo
                             "you are accepting (skt closeout show)", code=EXIT_BLOCKED)
     if plan["status"] != "ready":
         raise CloseoutError(f"the plan is {plan['status']}: " + "; ".join(plan["problems"]), code=EXIT_BLOCKED)
-    if (attempt / "apply.json").is_file() and json.loads((attempt / "apply.json").read_text()).get("status") == "applied":
-        raise CloseoutError("this plan was already applied", code=EXIT_BLOCKED)
+    if (attempt / "apply.json").is_file() and json.loads((attempt / "apply.json").read_text()).get("status") in (
+            "applied", "failed"):
+        raise CloseoutError("this plan already ran (apply.json); start a new close-out", code=EXIT_BLOCKED)
     # Owner decisions first: a refusal here must come before any step runs.
     choices = {}
     for item in decide:
@@ -597,11 +807,15 @@ def apply(closeout_id: str, accept: str, decide: list[str], accept_proposals: bo
     if tree_state(root) != plan["tree"]:
         drift.append("the checkout changed since the plan (HEAD or a changed/untracked file)")
     for step in plan["steps"]:
+        if step.get("body_sha256") and _hash_file(Path(step["body_file"])) != step["body_sha256"]:
+            drift.append(f"{step['id']}: {step['body_file']} is not the body the plan rehearsed")
         if step["phase"] == "remote":
             fingerprint, problems = precheck(step, root)
             if fingerprint != plan["rehearsal"]["steps"][step["id"]]["fingerprint"]:
                 drift.append(f"{step['id']}: {plan['rehearsal']['steps'][step['id']]['fingerprint']} -> {fingerprint}")
             drift += [f"{step['id']}: {p}" for p in problems]
+        if step["id"] == "teardown" and _teardown_dry(step).returncode:
+            drift.append("teardown: `skt ticket close --dry-run` no longer passes")
     for gate in plan["gates"]:
         if _run(gate["command"], root).returncode:
             drift.append(f"gate {gate['id']} no longer passes")
@@ -615,65 +829,118 @@ def apply(closeout_id: str, accept: str, decide: list[str], accept_proposals: bo
     # The teardown removes the worktree `root` may be; the ledger lives in the
     # common directory and is reached from the main worktree, which survives.
     ledger_start = main_worktree(root)
+    # The owner's dispositions are the owner's whatever the steps do next: a
+    # failure after the merge must not drop them (finding 7).
+    for item, value in decisions:
+        agent_ledger.append({"event": "disposition", "row": item.get("row", item["id"]), "value": value,
+                             "note": item.get("note", ""), "by": "closeout-apply"}, ledger_start)
     log, failed = [], None
+    try:
+        failed = _run_steps(plan, root, log, checks_timeout, allow_unstable)
+    except (OSError, subprocess.SubprocessError, AgentError) as err:
+        # Recorded, not raised: apply.json and the ledger event below must be
+        # written whatever stopped the steps (finding 8).
+        failed = {"step": log[-1]["step"] if log else None, "reason": f"{type(err).__name__}: {err}"}
+    status = "applied" if not failed else "failed"
+    # A rehearsed step failing with nothing drifted is skt's defect (#301 Goal 1);
+    # a merge held back by the PR's checks is not.
+    charge = (failed.get("charge") or "instrument") if failed else None
+    remaining = remaining_commands(plan, failed) if failed else []
+    atomic_json(attempt / "apply.json", {"status": status, "log": log, "failed": failed, "remaining": remaining,
+                                         "decisions": [[i["id"], v] for i, v in decisions]})
+    agent_ledger.append({"event": "closeout-apply", "attempt": closeout_id, "status": status,
+                         "failed": failed, "digest": plan["digest"], "charge": charge}, ledger_start)
+    seen = set()
+    for entry in log:
+        if entry["step"] in seen and "skipped" not in entry:
+            continue
+        seen.add(entry["step"])
+        print(f"{entry['step']}: {'skipped — ' + entry['skipped'] if 'skipped' in entry else 'exit ' + str(entry.get('exit'))}")
+    if failed:
+        print(f"STOPPED at {failed['step']}: {failed['reason']}", file=sys.stderr)
+        if charge == "checks":
+            print("Stopped by the PR's checks, not by skt: the steps before the merge ran.", file=sys.stderr)
+        else:
+            print("A rehearsed step failed with no drift detected: recorded against skt (instrument). "
+                  "The steps before it ran.", file=sys.stderr)
+        if remaining:
+            print("Left to run, in order, once the cause is dealt with:", file=sys.stderr)
+            for line in remaining:
+                print(f"  {line}", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"close-out {closeout_id} applied")
+    return EXIT_READY
+
+
+def remaining_commands(plan: dict, failed: dict) -> list[str]:
+    """The commands of the failed step and every step after it, as the parent would type them."""
+    ids = [step["id"] for step in plan["steps"]]
+    if failed.get("step") not in ids:
+        return []
+    out = []
+    for step in plan["steps"][ids.index(failed["step"]):]:
+        prefix = f"(cd {step['cwd']} && " if step["cwd"] != "." else ""
+        for argv in step["commands"]:
+            text = " ".join(shlex.quote(a) if a != "{HEAD}" else "$(git rev-parse HEAD)" for a in argv)
+            out.append(f"{prefix}{text}{')' if prefix else ''}")
+    return out
+
+
+def _run_steps(plan: dict, root: Path, log: list, checks_timeout: int, allow_unstable: bool) -> dict | None:
+    """Run the plan's steps in order; the first failure, or None."""
     for step in plan["steps"]:
         cwd = root if step["cwd"] == "." else Path(step["cwd"])
+        rehearsed = plan["rehearsal"]["steps"].get(step["id"], {})
         if step["id"] == "issue-close":
             view = _gh_json(["issue", "view", str(step["issue"]), "--json", "state"], root) or {}
             if view.get("state") == "CLOSED":
                 log.append({"step": step["id"], "skipped": "already closed (a Closes # merge did it)"})
                 continue
         if step.get("merge"):
-            head = _git(["rev-parse", "HEAD"], root)
-            waited = _wait_mergeable(step["pr"], head, root, checks_timeout)
+            waited = _wait_mergeable(step["pr"], _git(["rev-parse", "HEAD"], root), root, checks_timeout,
+                                     allow_unstable)
             if waited:
-                failed = {"step": step["id"], "reason": waited}
-                break
-        head_before = _git(["rev-parse", "HEAD"], root)
+                # CI that starts after the push cannot be rehearsed, and a red
+                # check is a catch, not skt's defect (manual test, #302).
+                return {"step": step["id"], "reason": waited, "charge": "checks"}
+        if step["id"] == "teardown":
+            # Its rehearsal ran before the commit and push: check again on the
+            # state it now runs in, and remove nothing unless it still passes.
+            dry = _teardown_dry(step)
+            log.append({"step": step["id"], "argv": ["skt", "ticket", "close", step["ticket"], "--dry-run"],
+                        "exit": dry.returncode, "output": _output(dry)})
+            if dry.returncode:
+                return {"step": step["id"], "reason": "`skt ticket close --dry-run` refused just before the "
+                        "teardown; nothing was removed", "output": _output(dry)}
+        if step["id"] == "sweep":
+            dry = _run(["skt", "ticket", "sweep"], cwd)
+            extra = sorted(set(would_remove(dry.stdout)) - set(rehearsed.get("would_remove") or []))
+            if dry.returncode or extra:
+                return {"step": step["id"], "reason": "the sweep would remove what its rehearsal did not show; "
+                        "nothing was swept", "extra": extra, "output": _output(dry)}
+        head_before = _git(["rev-parse", "HEAD"], root) if step.get("commit") else None
         for argv in step["commands"]:
-            argv = [_git(["rev-parse", "HEAD"], root) if a == "{HEAD}" else a for a in argv]
+            if "{HEAD}" in argv:
+                head = _git(["rev-parse", "HEAD"], root)
+                argv = [head if a == "{HEAD}" else a for a in argv]
             if argv[:2] == ["git", "commit"] and not _git(["status", "--porcelain"], root):
                 continue
             done = _run(argv, cwd)
             log.append({"step": step["id"], "argv": argv, "exit": done.returncode, "output": _output(done)})
             if done.returncode:
-                failed = {"step": step["id"], "reason": f"exit {done.returncode}", "output": _output(done)}
-                break
-        if failed:
-            break
-        rehearsed = plan["rehearsal"]["steps"].get(step["id"], {}).get("committed")
-        if step.get("commit") and rehearsed is not None:
+                return {"step": step["id"], "reason": f"exit {done.returncode}", "output": _output(done)}
+        if step.get("commit"):
             committed = sorted(filter(None, _git(["diff", "--name-only", "--no-renames", head_before, "HEAD"],
                                                  root).splitlines()))
-            if committed != rehearsed:
-                failed = {"step": step["id"], "reason": "the commit holds different files from the rehearsal; "
-                          "stopped before anything left this machine",
-                          "rehearsed": rehearsed, "committed": committed}
-                break
+            if committed != rehearsed.get("committed", []):
+                return {"step": step["id"], "reason": "the commit holds different files from the rehearsal; "
+                        "stopped before anything left this machine",
+                        "rehearsed": rehearsed.get("committed", []), "committed": committed}
         if step.get("merge"):
             merged = _gh_json(["pr", "view", str(step["pr"]), "--json", "state"], root) or {}
             if merged.get("state") != "MERGED":
-                failed = {"step": step["id"], "reason": f"gh reported success but the PR is {merged.get('state')}"}
-                break
-    for item, value in decisions if not failed else []:
-        agent_ledger.append({"event": "disposition", "row": item.get("row", item["id"]), "value": value,
-                             "note": item.get("note", ""), "by": "closeout-apply"}, ledger_start)
-    status = "applied" if not failed else "failed"
-    atomic_json(attempt / "apply.json", {"status": status, "log": log, "failed": failed,
-                                         "decisions": [[i["id"], v] for i, v in decisions]})
-    agent_ledger.append({"event": "closeout-apply", "attempt": closeout_id, "status": status,
-                         "failed": failed, "digest": plan["digest"],
-                         # A rehearsed step failing with nothing drifted is skt's defect (#301 Goal 1).
-                         "charge": "instrument" if failed else None}, ledger_start)
-    for entry in log:
-        print(f"{entry['step']}: {'skipped — ' + entry['skipped'] if 'skipped' in entry else 'exit ' + str(entry['exit'])}")
-    if failed:
-        print(f"FAILED at {failed['step']}: {failed['reason']}", file=sys.stderr)
-        print("A rehearsed step failed with no drift detected: recorded against skt (instrument). "
-              "Steps before it ran; read apply.json before continuing by hand.", file=sys.stderr)
-        return EXIT_FAILED
-    print(f"close-out {closeout_id} applied")
-    return EXIT_READY
+                return {"step": step["id"], "reason": f"gh reported success but the PR is {merged.get('state')}"}
+    return None
 
 
 # ------------------------------------------------------------------ the agent
@@ -721,6 +988,8 @@ WHAT YOU MUST NOT DO
 - Do not push, merge, edit or close anything on GitHub. `gh ... view` is fine.
 - Do not run `skt agent dispose` or write a disposition value into
   deferred_findings.yaml. Those are the owner's: propose them in owner_decisions.
+- Do not change a ticket's `status` in ticket_plan.yaml, either way. A status
+  is what the close guard reads; a wrong one is an owner decision (kind other).
 - No setup (install, build, bootstrap, login), no background work, no timers.
 - Never ask for a guard-weakening flag (--force, --accept-new, --allow-open,
   --no-promote-current). If a close needs one, that is an escalation.
@@ -821,6 +1090,7 @@ def new_closeout(scope, target, root: Path, start=".") -> tuple[str, Path]:
     attempt = state / closeout_id
     attempt.mkdir()
     atomic_json(attempt / "closeout.json", {"id": closeout_id, "scope": scope, "target": target, "root": str(root)})
+    write_start(attempt, root)
     return closeout_id, attempt
 
 
@@ -877,7 +1147,7 @@ def _run_agent(args) -> int:
         return EXIT_READY
     settings = plan["settings"]
     binary = find_meta_harness(settings["meta_harness"])
-    start = tree_state(root)
+    start = json.loads((attempt / "start.json").read_text())["tree"]
     print(f"closeout: {closeout_id}: sending the brief to {settings['model']} (profile {plan['profile'] or 'none'})",
           file=sys.stderr)
     try:
@@ -894,8 +1164,10 @@ def _run_agent(args) -> int:
     out = out_of_scope(changes)
     if out:
         errors.append(f"changed paths outside bookkeeping: {', '.join(out[:8])}")
+    atomic_json(attempt / "agent.json", {"status": status, "changes": changes,
+                                         "episode_outcome": episode.get("outcome")})
     try:
-        result, code = make_plan(closeout_id, agent_changes=changes, agent_status=status)
+        result, code = make_plan(closeout_id)
     except CloseoutError as err:
         result, code = {"status": "incomplete", "problems": [str(err)], "rows": []}, EXIT_INCOMPLETE
     rows = [{**row, "id": f"CLOSEOUT-{closeout_id}-{n}"} for n, row in enumerate(result.get("rows") or [], 1)
@@ -940,6 +1212,8 @@ def add_parser(sub) -> None:
                      help="the owner accepts every proposed disposition as proposed")
     run.add_argument("--checks-timeout", type=int, default=1800,
                      help="seconds to wait for the PR to become mergeable after the push (default 1800)")
+    run.add_argument("--allow-unstable", action="store_true",
+                     help="the owner merges over non-required red checks (UNSTABLE); never over running ones")
     closeout.set_defaults(closeout_command=command)
 
 
@@ -972,7 +1246,8 @@ def command(args) -> int:
                 print(f"{path.name}\t{status}")
             return EXIT_READY
         if verb == "apply":
-            return apply(args.id, args.accept, args.decide, args.accept_proposals, args.checks_timeout)
+            return apply(args.id, args.accept, args.decide, args.accept_proposals, args.checks_timeout,
+                         allow_unstable=args.allow_unstable)
     except (AgentError, OSError, ValueError) as err:
         print(f"closeout: {err}", file=sys.stderr)
         return getattr(err, "code", EXIT_USAGE)

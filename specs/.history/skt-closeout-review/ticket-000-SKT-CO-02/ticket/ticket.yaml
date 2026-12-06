@@ -1,0 +1,121 @@
+{
+  "current_dir": null,
+  "desired_dir": "desired",
+  "promotion": {
+    "close_command": "tla-spec-dev --spec-root specs close ticket SKT-CO-02",
+    "on_close": "promote ticket desired/ onto project current/ (removing only seeded paths this ticket dropped, preserving unseeded current-only paths) and merge Test Graph artifacts into project specs/",
+    "worktree": "deferred"
+  },
+  "results_dir": "results",
+  "schema_version": "tla-spec-dev.ticket-workflow.v1",
+  "seed_manifest": {
+    "desired": [
+      "MC.cfg",
+      "MCsmall.cfg",
+      "README.md",
+      "TlaSpecDevCli.tla",
+      "adapter_case_runtime.py",
+      "case_adapters.toml",
+      "production_adapters.py",
+      "spec_manifest.yaml",
+      "tests/test_tla_spec_dev_analyze_adapter.py",
+      "tests/test_tla_spec_dev_binding_reconciliation.py",
+      "tests/test_tla_spec_dev_budgets_adapter.py",
+      "tests/test_tla_spec_dev_case_execution_run.py",
+      "tests/test_tla_spec_dev_cli_adapter.py",
+      "tests/test_tla_spec_dev_close_dry_run_adapter.py",
+      "tests/test_tla_spec_dev_close_promotion_adapter.py",
+      "tests/test_tla_spec_dev_complexity_ledger_adapter.py",
+      "tests/test_tla_spec_dev_corpus_adapter.py",
+      "tests/test_tla_spec_dev_effect_conformance_adapter.py",
+      "tests/test_tla_spec_dev_generation_adapter.py",
+      "tests/test_tla_spec_dev_run_adapter.py",
+      "tests/test_tla_spec_dev_scaffold_adapter.py",
+      "tests/test_tla_spec_dev_skill_feedback_adapter.py",
+      "tests/test_tla_spec_dev_test_graph_adapter.py",
+      "tests/test_tla_spec_dev_ticket_adapter.py",
+      "tests/test_tla_spec_dev_update_ticket_adapter.py"
+    ],
+    "desired_sha256": {
+      "MC.cfg": "004e2b70d1e7a7c497413dad854733721ff99d3ae77dbf5e54ad5897f1fb7c87",
+      "MCsmall.cfg": "cf0abec3c5b88a8f689d6dd43e3e2acb518abb2998b56030c0ae88bacf884590",
+      "README.md": "2732d1f5ff821030e95c63da09e2fe2bbf6ffd936d79384dc01afed0fedb70a4",
+      "TlaSpecDevCli.tla": "55f88871c8e496deced12f1e547123844271612c5351b1c4a24f52f1166fd0f4",
+      "adapter_case_runtime.py": "4c4c7b68af129027ce4da9e7c7962911b34226a0c69988a19d243694129dbb16",
+      "case_adapters.toml": "2b8dc62c414129906c5cbe01c03eb6f9ab0d8d4c061524451b488646b9f5a483",
+      "production_adapters.py": "ab830e0ecbab5ecab6e34e01c97dd88e786d70e13c6bd97c0b03ada0ae4f1c17",
+      "spec_manifest.yaml": "bc4ac272be470dc943f35b0dbfe1fb9e68e9008b056cc2ac112d50019c92d847",
+      "tests/test_tla_spec_dev_analyze_adapter.py": "86f6dff4add183b551c602e06a75320cbf472b841b623e36698be8dbed6072ff",
+      "tests/test_tla_spec_dev_binding_reconciliation.py": "2327e1bdbaa087d00b044c72ea59c1b2716f6e260c0bb5b46b2efeca272336ba",
+      "tests/test_tla_spec_dev_budgets_adapter.py": "25ff87e79d47dd685f9e3779480616a5fb9882bbd26e215f430d5fd9f0fd7370",
+      "tests/test_tla_spec_dev_case_execution_run.py": "96eaedf220a40e7d037930a6bab7e31447cb0f9e083beabd1cd4d0850eb6c26e",
+      "tests/test_tla_spec_dev_cli_adapter.py": "bd19bbae0febb15b8b0df13b65d7bea02b9b129e5f28bc42b48a18a42d4ab23e",
+      "tests/test_tla_spec_dev_close_dry_run_adapter.py": "4467e66929f143c8097e23ccc068f4a1880b3cd38c2452cbc22f057b41c2c564",
+      "tests/test_tla_spec_dev_close_promotion_adapter.py": "3dae283ee1c3b51f550ab154a0d3e87bc5103f19fb16f30c0b6da1f73be70cfb",
+      "tests/test_tla_spec_dev_complexity_ledger_adapter.py": "be9bc860dfae29a4fe1529870fa62f9e6fcc41ecf7ed5fd31c9fd01443d8efa1",
+      "tests/test_tla_spec_dev_corpus_adapter.py": "f9961b98e7a528f0c63271846e7681939e8564dd4042a6531cd249ddfd5cf283",
+      "tests/test_tla_spec_dev_effect_conformance_adapter.py": "0e3d2243130be2a75e5368bec1d5e1a5b6bdc7213e1226dda8bb8070e51f3f2d",
+      "tests/test_tla_spec_dev_generation_adapter.py": "a9a2ac6ba72d5de0518f991bb176241461c4d48ed5faed6e2d76c171957270e8",
+      "tests/test_tla_spec_dev_run_adapter.py": "14bdb4941d3efc98395361bd1ae5653cf30810cd1f1da9df7eee3514331969c4",
+      "tests/test_tla_spec_dev_scaffold_adapter.py": "7d79ca9fee0d900438b73066ac3a2052d4cb91353adfbcfe5258c6c07172083e",
+      "tests/test_tla_spec_dev_skill_feedback_adapter.py": "db46090814e7ceca7e1ea8fcb7794fbb3f85a06ea6cd4756fdf1aca29a48a0ca",
+      "tests/test_tla_spec_dev_test_graph_adapter.py": "6f4d416a8038404e3fda68084b277f9dcdf53926fbbb859ad786c88961170e98",
+      "tests/test_tla_spec_dev_ticket_adapter.py": "1cb9181809308a48e61cfdea2244a44ca7bc492bb6b61b03375cd37feb0d82f3",
+      "tests/test_tla_spec_dev_update_ticket_adapter.py": "68de9e77b4b7e2bb698ed6a9683b873dfd1515819fccc663ef7bd6c86f988510"
+    },
+    "excluded": [
+      "tests/test_current_ticket_workflow.py"
+    ],
+    "note": "Paths seeded from project current/ into this ticket workspace. Promotion may remove a project current/ path only if it appears here and the ticket dropped it; paths absent from this list were never offered to the ticket and are preserved.",
+    "source": "/Users/hayde/IdeaProjects/tla-spec-dev/specs/current"
+  },
+  "source_current": "/Users/hayde/IdeaProjects/tla-spec-dev/specs/current",
+  "source_project_desired": "/Users/hayde/IdeaProjects/tla-spec-dev/specs/desired_program_model",
+  "status": "active",
+  "testgraph_dir": "testgraph",
+  "ticket": {
+    "acceptance": {
+      "assertions": [
+        "The production slice refines to the current model.",
+        "The current model advances toward the desired model."
+      ],
+      "commands": [
+        "python scripts/run_tlc_or_project_specific_check.py"
+      ],
+      "evidence": []
+    },
+    "current_increment": {
+      "adapters": [
+        "ReplaceWithAdapter"
+      ],
+      "graph_after_unit_pass": [
+        "replace.with.graph.node"
+      ],
+      "model_actions": [
+        "ReplaceWithDesiredAction"
+      ],
+      "model_state": [
+        "replace_with_state_field"
+      ],
+      "unit_tests": [
+        "pytest specs/current/tests"
+      ]
+    },
+    "depends_on": [],
+    "desired_actions": [
+      "ReplaceWithDesiredAction"
+    ],
+    "id": "SKT-CO-02",
+    "implementation_scope": [
+      "Replace with implementation surfaces"
+    ],
+    "objective": "Describe the behavior change in program terms. Name the resource or state boundary that must become true, not only the implementation file.",
+    "status": "next",
+    "title": "DryRunCloseIsFaithful: the dry run's verdict is CloseTicket's enabling condition"
+  },
+  "ticket_dir": "/Users/hayde/IdeaProjects/tla-spec-dev/specs/tickets/SKT-CO-02",
+  "ticket_id": "SKT-CO-02",
+  "ticket_index": 0,
+  "ticket_plan": "/Users/hayde/IdeaProjects/tla-spec-dev/specs/desired_program_model/ticket_plan.yaml",
+  "ticket_root": "/Users/hayde/IdeaProjects/tla-spec-dev/specs/tickets"
+}

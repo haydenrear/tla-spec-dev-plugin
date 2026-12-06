@@ -1,0 +1,158 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 115 and seed 189016930901644852 with 8 workers on 10 cores with 14564MB heap and 64MB offheap memory [pid: 53953] (Mac OS X 27.2.1 aarch64, Oracle Corporation 21 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /private/tmp/claude-501/s/475347702451/scratchpad/falsify/TlaSpecDevCli.tla
+Parsing file /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/Naturals.tla
+Parsing file /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/FiniteSets.tla
+Parsing file /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/TLC.tla
+Parsing file /private/var/folders/b7/rsz3g6wn4hg8zl2bwmdx61q00000gn/T/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module TlaSpecDevCli
+Starting... (2026-12-06 12:15:57)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-06 12:15:57.
+Error: Action property DryRunCloseIsFaithful is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ setup_phase = 0
+/\ skt_answer = [epic_named |-> FALSE, epic_unique |-> FALSE, membership_claim |-> FALSE, membership_joined |-> FALSE, verdict_current |-> FALSE, surfaces_measured |-> FALSE, sweep_planned |-> FALSE, containment_known |-> FALSE]
+/\ complexity_gate = "unknown"
+/\ lastCommand = "Init"
+/\ ticket_state = (cli_entrypoint :> 0)
+/\ spec_root = NoRoot
+/\ result = [reason |-> NoReason, accepted |-> TRUE, next |-> "BuildSkillCli"]
+/\ effect_conformance = "unknown"
+/\ corpus_gate = "unknown"
+
+State 2: <BuildSkillCli line 264, col 3 to line 272, col 51 of module TlaSpecDevCli>
+/\ setup_phase = 1
+/\ skt_answer = [epic_named |-> FALSE, epic_unique |-> FALSE, membership_claim |-> FALSE, membership_joined |-> FALSE, verdict_current |-> FALSE, surfaces_measured |-> FALSE, sweep_planned |-> FALSE, containment_known |-> FALSE]
+/\ complexity_gate = "unknown"
+/\ lastCommand = "BuildSkillCli"
+/\ ticket_state = (cli_entrypoint :> 0)
+/\ spec_root = NoRoot
+/\ result = [reason |-> NoReason, accepted |-> TRUE, next |-> "InstallLocalCli"]
+/\ effect_conformance = "unknown"
+/\ corpus_gate = "unknown"
+
+State 3: <InstallLocalCli line 289, col 3 to line 297, col 51 of module TlaSpecDevCli>
+/\ setup_phase = 2
+/\ skt_answer = [epic_named |-> FALSE, epic_unique |-> FALSE, membership_claim |-> FALSE, membership_joined |-> FALSE, verdict_current |-> FALSE, surfaces_measured |-> FALSE, sweep_planned |-> FALSE, containment_known |-> FALSE]
+/\ complexity_gate = "unknown"
+/\ lastCommand = "InstallLocalCli"
+/\ ticket_state = (cli_entrypoint :> 0)
+/\ spec_root = NoRoot
+/\ result = [ reason |-> NoReason,
+  accepted |-> TRUE,
+  next |-> "tla-spec-dev scaffold project" ]
+/\ effect_conformance = "unknown"
+/\ corpus_gate = "unknown"
+
+State 4: <ScaffoldProject line 305, col 3 to line 314, col 51 of module TlaSpecDevCli>
+/\ setup_phase = 3
+/\ skt_answer = [epic_named |-> FALSE, epic_unique |-> FALSE, membership_claim |-> FALSE, membership_joined |-> FALSE, verdict_current |-> FALSE, surfaces_measured |-> FALSE, sweep_planned |-> FALSE, containment_known |-> FALSE]
+/\ complexity_gate = "unknown"
+/\ lastCommand = "tla-spec-dev scaffold project"
+/\ ticket_state = (cli_entrypoint :> 0)
+/\ spec_root = default_specs
+/\ result = [reason |-> NoReason, accepted |-> TRUE, next |-> "RecordBudgets"]
+/\ effect_conformance = "unknown"
+/\ corpus_gate = "unknown"
+
+State 5: <RecordBudgets line 326, col 3 to line 335, col 51 of module TlaSpecDevCli>
+/\ setup_phase = 4
+/\ skt_answer = [epic_named |-> FALSE, epic_unique |-> FALSE, membership_claim |-> FALSE, membership_joined |-> FALSE, verdict_current |-> FALSE, surfaces_measured |-> FALSE, sweep_planned |-> FALSE, containment_known |-> FALSE]
+/\ complexity_gate = "unknown"
+/\ lastCommand = "RecordBudgets"
+/\ ticket_state = (cli_entrypoint :> 0)
+/\ spec_root = default_specs
+/\ result = [ reason |-> NoReason,
+  accepted |-> TRUE,
+  next |-> "tla-spec-dev scaffold workflow" ]
+/\ effect_conformance = "unknown"
+/\ corpus_gate = "unknown"
+
+State 6: <ScaffoldWorkflow line 343, col 3 to line 352, col 51 of module TlaSpecDevCli>
+/\ setup_phase = 5
+/\ skt_answer = [epic_named |-> FALSE, epic_unique |-> FALSE, membership_claim |-> FALSE, membership_joined |-> FALSE, verdict_current |-> FALSE, surfaces_measured |-> FALSE, sweep_planned |-> FALSE, containment_known |-> FALSE]
+/\ complexity_gate = "unknown"
+/\ lastCommand = "tla-spec-dev scaffold workflow"
+/\ ticket_state = (cli_entrypoint :> 0)
+/\ spec_root = default_specs
+/\ result = [ reason |-> NoReason,
+  accepted |-> TRUE,
+  next |-> "tla-spec-dev open ticket <ticket>" ]
+/\ effect_conformance = "unknown"
+/\ corpus_gate = "unknown"
+
+State 7: <OpenTicket line 360, col 3 to line 374, col 51 of module TlaSpecDevCli>
+/\ setup_phase = 5
+/\ skt_answer = [epic_named |-> FALSE, epic_unique |-> FALSE, membership_claim |-> FALSE, membership_joined |-> FALSE, verdict_current |-> FALSE, surfaces_measured |-> FALSE, sweep_planned |-> FALSE, containment_known |-> FALSE]
+/\ complexity_gate = "unknown"
+/\ lastCommand = "tla-spec-dev open ticket"
+/\ ticket_state = (cli_entrypoint :> 1)
+/\ spec_root = default_specs
+/\ result = [ reason |-> NoReason,
+  accepted |-> TRUE,
+  next |-> "Update ticket desired TLA+ first" ]
+/\ effect_conformance = "unknown"
+/\ corpus_gate = "unknown"
+
+State 8: <UpdateTicketDesired line 382, col 3 to line 391, col 51 of module TlaSpecDevCli>
+/\ setup_phase = 5
+/\ skt_answer = [epic_named |-> FALSE, epic_unique |-> FALSE, membership_claim |-> FALSE, membership_joined |-> FALSE, verdict_current |-> FALSE, surfaces_measured |-> FALSE, sweep_planned |-> FALSE, containment_known |-> FALSE]
+/\ complexity_gate = "unknown"
+/\ lastCommand = "UpdateTicketDesired"
+/\ ticket_state = (cli_entrypoint :> 2)
+/\ spec_root = default_specs
+/\ result = [ reason |-> NoReason,
+  accepted |-> TRUE,
+  next |-> "Implement ticket and update current" ]
+/\ effect_conformance = "unknown"
+/\ corpus_gate = "unknown"
+
+State 9: <UpdateTicketCurrent line 398, col 3 to line 407, col 51 of module TlaSpecDevCli>
+/\ setup_phase = 5
+/\ skt_answer = [epic_named |-> FALSE, epic_unique |-> FALSE, membership_claim |-> FALSE, membership_joined |-> FALSE, verdict_current |-> FALSE, surfaces_measured |-> FALSE, sweep_planned |-> FALSE, containment_known |-> FALSE]
+/\ complexity_gate = "unknown"
+/\ lastCommand = "UpdateTicketCurrent"
+/\ ticket_state = (cli_entrypoint :> 3)
+/\ spec_root = default_specs
+/\ result = [ reason |-> NoReason,
+  accepted |-> TRUE,
+  next |-> "tla-spec-dev run spec-unit-tests" ]
+/\ effect_conformance = "unknown"
+/\ corpus_gate = "unknown"
+
+State 10: <RunSpecUnitTests line 549, col 3 to line 595, col 48 of module TlaSpecDevCli>
+/\ setup_phase = 5
+/\ skt_answer = [epic_named |-> FALSE, epic_unique |-> FALSE, membership_claim |-> FALSE, membership_joined |-> FALSE, verdict_current |-> FALSE, surfaces_measured |-> FALSE, sweep_planned |-> FALSE, containment_known |-> FALSE]
+/\ complexity_gate = "unknown"
+/\ lastCommand = "tla-spec-dev run spec-unit-tests"
+/\ ticket_state = (cli_entrypoint :> 4)
+/\ spec_root = default_specs
+/\ result = [ reason |-> NoReason,
+  accepted |-> TRUE,
+  next |-> "tla-spec-dev close ticket <ticket>" ]
+/\ effect_conformance = "clean"
+/\ corpus_gate = "pass"
+
+State 11: <CloseTicketDryRun line 710, col 3 to line 723, col 51 of module TlaSpecDevCli>
+/\ setup_phase = 5
+/\ skt_answer = [epic_named |-> FALSE, epic_unique |-> FALSE, membership_claim |-> FALSE, membership_joined |-> FALSE, verdict_current |-> FALSE, surfaces_measured |-> FALSE, sweep_planned |-> FALSE, containment_known |-> FALSE]
+/\ complexity_gate = "unknown"
+/\ lastCommand = "tla-spec-dev close ticket --dry-run"
+/\ ticket_state = (cli_entrypoint :> 4)
+/\ spec_root = default_specs
+/\ result = [ reason |-> NoReason,
+  accepted |-> TRUE,
+  next |-> "Run the same close without --dry-run" ]
+/\ effect_conformance = "clean"
+/\ corpus_gate = "pass"
+
+82325 states generated, 10117 distinct states found, 5733 states left on queue.
+The depth of the complete state graph search is 11.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 26 and the 95th percentile is 12).
+Finished in 00s at (2026-12-06 12:15:57)

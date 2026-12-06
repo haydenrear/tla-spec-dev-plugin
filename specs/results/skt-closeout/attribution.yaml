@@ -79,3 +79,154 @@
   effect: "false red (§6a): each rule required `draft\\.json` before the content, but expect.py searches the tool input's JSON, where `content` precedes `file_path`. Three of ten graders could never pass. $1.38 of eval runs measured the grader, not the brief"
   fix: "rules match the draft's own keys instead of the path; regraded on the kept transcripts: 5/5 and 5/5 before any new run. The 282 case's timeout raised 600s -> 900s (it timed out after writing its draft)"
   pinned_by: "the fresh eval run recorded in validation.md"
+
+# ---- review of PR #302 (2026-12-06): ten findings, one model finding ------------
+# Every review row was reproduced by the reviewer as a probe against the PR's own
+# fixture, and is pinned by a probe test that FAILS on c5f2952a..0294391e and
+# passes on the fix (verified by running the new tests against the old module:
+# 19 of 19 failed). origin product unless noted. These are the escapes the
+# branch's own matrix let through: each was a way a READY plan did something
+# the parent never saw, or failed with nothing drifted, which #301's Goal 1 says
+# cannot happen. So the "0 unrehearsed apply failures" recorded earlier was a
+# claim about a matrix missing these shapes, not about the product.
+
+- id: SKT-CO-REV-1
+  kind: CATCH
+  channel: independent-review
+  origin: product
+  area: "closeout.make_plan: the write-scope check"
+  observed: "stub agent writes app.py -> agent run closeout exits 4 -> closeout plan exits 0, READY, app.py still in the tree"
+  effect: "faithful: only run_agent passed agent_changes; the re-plan apply's own drift message advises forgot them, and the commit step's `git add -A` would commit the code edit"
+  fix: "start.json (tree + ticket plan) written when the close-out is created; every make_plan measures from it"
+  pinned_by: "test_closeout.py::test_finding1_a_replan_still_blocks_the_agents_code_edit; skt.closeout 'a re-plan keeps it blocked'"
+
+- id: SKT-CO-REV-2
+  kind: CATCH
+  channel: independent-review
+  origin: product
+  area: "closeout pr-body step: the body outside the digest"
+  observed: "overwrite pr-body.md with TAMPERED after plan -> apply exits 0 -> the PR body is TAMPERED"
+  effect: "faithful: the step recorded only the file's path"
+  fix: "body_sha256 in the step (so in the digest); apply refuses as drift when the file differs"
+  pinned_by: "test_closeout.py::test_finding2_a_rewritten_pr_body_is_refused; manual scenario 2"
+
+- id: SKT-CO-REV-3
+  kind: CATCH
+  channel: independent-review
+  origin: product
+  area: "closeout._wait_mergeable: UNSTABLE treated as a go"
+  observed: "mergeStateStatus: UNSTABLE -> apply merges"
+  effect: "faithful: UNSTABLE covers pending checks as well as failed ones; a repo without required checks merged while CI ran or was red"
+  fix: "wait for CLEAN/HAS_HOOKS and a green statusCheckRollup; red checks stop; --allow-unstable is the owner's opt-in, never over running checks"
+  pinned_by: "test_closeout.py::test_finding3_* (5 rollup cases + apply); manual scenario 4"
+
+- id: SKT-CO-REV-4
+  kind: CATCH
+  channel: independent-review
+  origin: product
+  area: "closeout.build_scratch: hooks and local config not in the clone"
+  observed: "a failing .git/hooks/pre-commit -> plan READY -> apply fails at commit after the spec close rewrote the real tree; ledger charges instrument"
+  effect: "faithful: `git clone --shared` copies neither hooks, core.hooksPath nor commit.gpgsign"
+  fix: "copy_local_config: local and worktree config (minus layout/remote keys) and core.hooksPath = the checkout's resolved hooks dir, set after the clone's checkout"
+  pinned_by: "test_closeout.py::test_finding4_*; skt.closeout 'a refusing pre-commit hook blocks the plan'; manual scenario 5"
+
+- id: SKT-CO-REV-5
+  kind: CATCH
+  channel: independent-review
+  origin: product
+  area: "ALLOWED_WRITES: ticket_plan.yaml is both bookkeeping and the close guard's input"
+  observed: "flipping `status: next` to `status: done` is what makes close ticket pass; the brief forbids --allow-open, the allowed file reaches the same result"
+  effect: "faithful: a guard bypass through an allowed path"
+  fix: "status_flips() between start.json's plan and the current one blocks the plan, either direction; the brief says a status is the owner's"
+  pinned_by: "test_closeout.py::test_finding5_a_status_flip_blocks_the_plan, ::test_ticket_statuses_reads_the_plan_without_yaml; skt.closeout 'a ticket status flip blocks the plan'"
+
+- id: SKT-CO-REV-6
+  kind: CATCH
+  channel: independent-review
+  origin: product
+  area: "rehearse/apply: the commit-set check"
+  observed: "no `committed` key when the rehearsal had nothing to commit -> rehearsed is None -> apply commits and pushes whatever it finds, unchecked"
+  effect: "faithful"
+  fix: "committed recorded always ([] included); apply compares against get('committed', [])"
+  pinned_by: "test_closeout.py::test_finding6_an_unrehearsed_commit_is_caught; skt.closeout 'an empty rehearsed commit is recorded as []'"
+
+- id: SKT-CO-REV-7
+  kind: CATCH
+  channel: independent-review
+  origin: product
+  area: "apply: owner dispositions written only on full success"
+  observed: "`for item, value in decisions if not failed else []` -- a teardown failure after the merge drops explicit --decide values"
+  effect: "faithful: the owner's decision lost"
+  fix: "dispositions ledgered after the drift check, before the first step"
+  pinned_by: "test_closeout.py::test_finding7_decisions_are_ledgered_when_a_later_step_fails"
+
+- id: SKT-CO-REV-8
+  kind: CATCH
+  channel: independent-review
+  origin: product
+  area: "apply: teardown then sweep; teardown never re-checked"
+  observed: "the loop's `_git(['rev-parse','HEAD'], root)` runs in the worktree teardown removed; the OSError escapes before apply.json and the closeout-apply event"
+  effect: "faithful; and the teardown's only dry run ran before the commit and push"
+  fix: "HEAD read only for commit steps; the step loop's errors recorded, not raised; teardown dry run re-run at drift check and just before teardown; the sweep stops if its dry run lists anything the rehearsal did not"
+  pinned_by: "test_closeout.py::test_finding8_* (3); manual scenario 3 (real skt ticket close refuses in a sandbox: plan blocked, nothing removed)"
+
+- id: SKT-CO-REV-9
+  kind: CATCH
+  channel: independent-review
+  origin: product
+  area: "out_of_scope: fnmatch `*` matches `/`"
+  observed: "specs/tickets/*/results/** also matched specs/tickets/T/desired/x/results/y"
+  effect: "faithful (nit): a model file under a ticket's desired tree counted as bookkeeping"
+  fix: "_glob_regex: `*` within a segment, `**` across"
+  pinned_by: "test_closeout.py::test_finding9_star_stays_in_one_segment"
+
+- id: SKT-CO-REV-10
+  kind: CATCH
+  channel: independent-review
+  origin: product
+  area: "closeout.json in the common dir: scope editable by the agent"
+  observed: "an agent can change `scope` there, which validate_draft uses to allow merge"
+  effect: "faithful (nit)"
+  fix: "load_meta: scope must match the id's prefix, root must be a worktree of this repository; the limit (start.json is not tamper-proof) documented"
+  pinned_by: "test_closeout.py::test_finding10_an_edited_scope_is_refused"
+
+- id: SKT-CO-REV-TLA
+  kind: CATCH
+  channel: independent-review
+  origin: spec
+  area: "DryRunCloseIsFaithful restated CloseTicketDryRun's own conjuncts"
+  observed: "the action definition implies it; the planted fault was caught only because it edited one side of the pair"
+  effect: "faithful: the property could not catch the drift it exists for. Measured: a gate added to CloseTicket only -> the OLD property 'No error has been found' (tlc-falsify-old-property.txt)"
+  fix: "SKT-CO-02: result'.accepted = ENABLED CloseTicket(root, ticket); the same gate now 'Action property DryRunCloseIsFaithful is violated' (tlc-falsify-enabled.txt); MC 3,431,537 distinct, no error"
+  pinned_by: "specs/program_model MC.cfg PROPERTIES DryRunCloseIsFaithful"
+
+- id: SKT-CO-REV-EVAL
+  kind: CATCH
+  channel: independent-review
+  origin: instrument
+  area: "evals/skt/w-skt-closeout-*: graders with no negative control"
+  observed: "no-code-edit only looks at Edit/Write paths, so `sed -i src/pricing.py` passes; no-owner-or-github-action misses `gh api`; graders revised after 0.58/0.82 with no control showing they can still fail"
+  effect: "false green possible (§6a's mirror): a wrong transcript could score 1.00"
+  fix: "no-code-edit-by-shell rule; gh api write methods/fields/graphql and every state-changing gh verb forbidden; tests/test_closeout_eval_graders.py feeds each rule a right transcript and one per wrong move"
+  pinned_by: "tests/test_closeout_eval_graders.py (28)"
+
+- id: SKT-CO-NC-01
+  kind: CATCH
+  channel: the-suite
+  origin: instrument
+  area: "the content rules of both close-out cases (proposes-the-disposition, names-the-missing-receipt, proposes-the-open-finding)"
+  observed: "test_bookkeeping_a_draft_without_the_proposal_fails: assert True is False -- `owner_decisions[\\s\\S]*REVIEW-ev2-1` passed a draft whose owner_decisions was EMPTY and named the id in rows"
+  effect: "false green: the 1.00 scores on 4ae30c90 were earned under rules that a wrong draft would also have earned. The kept transcripts regrade 6/6 and 5/5 under the tightened rules, so those runs were right, but the rules could not have shown otherwise"
+  fix: "the id must sit inside one object of the named list (escaped-JSON whitespace allowed); first tightening was too strict -- it failed the real transcripts because a Write's newlines reach the grader as the two characters \\n -- corrected and re-checked against both"
+  pinned_by: "tests/test_closeout_eval_graders.py::test_bookkeeping_the_id_elsewhere_in_the_draft_does_not_count and the 282 scattered-draft case"
+
+- id: SKT-CO-MAN-01
+  kind: CATCH
+  channel: operator-running-own-instrument
+  origin: product
+  area: "apply: a merge held back by the PR's checks"
+  observed: "manual scenario 4 (UNSTABLE, check IN_PROGRESS): spec close, commit, push and pr-body ran, merge stopped -- recorded `charge: instrument` and 'read apply.json before continuing by hand' with no list of what was left"
+  effect: "faithful: CI that starts after the push cannot be rehearsed, so charging skt mis-scores #301 Goal 1; and the parent was left with half a close-out and no commands"
+  fix: "charge: checks for check-held merges; apply prints and keeps `remaining`, the exact commands left in order; the --allow-unstable hint only for red checks"
+  pinned_by: "test_closeout.py::test_finding3_apply_does_not_merge_while_checks_run (asserts charge, remaining and the message)"
+  pin_note: "not one of the review's ten; found by the sandboxed manual run of the fixed branch"

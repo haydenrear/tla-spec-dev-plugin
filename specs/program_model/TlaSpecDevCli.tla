@@ -1083,14 +1083,20 @@ WeakenedClosesCertifyNothing ==
 \* SKT-CO-01 (#301): a rehearsed close is faithful. An ACTION property, so it
 \* is checked under PROPERTIES, not INVARIANTS: a dry run moves no program
 \* state, and its verdict is the guarded close's enabling condition on the
-\* state it ran in. Reintroducing a ticket_state write into CloseTicketDryRun,
-\* or answering TRUE for a ticket short of TicketSpecUnitTestsPassed, violates it.
+\* state it ran in.
+\* SKT-CO-02 (review of #302): the verdict is stated against CloseTicket
+\* ITSELF (ENABLED), not by repeating the dry run's own condition. Written that
+\* way the property followed from CloseTicketDryRun's definition and could
+\* only catch an edit to one side of a pair; now a gate added to CloseTicket
+\* but not to the dry run (or the reverse) violates it -- the drift a faithful
+\* rehearsal exists to rule out. Falsified by exactly that edit:
+\* specs/results/skt-closeout/tlc-falsify-enabled.txt.
 DryRunCloseIsFaithful ==
   [][\A root \in SpecRoots, ticket \in Tickets:
        CloseTicketDryRun(root, ticket) =>
          /\ UNCHANGED << setup_phase, spec_root, ticket_state, complexity_gate,
                          corpus_gate, effect_conformance, skt_answer >>
-         /\ result'.accepted = (ticket_state[ticket] = TicketSpecUnitTestsPassed)]_vars
+         /\ result'.accepted = ENABLED CloseTicket(root, ticket)]_vars
 
 \* ---- the four skt honesty invariants; each one is a repaired defect --------
 \*

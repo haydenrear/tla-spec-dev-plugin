@@ -17,7 +17,9 @@ step runs.
 | drift refuses with nothing run: a new commit; a moved PR head | pass (exit 4) | same |
 | a close that would refuse blocks the plan; wrong digest or edited plan refused; undecided disposition refused | pass | same |
 | **live, this repository:** `close ticket SKT-CO-01 --dry-run`, then the real close on the same tree | identical: create 122/122, delete 35/35, modify 15/15; the dry run took 14.6s; the tree was unchanged by it | `specs/results/skt-closeout/close-ticket.txt` |
-| unrehearsed apply failures across the matrix | **0** | — |
+| unrehearsed apply failures across the matrix | **0 — but the matrix was missing the shapes that produce them.** The review of #302 reproduced 4 ways a READY plan failed or did more than it showed, plus 6 smaller defects. All 10 are fixed, and each has a probe test that fails on the reviewed code (19 of 19 failed) and passes now | `attribution.yaml` SKT-CO-REV-1..10 |
+| a rehearsal sees the checkout's hooks and local config; a re-plan keeps the agent's scope; the PR body is in the digest; a status flip blocks; the merge waits for green checks; a teardown is re-checked right before it runs | pass | `test_closeout.py` (30), `skt.closeout` graph node |
+| `DryRunCloseIsFaithful` is stated against `ENABLED CloseTicket`, not the dry run's own condition (SKT-CO-02) | a gate added to `CloseTicket` only: the old property reports **No error**, the new one is **violated**. MC 3,431,537 distinct, no error | `tlc-falsify-old-property.txt`, `tlc-falsify-enabled.txt`, `specs/.history/skt-closeout-review/` |
 | unrehearsed apply failures in live pilots | not yet measured: no plan has been applied live (see Pilot) | — |
 
 ## Goal 2: parent effort on close-out
@@ -31,16 +33,42 @@ agent-side figures that were measured.
 | suite | result |
 | --- | --- |
 | `skills/skt/tests` | 582 passed, 3 skipped (before the close-out tests were added) |
-| `skills/skt/tests/test_closeout.py` | 11 passed |
+| `skills/skt/tests` (review round) | **601 passed**, 3 skipped |
+| `skills/skt/tests/test_closeout.py` | 30 passed (was 11) |
+| `tests/test_closeout_eval_graders.py` (negative controls) | 28 passed |
 | close/CLI tests in `tests/` | 71 passed |
 | `tests/test_agent_integration_harness.py` | 45 passed |
 | ticket spec-unit tests | 52 passed, 2 failed. Both failures are identical on pristine `program_model` (SKT-CO-PRE-01, and the deliberately red Skt* binding gap BS-08) |
 
 ## Test graphs
 
-`sktSurface`: **UNDECIDED** (environment, SKT-CO-ENV-01). The project home's
-test-graph SDK predates #300's opentelemetry cap, so a standard node fails at
-describe before any skt node runs.
+`sktSurface`: **PASSED**, 7 of 7 nodes, report
+`test_graph/build/validation-reports/20261206-171113`. `skt.closeout` ran 24
+assertions on Python 3.11 and 3.13, the four review cases included.
+
+How it ran without syncing a home (SKT-CO-ENV-01 is still open): the runner
+picks the test-graph skill from `$SKILL_MANAGER_HOME`, so it ran with a
+throwaway `SKILL_MANAGER_HOME` whose `plugins/tla-spec-dev` was a symlink to
+this checkout. That binds the graphs to this branch's SDK, which has #300's
+cap. Afterwards the provider links were restored to the project home, and the
+throwaway home was deleted. No real home was written. The nodes test this
+branch's skt either way: `skt.wrapper-installed` installs it from the checkout.
+
+## Manual testing
+
+Sandboxed so no close could reach anything real. HOME and `SKILL_MANAGER_HOME`
+were scratch directories; origin was a local bare repository; `gh` was a fake
+keeping PR state in a file, with no token in the environment. It used this
+branch's `skt` and the real spec close. Script: the session scratchpad's
+`manual/run.sh` (not committed).
+
+| scenario | result |
+| --- | --- |
+| happy path: spec close, commit, push, PR body, merge, issue close | applied; local HEAD = remote; PR MERGED, issue CLOSED; a second apply exit 4 |
+| PR body rewritten after the plan | exit 4, nothing ran |
+| teardown with the **real** `skt ticket close` (no real home to close into) | its dry run refused, so the plan BLOCKED; nothing removed |
+| UNSTABLE with a check still running | stopped before the merge. **Found a defect**: recorded `charge: instrument`, with no list of what was left (SKT-CO-MAN-01). Fixed: `charge: checks`, and the remaining commands printed |
+| a refusing pre-commit hook in the checkout | plan BLOCKED at the rehearsed commit; the spec tree untouched |
 
 ## Evals
 
