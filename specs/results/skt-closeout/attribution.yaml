@@ -296,3 +296,13 @@
   effect: "the first live close-out stopped a merge the owner would have regretted: Goal 2 evidence that the agent's final pass reaches review findings the parent had not yet read"
   fix: none
   pinned_by: "specs/results/skt-closeout/validation.md (live pilot)"
+
+- id: SKT-CO-PILOT-02
+  kind: CATCH
+  channel: live-pilot
+  origin: product
+  area: "closeout.build_steps / rehearse: issue-close with no merge step (attempt ticket-skt-closeout-3, CLAUDE_sonnet)"
+  observed: "the agent's draft had merge false and issue 301; skt's plan was READY: push, then `gh issue close 301` while PR #302 stayed OPEN"
+  effect: "faithful: applying the READY plan would have closed #301 with its PR unmerged. Caught by the parent reading the plan, not by skt"
+  fix: "next commit after 8d86eeef: a rehearsal problem, and an apply-time refusal, when an issue's PR is neither MERGED nor merged by the plan"
+  pinned_by: "skills/skt/tests/test_closeout.py::test_pilot2_an_issue_is_not_closed_while_its_pr_stays_open"

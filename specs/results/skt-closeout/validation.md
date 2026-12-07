@@ -124,3 +124,11 @@ Must-fix 1 and nits 2-4 are now fixed:
 
 Seven probes fail on 8c41aa9b's closeout.py and pass now. `skills/skt/tests`: **608 passed**, 3 skipped.
 Goal 2 parent-side effort is still unmeasured: there is no old-way baseline.
+
+**Pilot 2 (`ticket-skt-closeout-3`, on 15b1a0eb): READY, exit 0.**
+- The agent filled every attribution `fix` field with a commit or `escalated` (8d86eeef).
+- It proposed one owner decision: `sktSurface` stays undecided until the home is synced.
+- The plan was wrong. The draft said `merge: false` but still closed #301, so the READY plan would have closed the
+  issue with #302 open. The parent caught it by reading the plan (SKT-CO-PILOT-02). skt now refuses that shape at
+  rehearsal and again at apply. The pilot's plan was not applied. The merge ran from a parent-filled
+  `skt closeout new` plan instead.
