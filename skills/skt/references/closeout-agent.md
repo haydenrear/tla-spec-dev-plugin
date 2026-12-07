@@ -112,6 +112,11 @@ Then it runs the steps in order, with two checks between them:
   ones, so it is not a go. `--allow-unstable` is the owner's opt-in to merge
   over non-required red checks; it never merges while a check is running. The
   merge pins `--match-head-commit`.
+- The rehearsal clone uses the checkout's hooks directory, so its `post-commit` and
+  `pre-push` hooks run during rehearsal too, with whatever side effects they have
+  outside the clone. That is the price of rehearsing what the real commit runs.
+- Scope is measured from the state skt recorded before the agent started, kept in
+  `agent.json`. A missing `start.json` with no agent copy refuses the plan.
 - The owner's dispositions are written to the ledger after the drift check and
   before the first step, so a later failure cannot drop them.
 
@@ -119,7 +124,7 @@ Then it runs the steps in order, with two checks between them:
 agent's. The ledger records it with `charge: instrument`; it is what #301's
 Goal 1 counts. **A merge held back by the PR's checks is not**: CI that starts
 after the push cannot be rehearsed, and a red check is a catch. That stop is
-recorded with `charge: checks`. Either way the steps before it have run, and
+recorded with `charge: checks`, and a PR that is `DIRTY` or `BEHIND` after the push with `charge: conflict`. Either way the steps before it have run, and
 apply prints (and `apply.json` keeps, as `remaining`) the exact commands left,
 in order, to run by hand once the cause is dealt with.
 

@@ -206,11 +206,12 @@ def status_flips(before: str | None, after: str | None) -> list[str]:
     old, new = ticket_statuses(before), ticket_statuses(after)
     flips = [f"{tid}: {old.get(tid, '(absent)')} -> {new.get(tid, '(absent)')}"
              for tid in sorted(set(old) | set(new)) if old.get(tid) != new.get(tid)]
-    if not flips and before != after and not (old or new):
-        # A plan this reader cannot parse: compare its status lines verbatim.
+    if not flips and before != after:
+        # Always also compare the status lines verbatim: a flow-style item or a
+        # duplicate `status:` key is a flip this reader does not parse (re-review 2).
         lines = lambda text: sorted(l.strip() for l in (text or "").splitlines() if "status:" in l)
         if lines(before) != lines(after):
-            flips.append("a status line changed (the plan's tickets list could not be read)")
+            flips.append("a `status:` line changed")
     return flips
 
 
@@ -618,6 +619,31 @@ def write_start(attempt: Path, root: Path) -> dict:
     return start
 
 
+def baseline(attempt: Path, agent: dict) -> tuple[dict, bool]:
+    """The state every plan measures scope from, failing closed (re-review of #302, must-fix 1).
+
+    start.json sits where the agent can write. After an agent episode skt
+    writes its own copy, read before the episode, into agent.json; that copy is
+    the baseline, and a start.json that no longer matches it is reported. With
+    no agent (`closeout new`) start.json is the baseline, and a missing one
+    refuses the plan rather than skipping the scope check.
+    """
+    path = attempt / "start.json"
+    on_disk = None
+    if path.is_file():
+        try:
+            on_disk = json.loads(path.read_text())
+        except ValueError:
+            on_disk = None
+    kept = agent.get("start") if isinstance(agent.get("start"), dict) else None
+    if kept:
+        return kept, on_disk != kept
+    if not isinstance(on_disk, dict) or not isinstance(on_disk.get("tree"), dict):
+        raise CloseoutError(f"{path} is missing or unreadable, so what changed since the close-out began cannot "
+                            "be measured. Start a new close-out.", code=EXIT_BLOCKED)
+    return on_disk, False
+
+
 def make_plan(closeout_id: str, start=".") -> tuple[dict, int]:
     attempt = attempt_dir(closeout_id, start)
     meta = load_meta(attempt, start)
@@ -642,20 +668,23 @@ def make_plan(closeout_id: str, start=".") -> tuple[dict, int]:
     # Scope is measured from the state the close-out started in, on every plan,
     # whoever asks for it (finding 1): `skt closeout plan` after the agent, or
     # apply's re-plan advice, must not forget what the agent changed.
-    begun = json.loads((attempt / "start.json").read_text()) if (attempt / "start.json").is_file() else None
-    changes = changed_since(root, begun["tree"]) if begun else []
+    agent = json.loads((attempt / "agent.json").read_text()) if (attempt / "agent.json").is_file() else {}
+    begun, moved = baseline(attempt, agent)
+    if moved:
+        problems.append("start.json changed after the close-out began; scope is measured from skt's own copy "
+                        "in agent.json")
+    changes = changed_since(root, begun["tree"])
     out = out_of_scope(changes)
     if out:
         problems.append(f"changed outside bookkeeping since the close-out started: {', '.join(out[:8])}"
                         f"{' …' if len(out) > 8 else ''}. The commit step would carry them. Revert them, or "
                         "start a new close-out so its rehearsal starts from them")
-    flips = status_flips(begun.get("ticket_plan"), _read(root / TICKET_PLAN)) if begun else []
+    flips = status_flips(begun.get("ticket_plan"), _read(root / TICKET_PLAN))
     if flips:
         problems.append(f"ticket status changed in {TICKET_PLAN} since the close-out started ({'; '.join(flips)}). "
                         "A status is the close guard's input, so changing it is the owner's: revert it and "
                         "propose it in owner_decisions (kind other)")
     problems += [f"escalation: {e.get('reason', e) if isinstance(e, dict) else e}" for e in draft.get("escalations", [])]
-    agent = json.loads((attempt / "agent.json").read_text()) if (attempt / "agent.json").is_file() else {}
     if agent.get("status") and agent["status"] != "ready":
         problems.append(f"agent: {agent['status']}")
     status = "ready" if not problems else "blocked"
@@ -747,7 +776,7 @@ def _wait_mergeable(pr: int, head: str, root: Path, timeout: int, allow_unstable
         checks, names = checks_state(view.get("statusCheckRollup"))
         if view.get("headRefOid") == head:
             if status in ("DIRTY", "BEHIND"):
-                return f"PR #{pr} is {status} after the push"
+                return f"PR #{pr} is {status} after the push: a merge conflict; nothing was merged"
             if checks == "red" and not allow_unstable:
                 return f"PR #{pr}: checks failed after the push ({', '.join(names[:6])}); nothing was merged"
             if checks == "green" and status in ("CLEAN", "HAS_HOOKS"):
@@ -846,7 +875,7 @@ def apply(closeout_id: str, accept: str, decide: list[str], accept_proposals: bo
     # a merge held back by the PR's checks is not.
     charge = (failed.get("charge") or "instrument") if failed else None
     remaining = remaining_commands(plan, failed) if failed else []
-    atomic_json(attempt / "apply.json", {"status": status, "log": log, "failed": failed, "remaining": remaining,
+    atomic_json(attempt / "apply.json", {"status": status, "log": log, "failed": failed, "remaining": remaining, "charge": charge,
                                          "decisions": [[i["id"], v] for i, v in decisions]})
     agent_ledger.append({"event": "closeout-apply", "attempt": closeout_id, "status": status,
                          "failed": failed, "digest": plan["digest"], "charge": charge}, ledger_start)
@@ -858,8 +887,9 @@ def apply(closeout_id: str, accept: str, decide: list[str], accept_proposals: bo
         print(f"{entry['step']}: {'skipped — ' + entry['skipped'] if 'skipped' in entry else 'exit ' + str(entry.get('exit'))}")
     if failed:
         print(f"STOPPED at {failed['step']}: {failed['reason']}", file=sys.stderr)
-        if charge == "checks":
-            print("Stopped by the PR's checks, not by skt: the steps before the merge ran.", file=sys.stderr)
+        if charge in ("checks", "conflict"):
+            print(f"Stopped by the PR's {'checks' if charge == 'checks' else 'merge conflict'}, not by skt: "
+                  "the steps before the merge ran.", file=sys.stderr)
         else:
             print("A rehearsed step failed with no drift detected: recorded against skt (instrument). "
                   "The steps before it ran.", file=sys.stderr)
@@ -901,8 +931,10 @@ def _run_steps(plan: dict, root: Path, log: list, checks_timeout: int, allow_uns
                                      allow_unstable)
             if waited:
                 # CI that starts after the push cannot be rehearsed, and a red
-                # check is a catch, not skt's defect (manual test, #302).
-                return {"step": step["id"], "reason": waited, "charge": "checks"}
+                # check is a catch, not skt's defect (manual test, #302). A
+                # conflict is neither CI nor skt (re-review 2).
+                return {"step": step["id"], "reason": waited,
+                        "charge": "conflict" if "merge conflict" in waited else "checks"}
         if step["id"] == "teardown":
             # Its rehearsal ran before the commit and push: check again on the
             # state it now runs in, and remove nothing unless it still passes.
@@ -1147,7 +1179,7 @@ def _run_agent(args) -> int:
         return EXIT_READY
     settings = plan["settings"]
     binary = find_meta_harness(settings["meta_harness"])
-    start = json.loads((attempt / "start.json").read_text())["tree"]
+    begun = json.loads((attempt / "start.json").read_text())   # read before the agent can touch it
     print(f"closeout: {closeout_id}: sending the brief to {settings['model']} (profile {plan['profile'] or 'none'})",
           file=sys.stderr)
     try:
@@ -1156,7 +1188,7 @@ def _run_agent(args) -> int:
     except (OSError, ValueError, AgentError) as err:
         episode = {"outcome": "failed", "error": str(err)}
     status = final_status(episode)
-    changes = changed_since(root, start)
+    changes = changed_since(root, begun["tree"])
     origin = agent_ledger.provenance(plan, episode)
     errors = []
     if status == "no final status":
@@ -1164,7 +1196,7 @@ def _run_agent(args) -> int:
     out = out_of_scope(changes)
     if out:
         errors.append(f"changed paths outside bookkeeping: {', '.join(out[:8])}")
-    atomic_json(attempt / "agent.json", {"status": status, "changes": changes,
+    atomic_json(attempt / "agent.json", {"status": status, "changes": changes, "start": begun,
                                          "episode_outcome": episode.get("outcome")})
     try:
         result, code = make_plan(closeout_id)

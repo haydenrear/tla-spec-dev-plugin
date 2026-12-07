@@ -536,3 +536,62 @@ def test_finding10_an_edited_scope_is_refused(fixture, capsys):
     meta.write_text(json.dumps(dict(json.loads(meta.read_text()), scope="epic")))
     assert cli.main(["closeout", "plan", closeout_id]) == 4
     assert "it was edited" in capsys.readouterr().err
+
+
+# ---- re-review of #302 (6914ffa4 + 8afda994) ---------------------------------
+
+@pytest.mark.parametrize("cover", ["delete", "rewrite", "garble"])
+def test_rereview1_the_agent_cannot_move_the_scope_baseline(fixture, capsys, monkeypatch, cover):
+    repo = fixture["repo"]
+
+    def write(attempt):
+        (repo / "app.py").write_text("fixed = True\n")
+        draft = json.loads((attempt / "draft.json").read_text())
+        draft.update(commit_message="close", push=False)
+        (attempt / "draft.json").write_text(json.dumps(draft))
+        if cover == "delete":
+            (attempt / "start.json").unlink()
+        elif cover == "rewrite":
+            closeout.write_start(attempt, repo)        # the baseline moved past the edit
+        else:
+            (attempt / "start.json").write_text("{")
+    _agent_stub(repo, monkeypatch, write)
+
+    assert cli.main(["agent", "run", "closeout", "--ticket", "x"]) == 4
+    closeout_id = sorted(p.name for p in closeout.state_root().iterdir())[-1]
+    capsys.readouterr()
+    code, _, plan = _plan(closeout_id, capsys)
+    assert code == 4 and plan["out_of_scope"] == ["app.py"], plan["problems"]
+    assert any("start.json changed" in p for p in plan["problems"])
+
+
+def test_rereview1_no_baseline_at_all_refuses_the_plan(fixture, capsys):
+    closeout_id = _start(capsys, commit_message="close", push=False)
+    (closeout.state_root() / closeout_id / "start.json").unlink()
+
+    assert cli.main(["closeout", "plan", closeout_id]) == 4
+    assert "start.json is missing" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("before,after", [
+    ("tickets:\n  - id: A\n    status: done\n  - {id: T-2, status: next}\n",
+     "tickets:\n  - id: A\n    status: done\n  - {id: T-2, status: done}\n"),
+    ("tickets:\n  - id: T-2\n    status: next\n", "tickets:\n  - id: T-2\n    status: next\n    status: done\n"),
+])
+def test_rereview2_flips_the_reader_does_not_parse_still_count(before, after):
+    assert closeout.status_flips(before, after)
+    assert closeout.status_flips(before, before) == []
+
+
+def test_rereview4_a_conflict_after_the_push_is_not_charged_to_checks(fixture, capsys):
+    closeout_id = _start(capsys, **FULL)
+    _, _, plan = _plan(closeout_id, capsys)
+    state = json.loads(fixture["state"].read_text())
+    state["pr"]["mergeStateStatus"] = "DIRTY"
+    fixture["state"].write_text(json.dumps(state))
+
+    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"], "--checks-timeout", "0"]) == 1
+
+    applied = json.loads((closeout.state_root() / closeout_id / "apply.json").read_text())
+    assert applied["charge"] == "conflict", applied
+    assert "merge conflict" in capsys.readouterr().err

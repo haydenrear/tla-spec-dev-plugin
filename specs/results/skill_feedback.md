@@ -2687,8 +2687,8 @@ Every finding must become a ticket or PR against spec-double-compiler / tla-spec
 - evidence: `close ticket --dry-run` showed the receipt landing under specs/.history/desired-ticket-workflow/ticket-000-SKT-CO-01; the plan's `name:` was renamed to skt-closeout by hand before the real close
 - severity: latent (the next default-named workflow in this repository would write ticket-000 under the same directory)
 - root_cause: product
-- recommendation: proposed in PR for #301 (## Skill changes proposed): take the workflow name as a `scaffold workflow --name` argument, defaulting to the first ticket id, instead of a fixed string
-- status: proposed
+- recommendation: proposed in PR for #301 (## Skill changes proposed): take the workflow name as a `scaffold workflow --name` argument, defaulting to the first ticket id, instead of a fixed string Filed: https://github.com/haydenrear/tla-spec-dev-plugin/issues/303
+- status: filed
 
 ### SF-SKTCO-02 — a program_model spec-unit test is red on main with no record
 - category: instrument
@@ -2697,8 +2697,8 @@ Every finding must become a ticket or PR against spec-double-compiler / tla-spec
 - evidence: specs/results/skt-closeout/attribution.yaml SKT-CO-PRE-01
 - severity: unmeasured
 - root_cause: unknown
-- recommendation: reported to the owner in the PR for #301; not filed by this branch
-- status: proposed
+- recommendation: reported to the owner in the PR for #301; not filed by this branch Filed: https://github.com/haydenrear/tla-spec-dev-plugin/issues/304
+- status: filed
 
 
 ## Close-out workflow skt-closeout-review
@@ -2720,6 +2720,6 @@ Every finding must become a ticket or PR against spec-double-compiler / tla-spec
 - evidence: the scaffolded plan again said `name: desired-ticket-workflow`; renamed by hand to skt-closeout-review before the close
 - severity: latent
 - root_cause: product
-- recommendation: same as SF-SKTCO-01 (proposed in PR #302's ## Skill changes proposed); a second occurrence in two workflows
-- status: proposed
+- recommendation: same as SF-SKTCO-01 (proposed in PR #302's ## Skill changes proposed); a second occurrence in two workflows Filed: https://github.com/haydenrear/tla-spec-dev-plugin/issues/303
+- status: filed
 

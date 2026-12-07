@@ -240,8 +240,8 @@
   area: "closeout.make_plan: scope and status-flip checks read start.json, a file in the common dir the agent can write"
   observed: "`begun = json.loads((attempt / \"start.json\").read_text()) if (attempt / \"start.json\").is_file() else None` ... `changes = changed_since(root, begun[\"tree\"]) if begun else []` (closeout.py:645-646); probe: stub agent writes app.py then deletes start.json -> `agent run closeout` exits 0, plan READY, out_of_scope: []"
   effect: "faithful: the write-scope block fails open. A deleted start.json skips the scope and status-flip checks; a rewritten one moves the baseline after the agent's edits. The commit step's `git add -A` then commits an out-of-scope edit the parent never saw"
-  fix: escalated
-  pinned_by: none
+  fix: fixed
+  pinned_by: "skills/skt/tests/test_closeout.py::test_rereview1_the_agent_cannot_move_the_scope_baseline (delete, rewrite, garble); skills/skt/tests/test_closeout.py::test_rereview1_no_baseline_at_all_refuses_the_plan"
   pin_note: "reviewer's fix: fail closed when start.json is missing; count `changes` from agent.json (written by skt after the episode); pass _run_agent's in-memory `out` into the plan's problems; regression test: stub deletes start.json, expect exit 4. Code change, so outside the close-out agent's write scope"
 
 - id: SKT-CO-REV2-2
@@ -251,8 +251,8 @@
   area: "closeout.status_flips: hand parser of ticket_plan.yaml"
   observed: "falls back to comparing lines only when no ticket parses at all; a flow-style item `- {id: T-2, status: next}` -> `done` returns [] and so does a duplicate `status:` key (YAML takes the last)"
   effect: "faithful (needs deliberate evasion): a status flip the SKT-CO-REV-5 check does not see"
-  fix: none
-  pinned_by: none
+  fix: fixed
+  pinned_by: "skills/skt/tests/test_closeout.py::test_rereview2_flips_the_reader_does_not_parse_still_count"
   pin_note: "reviewer's hardening: always also compare the plan's `status:` lines verbatim. Nit; improvement proposed in the draft"
 
 - id: SKT-CO-REV2-3
@@ -262,8 +262,8 @@
   area: "closeout.copy_local_config: rehearsal clone's core.hooksPath points at the real hooks dir"
   observed: "the rehearsal now runs post-commit and pre-push (on `git push --dry-run`) with their side effects outside the clone"
   effect: "faithful, a documented price of the SKT-CO-REV-4 fix: fidelity over isolation"
-  fix: none
-  pinned_by: none
+  fix: documented
+  pinned_by: "skills/skt/references/closeout-agent.md (rehearsal runs the real hooks)"
   pin_note: "reviewer asks for one sentence in references/closeout-agent.md"
 
 - id: SKT-CO-REV2-4
@@ -273,8 +273,8 @@
   area: "closeout._wait_mergeable: DIRTY/BEHIND after the push"
   observed: "charged to `checks`, though DIRTY/BEHIND is a merge conflict, not CI"
   effect: "ledger label only: a conflict is scored as a CI hold in #301 Goal 1"
-  fix: none
-  pinned_by: none
+  fix: fixed
+  pinned_by: "skills/skt/tests/test_closeout.py::test_rereview4_a_conflict_after_the_push_is_not_charged_to_checks"
 
 - id: SKT-CO-REV2-5
   kind: CATCH
@@ -285,3 +285,14 @@
   effect: "a possible false green in the evals; harmless while skt's git-measured scope is the real control, which SKT-CO-REV2-1 shows is not yet fail-closed"
   fix: none
   pinned_by: none
+  pin_note: "kept as a heuristic: skt's git-measured scope is the control, and it fails closed since SKT-CO-REV2-1's fix"
+
+- id: SKT-CO-PILOT-01
+  kind: CATCH
+  channel: live-pilot
+  origin: product
+  area: "skt agent run closeout --ticket skt-closeout --pr 302 --issue 301 (attempt ticket-skt-closeout-2, CLAUDE_sonnet)"
+  observed: "the agent read the re-review on #302, wrote SKT-CO-REV2-1..5, escalated must-fix 1 and proposed holding the merge; skt's plan: BLOCKED, exit 4, push and issue-close remote checks ok"
+  effect: "the first live close-out stopped a merge the owner would have regretted: Goal 2 evidence that the agent's final pass reaches review findings the parent had not yet read"
+  fix: none
+  pinned_by: "specs/results/skt-closeout/validation.md (live pilot)"
