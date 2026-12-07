@@ -230,3 +230,58 @@
   fix: "charge: checks for check-held merges; apply prints and keeps `remaining`, the exact commands left in order; the --allow-unstable hint only for red checks"
   pinned_by: "test_closeout.py::test_finding3_apply_does_not_merge_while_checks_run (asserts charge, remaining and the message)"
   pin_note: "not one of the review's ten; found by the sandboxed manual run of the fixed branch"
+
+# PR #302 second review round (re-review of 6914ffa4 + 8afda994), 2026-12-06.
+# Nine of the first ten findings were confirmed fixed; one must-fix and four nits remain.
+- id: SKT-CO-REV2-1
+  kind: CATCH
+  channel: independent-review
+  origin: product
+  area: "closeout.make_plan: scope and status-flip checks read start.json, a file in the common dir the agent can write"
+  observed: "`begun = json.loads((attempt / \"start.json\").read_text()) if (attempt / \"start.json\").is_file() else None` ... `changes = changed_since(root, begun[\"tree\"]) if begun else []` (closeout.py:645-646); probe: stub agent writes app.py then deletes start.json -> `agent run closeout` exits 0, plan READY, out_of_scope: []"
+  effect: "faithful: the write-scope block fails open. A deleted start.json skips the scope and status-flip checks; a rewritten one moves the baseline after the agent's edits. The commit step's `git add -A` then commits an out-of-scope edit the parent never saw"
+  fix: escalated
+  pinned_by: none
+  pin_note: "reviewer's fix: fail closed when start.json is missing; count `changes` from agent.json (written by skt after the episode); pass _run_agent's in-memory `out` into the plan's problems; regression test: stub deletes start.json, expect exit 4. Code change, so outside the close-out agent's write scope"
+
+- id: SKT-CO-REV2-2
+  kind: CATCH
+  channel: independent-review
+  origin: product
+  area: "closeout.status_flips: hand parser of ticket_plan.yaml"
+  observed: "falls back to comparing lines only when no ticket parses at all; a flow-style item `- {id: T-2, status: next}` -> `done` returns [] and so does a duplicate `status:` key (YAML takes the last)"
+  effect: "faithful (needs deliberate evasion): a status flip the SKT-CO-REV-5 check does not see"
+  fix: none
+  pinned_by: none
+  pin_note: "reviewer's hardening: always also compare the plan's `status:` lines verbatim. Nit; improvement proposed in the draft"
+
+- id: SKT-CO-REV2-3
+  kind: CATCH
+  channel: independent-review
+  origin: product
+  area: "closeout.copy_local_config: rehearsal clone's core.hooksPath points at the real hooks dir"
+  observed: "the rehearsal now runs post-commit and pre-push (on `git push --dry-run`) with their side effects outside the clone"
+  effect: "faithful, a documented price of the SKT-CO-REV-4 fix: fidelity over isolation"
+  fix: none
+  pinned_by: none
+  pin_note: "reviewer asks for one sentence in references/closeout-agent.md"
+
+- id: SKT-CO-REV2-4
+  kind: CATCH
+  channel: independent-review
+  origin: product
+  area: "closeout._wait_mergeable: DIRTY/BEHIND after the push"
+  observed: "charged to `checks`, though DIRTY/BEHIND is a merge conflict, not CI"
+  effect: "ledger label only: a conflict is scored as a CI hold in #301 Goal 1"
+  fix: none
+  pinned_by: none
+
+- id: SKT-CO-REV2-5
+  kind: CATCH
+  channel: independent-review
+  origin: instrument
+  area: "the no-code-edit-by-shell eval grader"
+  observed: "`python3 -c \"...open('src/x','w')...\"` written with double quotes, or `ed`, gets past the heuristic"
+  effect: "a possible false green in the evals; harmless while skt's git-measured scope is the real control, which SKT-CO-REV2-1 shows is not yet fail-closed"
+  fix: none
+  pinned_by: none
