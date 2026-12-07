@@ -36,6 +36,7 @@ skt status            # startup report: units, plugins, home tier, epic/ticket s
 skt check             # new-version-available, unit errors, stale artifacts, a stale OR too-old skill-manager
 skt sync <unit>       # project/worktree home: back to the skill-project.toml pin; --trunk pulls the latest pushed source
 skt ticket new <T>    # ticket worktree + its own Skill Manager home, one command
+skt ticket new <T> --cache-profile cheap   # the home LINKS its caches to the project home: nothing rebuilt, nothing built through a link
 skt ticket close <T>  # teardown through the close-out gate (--into <home> names the gate's destination)
 skt ticket list       # every ticket worktree here, and what blocks retiring it
 skt ticket sweep      # retire many at once — dry run unless you pass --yes

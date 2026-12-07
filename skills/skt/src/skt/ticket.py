@@ -301,7 +301,39 @@ def _stale_wrapper_hint(reason: str) -> str | None:
     )
 
 
-def epic_new(ticket_id: str, base: str | None, path: str) -> int:
+def cache_choice_problem(cache_profile: str | None, cache: list[str] | None) -> str | None:
+    """Why a ``--cache-profile`` / ``--cache`` choice cannot be passed on, or None.
+
+    Only the SHAPE is checked here. Which profiles and classes exist is the
+    CLI's answer (`home clone` refuses an unknown one and names the known
+    ones); a second list here would be a second opinion that goes stale.
+    """
+    if cache_profile is not None and not cache_profile.strip():
+        return "--cache-profile needs a profile name (full, cheap, or one a manifest defines)"
+    for word in cache or ():
+        cls, sep, mode = word.partition("=")
+        if not sep or not cls.strip() or not mode.strip() or " " in word or "," in word:
+            return f"--cache {word!r} is not <class>=<mode> (for example --cache skill-script=link)"
+    return None
+
+
+def _cache_flags(cache_profile: str | None, cache: list[str] | None) -> list[str]:
+    """The same choice as bootstrap-home.sh flags."""
+    flags: list[str] = []
+    if cache_profile:
+        flags += ["--cache-profile", cache_profile]
+    for word in cache or ():
+        flags += ["--cache", word]
+    return flags
+
+
+def epic_new(
+    ticket_id: str,
+    base: str | None,
+    path: str,
+    cache_profile: str | None = None,
+    cache: list[str] | None = None,
+) -> int:
     """Create a DECLARED-path worktree the way an epic assignment requires.
 
     Epic assignments name the exact worktree path and base, which the
@@ -411,7 +443,12 @@ def epic_new(ticket_id: str, base: str | None, path: str) -> int:
             print(line if line.startswith("fix:") else f"       {line}")
         print("       then re-run")
         return 3
-    proc = subprocess.run([str(bootstrap), "--root", path], capture_output=True, text=True)
+    # The cache choice goes to the bootstrap as flags, which win over any
+    # WT_CACHE_PROFILE / WT_CACHE already in the environment.
+    proc = subprocess.run(
+        [str(bootstrap), "--root", path, *_cache_flags(cache_profile, cache)],
+        capture_output=True, text=True,
+    )
     if proc.returncode != 0:
         git("worktree", "remove", "--force", path)
         git("branch", "-D", branch)
@@ -465,6 +502,7 @@ def epic_new(ticket_id: str, base: str | None, path: str) -> int:
 USAGE = "\n".join(
     [
         "usage: skt ticket new|info <TICKET> [--base <branch>] [--path <dir>]",
+        "                      [--cache-profile <name>] [--cache <class>=<mode>]...   (new only)",
         "       skt ticket close <TICKET> [--into <home>] [--dry-run|--force]",
         "       skt ticket list  [--epic <slug>] [--target <ref>] [--into <home>] [--json]",
         "       skt ticket sweep [--epic <slug>] [--target <ref>] [--into <home>] "
@@ -491,7 +529,23 @@ def run(
     force: bool = False,
     dry_run: bool = False,
     start: str | Path = ".",
+    cache_profile: str | None = None,
+    cache: list[str] | None = None,
 ) -> int:
+    # new-only flags, refused elsewhere for the same reason as the close-only
+    # ones below: a cache choice silently dropped is a home the agent believes
+    # is cheap and is not.
+    if (cache_profile is not None or cache) and verb != "new":
+        print(
+            f"skt ticket {verb or '<verb>'}: --cache-profile and --cache apply to `new` only; "
+            "an existing home is changed with `skill-manager cache set <class> <mode>`",
+            file=sys.stderr,
+        )
+        return 2
+    problem = cache_choice_problem(cache_profile, cache)
+    if problem:
+        print(f"skt ticket new: {problem}", file=sys.stderr)
+        return 2
     # close-only flags, refused loudly elsewhere. Silently ignoring a flag is
     # how an agent comes to believe a dry run happened when nothing ran.
     if (force or dry_run) and verb != "close":
@@ -542,11 +596,11 @@ def run(
         print(USAGE, file=sys.stderr)
         return 1
     if verb == "new" and path:
-        return epic_new(ticket_id, base, path)
+        return epic_new(ticket_id, base, path, cache_profile, cache)
     giw = _import_wrapper()
     try:
         if verb == "new":
-            contract = giw.wt_new(ticket_id, base)
+            contract = giw.wt_new(ticket_id, base, cache_profile=cache_profile, cache=cache)
             print(f"created ticket worktree for {ticket_id}:")
             _print_contract(contract)
             _record_baseline(contract.worktree)
