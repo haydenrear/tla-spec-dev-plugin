@@ -202,6 +202,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     build_cmd.add_argument("--json", action="store_true")
 
+    # Listed here for `skt --help`; main() hands everything after `moon` to
+    # skt.moon untouched, because those arguments are moon's and not skt's.
+    sub.add_parser(
+        "moon",
+        help="run a mono-repo's build targets through the moon version it pins: "
+        "`skt moon run <project>:<task>`, from inside its checkout (or --repo <name>)",
+        add_help=False,
+    )
+
     publish = sub.add_parser(
         "publish", help="guided home-sync + unit-publish for edited skills"
     )
@@ -436,6 +445,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     parser = build_parser()
     raw = list(sys.argv[1:] if argv is None else argv)
+    if raw[:1] == ["moon"]:
+        # A pass-through: argparse would claim moon's own flags.
+        return _import_sibling("moon").run(raw[1:])
     if raw[:1] == ["regress"]:
         return _import_sibling("regress").main(parser.regress_parser.parse_intermixed_args(raw[1:]))
     args = parser.parse_args(argv)
