@@ -123,6 +123,7 @@ how you run it:
 skill-manager repo show <repo>        # the targets, what moon last said about each, where the store is
 skt moon run cli:build                # from inside the checkout; a target is <project>:<task>
 skt moon run workflows:<name>         # a workflow is a target in the `workflows` project
+skt moon run ~:build                  # the task of the project you are standing in
 skt moon --repo <repo> run cli:build  # from anywhere else
 ```
 

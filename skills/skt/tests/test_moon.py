@@ -149,11 +149,11 @@ def test_arguments_pass_through_unchanged_and_the_exit_code_is_moons(tmp_path):
 def test_one_skill_manager_call_names_the_working_directory(tmp_path):
     f = Fixture(tmp_path)
     inside = f.checkout / "cli"
-    assert moon.run(["run", "build"], cwd=inside) == 0
+    assert moon.run(["run", "~:build"], cwd=inside) == 0
     calls = f.pin_calls.read_text().splitlines()
     assert calls == [f"repo env --dir {inside.resolve()} --json"]
-    # moon resolves a bare task name against the project of the cwd, so the
-    # run stays where the caller is.
+    # moon's `~` scope is the project of the working directory, so the run
+    # stays where the caller is.
     assert Path(f.moon_calls()[0]["cwd"]).resolve() == inside.resolve()
 
 

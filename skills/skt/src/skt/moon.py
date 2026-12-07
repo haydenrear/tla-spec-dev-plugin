@@ -74,6 +74,7 @@ an optional leading --repo) is passed to moon unchanged.
 examples:
   skt moon run cli:build          a target is <project>:<task>
   skt moon run workflows:smoke    a workflow is a target
+  skt moon run ~:build            the task of the project you are standing in
   skt moon query tasks            the targets, as moon lists them
   skt moon run --help             moon's own help for `run`
 
@@ -291,8 +292,9 @@ def run(argv: list[str], cwd: str | Path | None = None) -> int:
             f"the pinned {build.get('runner')}@{build.get('version')} is not at {binary}",
             f"skill-manager repo provision {doc['name']} --home {doc['home']}",
         )
-    # Stay where the caller is when that is inside the checkout: moon resolves
-    # a bare task name against the project of the working directory.
+    # Stay where the caller is when that is inside the checkout: moon's `~`
+    # scope (`skt moon run ~:build`) is the project of the working directory.
+    # A bare task name is not one: moon 2.6.8 refuses it without a default project.
     try:
         here.relative_to(checkout.resolve())
         run_in = here
