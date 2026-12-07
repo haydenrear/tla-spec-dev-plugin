@@ -595,3 +595,18 @@ def test_rereview4_a_conflict_after_the_push_is_not_charged_to_checks(fixture, c
     applied = json.loads((closeout.state_root() / closeout_id / "apply.json").read_text())
     assert applied["charge"] == "conflict", applied
     assert "merge conflict" in capsys.readouterr().err
+
+
+# ---- live pilot 2 on #302 ------------------------------------------------------
+
+def test_pilot2_an_issue_is_not_closed_while_its_pr_stays_open(fixture, capsys):
+    closeout_id = _start(capsys, **dict(FULL, merge=False))
+    code, _, plan = _plan(closeout_id, capsys)
+    assert code == 4 and any("closes #9 while PR #7 is OPEN" in p for p in plan["problems"]), plan["problems"]
+
+    state = json.loads(fixture["state"].read_text())
+    state["pr"]["state"] = "MERGED"                      # merged already: closing the issue is right
+    fixture["state"].write_text(json.dumps(state))
+    closeout_id = _start(capsys, issue=9, pr=7, push=False)
+    code, _, plan = _plan(closeout_id, capsys)
+    assert not any("closes #9" in p for p in plan["problems"]), plan["problems"]

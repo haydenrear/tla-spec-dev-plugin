@@ -392,7 +392,7 @@ def build_steps(root: Path, draft: dict, scope: str, attempt: Path) -> list[dict
                       "commands": [["gh", "pr", "merge", str(pr), "--rebase", "--match-head-commit", "{HEAD}"]]})
     issue = draft.get("issue")
     if isinstance(issue, int):
-        steps.append({"id": "issue-close", "phase": "remote", "cwd": ".", "issue": issue,
+        steps.append({"id": "issue-close", "phase": "remote", "cwd": ".", "issue": issue, "for_pr": pr,
                       "commands": [["gh", "issue", "close", str(issue), "--reason", "completed",
                                     "--comment", f"Closed by the close-out of {pr and f'#{pr}' or 'this change'}."]]})
     teardown = draft.get("teardown")
@@ -549,6 +549,10 @@ def rehearse(root: Path, steps: list[dict], gates: list[dict], draft: dict, scop
                     issues.append(f"skt ticket sweep (dry run) exited {done.returncode}")
             elif step["id"] == "issue-close" and fingerprint.get("state") == "CLOSED":
                 entry["note"] = "the issue is already closed; apply will skip this step"
+            elif step["id"] == "issue-close" and _issue_before_merge(step, steps, root):
+                # Pilot 2 on #302: a draft with merge false and an issue closed
+                # the issue while its PR stayed open.
+                issues.append(_issue_before_merge(step, steps, root))
             results[step["id"]] = entry
             problems += [f"{step['id']}: {p}" for p in issues]
     finally:
@@ -792,6 +796,18 @@ def _wait_mergeable(pr: int, head: str, root: Path, timeout: int, allow_unstable
         time.sleep(10)
 
 
+def _issue_before_merge(step: dict, steps: list, root: Path) -> str | None:
+    """Why closing this issue now would be premature, or None: its PR is neither merged nor merged by the plan."""
+    pr = step.get("for_pr")
+    if not isinstance(pr, int) or any(s.get("merge") for s in steps):
+        return None
+    state = (_gh_json(["pr", "view", str(pr), "--json", "state"], root) or {}).get("state")
+    if state == "MERGED":
+        return None
+    return (f"closes #{step['issue']} while PR #{pr} is {state or 'unknown'} and the plan does not merge it: "
+            "set merge true, or leave issue null until the PR is merged")
+
+
 def _teardown_dry(step: dict) -> subprocess.CompletedProcess:
     return _run(["skt", "ticket", "close", step["ticket"], "--dry-run"], step["cwd"])
 
@@ -926,6 +942,9 @@ def _run_steps(plan: dict, root: Path, log: list, checks_timeout: int, allow_uns
             if view.get("state") == "CLOSED":
                 log.append({"step": step["id"], "skipped": "already closed (a Closes # merge did it)"})
                 continue
+            premature = _issue_before_merge(step, plan["steps"], root)
+            if premature:
+                return {"step": step["id"], "reason": premature}
         if step.get("merge"):
             waited = _wait_mergeable(step["pr"], _git(["rev-parse", "HEAD"], root), root, checks_timeout,
                                      allow_unstable)
