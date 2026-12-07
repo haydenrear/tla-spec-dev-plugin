@@ -127,6 +127,11 @@ refresh of the check cache; the `PostToolUse` hook is cache-only — it
 surfaces "new version available" notifications from that cached result
 and never runs a check itself (every hook injection appends a line to
 `<home>/logs/skt/hook.log`).
+Both hooks run the `skt` of the home that owns the working directory —
+the nearest ancestor `.skill-manager` holding `bin/cli/skt` — before
+`$SKILL_MANAGER_HOME`, `PATH` and the plugin's own source. When two
+copies of the plugin are enabled for one session, the second load of
+the `SessionStart` hook prints nothing and logs `duplicate-suppressed`.
 Harnesses without a hook runtime (codex, gemini) get the projected skt
 skill plus an instruction snippet instead — the honest per-harness
 matrix is `../unit-authoring/references/harness-capabilities.md`.
