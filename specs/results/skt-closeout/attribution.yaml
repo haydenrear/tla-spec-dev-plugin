@@ -55,9 +55,9 @@
   area: "specs/program_model/tests/test_tla_spec_dev_complexity_ledger_adapter.py::test_unfilled_ledger_template_refuses_the_close"
   observed: "assert result[\"unfilled_names_refinement_and_narrative\"] is True -- assert False is True"
   effect: "pre-existing red on origin/main 1e5d7875: fails identically on the pristine program_model and in this ticket's desired tree, so it is not this branch's"
-  fix: none
+  fix: escalated
   pinned_by: "the test itself"
-  pin_note: "no deferred record or issue names it; reported to the owner rather than filed by this branch"
+  pin_note: "no deferred record or issue names it; filed as #304 on 2026-12-06"
 
 - id: SKT-CO-ENV-01
   kind: CATCH
@@ -66,7 +66,7 @@
   area: "test_graph/sdk resolves to the project home's test-graph SDK, which predates #300"
   observed: "ImportError: cannot import name 'LoggingHandler' from 'opentelemetry.sdk._logs' (monitoring_cluster_assert_ready.py --describe, all 3 attempts)"
   effect: "sktSurface UNDECIDED (runner_exit=3, no report): the graph stops at a standard node's describe before any skt node runs. #300 capped opentelemetry in the repository's SDK sources; the runner relinks test_graph/sdk to .skill-manager/plugins/tla-spec-dev/... on every run, and that home was not synced after #300"
-  fix: none
+  fix: escalated
   pinned_by: none
   pin_note: "syncing the project home is the owner's call (standing rule: no home sync without say-so). After `skt sync tla-spec-dev`, rerun `python3 test_graph/run-graphs.py --only sktSurface`"
 
@@ -240,7 +240,7 @@
   area: "closeout.make_plan: scope and status-flip checks read start.json, a file in the common dir the agent can write"
   observed: "`begun = json.loads((attempt / \"start.json\").read_text()) if (attempt / \"start.json\").is_file() else None` ... `changes = changed_since(root, begun[\"tree\"]) if begun else []` (closeout.py:645-646); probe: stub agent writes app.py then deletes start.json -> `agent run closeout` exits 0, plan READY, out_of_scope: []"
   effect: "faithful: the write-scope block fails open. A deleted start.json skips the scope and status-flip checks; a rewritten one moves the baseline after the agent's edits. The commit step's `git add -A` then commits an out-of-scope edit the parent never saw"
-  fix: fixed
+  fix: 15b1a0eb
   pinned_by: "skills/skt/tests/test_closeout.py::test_rereview1_the_agent_cannot_move_the_scope_baseline (delete, rewrite, garble); skills/skt/tests/test_closeout.py::test_rereview1_no_baseline_at_all_refuses_the_plan"
   pin_note: "reviewer's fix: fail closed when start.json is missing; count `changes` from agent.json (written by skt after the episode); pass _run_agent's in-memory `out` into the plan's problems; regression test: stub deletes start.json, expect exit 4. Code change, so outside the close-out agent's write scope"
 
@@ -251,7 +251,7 @@
   area: "closeout.status_flips: hand parser of ticket_plan.yaml"
   observed: "falls back to comparing lines only when no ticket parses at all; a flow-style item `- {id: T-2, status: next}` -> `done` returns [] and so does a duplicate `status:` key (YAML takes the last)"
   effect: "faithful (needs deliberate evasion): a status flip the SKT-CO-REV-5 check does not see"
-  fix: fixed
+  fix: 15b1a0eb
   pinned_by: "skills/skt/tests/test_closeout.py::test_rereview2_flips_the_reader_does_not_parse_still_count"
   pin_note: "reviewer's hardening: always also compare the plan's `status:` lines verbatim. Nit; improvement proposed in the draft"
 
@@ -262,7 +262,7 @@
   area: "closeout.copy_local_config: rehearsal clone's core.hooksPath points at the real hooks dir"
   observed: "the rehearsal now runs post-commit and pre-push (on `git push --dry-run`) with their side effects outside the clone"
   effect: "faithful, a documented price of the SKT-CO-REV-4 fix: fidelity over isolation"
-  fix: documented
+  fix: 15b1a0eb
   pinned_by: "skills/skt/references/closeout-agent.md (rehearsal runs the real hooks)"
   pin_note: "reviewer asks for one sentence in references/closeout-agent.md"
 
@@ -273,7 +273,7 @@
   area: "closeout._wait_mergeable: DIRTY/BEHIND after the push"
   observed: "charged to `checks`, though DIRTY/BEHIND is a merge conflict, not CI"
   effect: "ledger label only: a conflict is scored as a CI hold in #301 Goal 1"
-  fix: fixed
+  fix: 15b1a0eb
   pinned_by: "skills/skt/tests/test_closeout.py::test_rereview4_a_conflict_after_the_push_is_not_charged_to_checks"
 
 - id: SKT-CO-REV2-5
