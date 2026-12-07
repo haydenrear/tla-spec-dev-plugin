@@ -41,7 +41,7 @@ The agent may change only these paths, and commit them with `-s`:
 ```
 specs/results/**
 specs/desired_program_model/deferred_findings.yaml    (notes; never a disposition value)
-specs/desired_program_model/ticket_plan.yaml          (status fields)
+specs/desired_program_model/ticket_plan.yaml          (notes; a status change blocks the plan)
 specs/tickets/*/closure.yaml
 specs/tickets/*/results/**
 ```
