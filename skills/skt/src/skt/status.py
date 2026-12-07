@@ -20,6 +20,7 @@ from pathlib import Path
 
 from . import context as ctx_mod
 from . import homes
+from . import monorepo
 
 # 2: the report gained `artifacts`, read back from the check record.
 # 3: the report gained `cli`, read back the same way. The version of
@@ -29,7 +30,10 @@ from . import homes
 # other lines mean anything. `skt check` is what escalates a stale one to
 # a notification.
 # 4: the report gained `cache` (MRC-11), read from two files in the home.
-SCHEMA_VERSION = 4
+# 5: the report gained `mono_repos` (MRC-14), one row per mono-repo the home
+# holds, read from the derived file skill-manager writes for each
+# (`<home>/cache/mono-repos/<repo>.json`). An empty list for a home with none.
+SCHEMA_VERSION = 5
 MAX_TEXT_UNITS = 15
 # `MAX_TEXT_UNITS`' rule applied to the new dimension: the startup report is
 # injected into every session, so the artifact line names a few and counts
@@ -449,6 +453,7 @@ def collect(start: str | Path = ".") -> dict:
         "artifacts": read_artifact_counts(home),
         "cli": read_cli_version(home),
         "cache": read_cache(home),
+        "mono_repos": monorepo.read_all(home),
         "policy": homes.read_policy(home),
         "drift_pending": homes.drift_pending(home),
         "checkout": {
@@ -642,6 +647,7 @@ def render_text(report: dict) -> str:
         )
     if len(units) > MAX_TEXT_UNITS:
         lines.append(f"  … +{len(units) - MAX_TEXT_UNITS} more (skt status --json for all)")
+    lines += monorepo.status_lines(report.get("mono_repos"))
     lines += _artifact_lines(report.get("artifacts"))
     lines += _cache_lines(report.get("cache"))
     lines += _cli_lines(report.get("cli"))

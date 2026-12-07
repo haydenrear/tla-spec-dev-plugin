@@ -126,6 +126,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import context as ctx_mod
+from . import monorepo
 from . import ticket_integrity as integ
 from .publish import _cli, _cli_env
 
@@ -1174,6 +1175,57 @@ def home_cost(cli: Path, home: Path) -> dict | None:
     }
 
 
+def release_command(cli: Path | str, home: Path, *, dry_run: bool = False) -> list[str]:
+    """`skill-manager repo release --all --home <home>`: what gives a home's mono-repos back."""
+    argv = [str(cli), "repo", "release", "--all", "--home", str(home)]
+    return argv + ["--dry-run"] if dry_run else argv
+
+
+@dataclass
+class Release:
+    """What releasing a home's mono-repo checkouts did."""
+
+    repos: tuple[str, ...] = ()
+    #: None when the home holds no mono-repo and nothing was run.
+    command: str | None = None
+    exit_code: int | None = None
+    ok: bool = True
+    reason: str = ""
+
+
+def release_repos(cli: Path, home: Path, *, dry_run: bool = False) -> Release:
+    """Give back every mono-repo checkout a home holds, before the home is deleted.
+
+    A child home holds a mono-repo as a git worktree of the PRIMARY clone
+    in its parent. Deleting the home's directory removes that worktree's
+    files and leaves the primary naming a worktree that is gone, with the
+    home's branch still there (skill-manager DEF-MRC12-001). `repo release
+    --all` removes the worktree from the primary (`git worktree remove`,
+    then prune) and drops the records; it never touches the primary.
+
+    Run only after the close-out gate accepted the home: release refuses a
+    checkout holding uncommitted edits or commits its parent lacks, which
+    is the gate's own rule, so a refusal here means the gate was not asked.
+
+    A home that holds no mono-repo runs nothing, so a repository that has
+    none pays nothing for this.
+    """
+    held = tuple(monorepo.names(home))
+    if not held:
+        return Release()
+    argv = release_command(cli, home, dry_run=dry_run)
+    command = " ".join(argv)
+    proc = _run(argv, timeout=GATE_TIMEOUT_SECONDS, env=_cli_env())
+    if proc is None:
+        return Release(repos=held, command=command, ok=False,
+                       reason=f"`{command}` did not finish inside {GATE_TIMEOUT_SECONDS:.0f}s")
+    if proc.returncode != 0:
+        return Release(repos=held, command=command, exit_code=proc.returncode, ok=False,
+                       reason=f"`repo release --all` exited {proc.returncode} for "
+                              f"{', '.join(held)}: {_tail(proc)}".rstrip(": "))
+    return Release(repos=held, command=command, exit_code=0)
+
+
 def close_out(cli: Path, home: Path, destination: Path) -> Verdict:
     """Run the home gate for one worktree. Writes nothing; re-runnable."""
     if not home.is_dir():
@@ -1470,6 +1522,11 @@ class Step:
     integrity_kinds: tuple[str, ...] = ()
     #: `home_cost` of the worktree's home, read just before its removal.
     home_cost: dict | None = None
+    #: The mono-repos the worktree's home holds, and the release that gives
+    #: their checkouts back before the home goes (planned, or as it ran).
+    mono_repos: tuple[str, ...] = ()
+    release: str | None = None
+    release_exit: int | None = None
 
 
 @dataclass
@@ -1543,6 +1600,11 @@ def sweep(
     if result.dry_run:
         for candidate in plan.sweepable:
             status = candidate.status
+            # Read from the home's records: no CLI is started by a dry run.
+            held = tuple(monorepo.names(candidate.worktree.home))
+            release = (
+                " ".join(release_command("skill-manager", candidate.worktree.home)) if held else None
+            )
             result.steps.append(
                 Step(
                     ticket=candidate.worktree.ticket,
@@ -1550,9 +1612,13 @@ def sweep(
                     branch=candidate.worktree.branch,
                     action="planned" if status.clean else "skipped",
                     reasons=status.blockers,
-                    notes=status.warnings + _prunable_note(candidate.worktree),
+                    notes=status.warnings + _prunable_note(candidate.worktree)
+                    + ((f"holds mono-repo {', '.join(held)} — after the gate accepts and before "
+                        f"removal would run: {release}",) if held else ()),
                     fix=_integrity_fix(status),
                     integrity_kinds=_kinds(status),
+                    mono_repos=held,
+                    release=release,
                 )
             )
         return result
@@ -1629,6 +1695,27 @@ def sweep(
             step.notes += (verdict.reason,)
         # Read while the home still exists; it is the only moment it can be.
         step.home_cost = home_cost(cli, wt.home)
+        # The gate accepted, so nothing of a mono-repo checkout would be
+        # lost: give each back to the primary clone before the directory
+        # that holds it goes. A refusal stops this removal, never the pass.
+        released = release_repos(cli, wt.home)
+        step.mono_repos = released.repos
+        step.release = released.command
+        step.release_exit = released.exit_code
+        if not released.ok:
+            step.action = "failed"
+            step.reasons = (released.reason,)
+            step.fix = (
+                f"{released.command}   # run it yourself to see why; the worktree was NOT removed"
+            )
+            result.steps.append(step)
+            continue
+        if released.repos:
+            step.notes += (
+                f"released mono-repo {', '.join(released.repos)} from this home "
+                "(skill-manager repo release --all): its git worktree is removed from the "
+                "primary clone, which is untouched",
+            )
         removed = _run(
             ["git", "worktree", "remove", str(wt.path)],
             cwd=plan.root,
@@ -1969,6 +2056,10 @@ def sweep_json(result: SweepResult) -> dict:
                 "fix": s.fix or None,
                 "missing_before_sweep": list(s.integrity_kinds),
                 "home": s.home_cost,
+                "mono_repos": list(s.mono_repos),
+                "release": (
+                    {"command": s.release, "exit_code": s.release_exit} if s.release else None
+                ),
             }
             for s in result.steps
         ],

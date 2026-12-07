@@ -43,6 +43,7 @@ skt ticket sweep      # retire many at once — dry run unless you pass --yes
 skt publish [<unit>]  # a home-edited skill -> up one tier -> its own git repo
 skt build [<id>]      # rebuild a derived artifact whose inputs you changed
 skt moon run <project>:<task>   # a mono-repo's build target or workflow, through the moon version it pins (see below)
+skt repo [<name>]     # the mono-repos this home holds, or one in full: checkout, sources, members, targets, cache
 skt regress adopt      # hand THIS checkout's test graphs to a small-model agent (the default: no new worktree)
 skt regress new <ref> --home                # only when runs must overlap or must not touch this checkout: a worktree with its own home
 skt regress run <id> <graph>... [--fix --isolated "..."] [--instructions "..."]   # that agent, through meta-harness: verdict, small fixes, attribution, escalation
@@ -112,6 +113,33 @@ Go there if you are asking any of:
 
 Read it rather than the source. The last two agents who read the source instead
 got the root cause wrong, in opposite directions, and the page names both.
+
+## Mono-repos: what `skt status` prints, and `skt repo`
+
+When the home holds a mono-repo (one git repository holding built source and
+several units, installed as one checkout), `skt status` adds a `mono-repos`
+section: per repository its name and commit, what this home holds (`primary`,
+`worktree`, `link`, ...) and whether it is writable, the member count, the
+build runner and whether it is provisioned, target and workflow counts, the
+cache modes, the lines the repository's own `[agent] status_lines` asks for
+(printed verbatim after `|`), and any problem after `!`.
+
+```
+skt repo                # the same lines, on request
+skt repo <name>         # one in full: checkout, source roots, members, read-first paths, targets, cache
+skt repo <name> --json
+```
+
+Both read `<home>/cache/mono-repos/<repo>.json`, which skill-manager rewrites
+whenever it moves the checkout. No process is started. A line saying the
+derived data is stale names its fix (`skill-manager repo derive <repo>`).
+
+**How to work in one is the `mono-repo` skill** (`../mono-repo/SKILL.md`):
+the manifest, qualified names, `skt moon`, the cache questions, publishing as
+one commit, and how to tune builds and workflows. `skt ticket close` and
+`skt ticket sweep` give a home's mono-repo checkouts back (`skill-manager repo
+release --all --home <home>`) after the close-out gate accepts and before the
+worktree is removed; a dry run shows the command.
 
 ## Building in a mono-repo: `skt moon`
 
@@ -345,5 +373,7 @@ artifacts it holds are inherited or declared rather than rebuilt, which is
   SKILL.md frontmatter, `skill-manager.toml`, `plugin.json`,
   dependencies, distribution. The deep schemas live in this plugin's
   `../unit-authoring/references/` pages.
+- `mono-repo` (sibling skill): what a mono-repo is and how to work in
+  one. It carries no per-repository data; `skt status` and `skt repo` do.
 - `skill-manager` (separate unit): install/bind/project/home plumbing;
   its CLI help is authoritative for those.
