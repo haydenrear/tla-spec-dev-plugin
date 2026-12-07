@@ -42,6 +42,7 @@ skt ticket list       # every ticket worktree here, and what blocks retiring it
 skt ticket sweep      # retire many at once — dry run unless you pass --yes
 skt publish [<unit>]  # a home-edited skill -> up one tier -> its own git repo
 skt build [<id>]      # rebuild a derived artifact whose inputs you changed
+skt moon run <project>:<task>   # a mono-repo's build target or workflow, through the moon version it pins (see below)
 skt regress adopt      # hand THIS checkout's test graphs to a small-model agent (the default: no new worktree)
 skt regress new <ref> --home                # only when runs must overlap or must not touch this checkout: a worktree with its own home
 skt regress run <id> <graph>... [--fix --isolated "..."] [--instructions "..."]   # that agent, through meta-harness: verdict, small fixes, attribution, escalation
@@ -111,6 +112,41 @@ Go there if you are asking any of:
 
 Read it rather than the source. The last two agents who read the source instead
 got the root cause wrong, in opposite directions, and the page names both.
+
+## Building in a mono-repo: `skt moon`
+
+A mono-repo (`skill-manager-repo.toml` at its root) may name a build runner in
+a `[build]` table. The runner is moon, at a pinned version, and `skt moon` is
+how you run it:
+
+```bash
+skill-manager repo show <repo>        # the targets, what moon last said about each, where the store is
+skt moon run cli:build                # from inside the checkout; a target is <project>:<task>
+skt moon run workflows:<name>         # a workflow is a target in the `workflows` project
+skt moon --repo <repo> run cli:build  # from anywhere else
+```
+
+Everything after `skt moon` is moon's own command line. What skt adds is the
+pinned executable, the output-store settings skill-manager derived from the
+cache description, the `[build] wrap` prefix, and one JSON line per run in the
+log `repo show --json` names (`build.run_log`). Do not call a bare `moon`: it
+is whichever version is on `PATH`, and without those settings a worktree keeps
+a store of its own and rebuilds what another checkout already built.
+
+- **A second worktree does not rebuild.** With the store `shared` (the
+  default), a target built in any checkout of the repository is restored in
+  the others in milliseconds. `cache hit` in the log line is that.
+- **Freshness is moon's answer.** skill-manager hashes nothing. `repo show`
+  reports the last run's input hash and whether it was a hit; to learn whether
+  the inputs moved since, run the target. A hit costs nothing.
+- **`error: runner ... not provisioned`**: run the command the message ends
+  with, `skill-manager repo provision <repo> --home <home>`. It installs the
+  pinned moon from npm into this home and places the store.
+- **`error: ... not inside the checkout of a mono-repo`**: `cd` into it, or
+  pass `--repo <name>` (`skill-manager repo list`).
+- The store's mode is the cache directory `moon-store`: `shared`, `link`
+  (read the shared store, never write it), `private` (this checkout's own) or
+  `none`. Change it with `skill-manager repo provision <repo> --cache <mode>`.
 
 ## When `skt check` surprises you
 
