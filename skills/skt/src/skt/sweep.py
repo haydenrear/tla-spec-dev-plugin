@@ -98,9 +98,13 @@ These homes are cloned copy-on-write (APFS `clonefile`), so `du`
 attributes every shared block to every copy and over-reports by roughly
 30x: a home `du` calls 1.1 GB was measured to cost 33.7 MB of real
 space. Reporting that number would tell an operator they are about to
-reclaim thirty times what they will. So the only size this module
-reports is the free-space delta over the whole pass, from
-`os.statvfs` before and after, and no per-worktree size at all.
+reclaim thirty times what they will. So this module never runs `du`.
+It reports the free-space delta over the whole pass, from `os.statvfs`
+before and after, and, per removed worktree, what `skill-manager cache
+report --json` (MRC-11) measured that home to hold of its own: the
+bytes the filesystem says deleting it frees. Where the CLI cannot
+measure that (`measured: false`, or a CLI that predates the command)
+the per-worktree number is absent, never estimated.
 
 (Nothing here is re-exported from `skt/__init__.py`, deliberately: the
 module is `skt.sweep` and its main entry point is `sweep`, so a
@@ -1128,6 +1132,48 @@ def resolve_gate_cli(destination: Path, *also: Path) -> tuple[Path | None, str]:
     )
 
 
+#: The schema id of `skill-manager cache report --json` this reads.
+CACHE_REPORT_SCHEMA = "cache-report/v1"
+
+
+def home_cost(cli: Path, home: Path) -> dict | None:
+    """What `cache report` measured this home to cost. None when it did not say.
+
+    Reads only. The answer is the CLI's `home_totals`: `private_bytes`
+    is what removing the home frees, and is None with `measured` false
+    where the platform has no instrument for it. A CLI that predates
+    `cache report`, a home it will not read, or a deadline all give
+    None: a size nobody measured is not reported as zero.
+    """
+    if not home.is_dir():
+        return None
+    proc = _run(
+        [str(cli), "cache", "report", "--home", str(home), "--json"],
+        timeout=READ_TIMEOUT_SECONDS,
+        env=_cli_env(),
+    )
+    if proc is None or proc.returncode != 0:
+        return None
+    try:
+        doc = json.loads(proc.stdout)
+    except ValueError:
+        return None
+    if not isinstance(doc, dict) or doc.get("schema") != CACHE_REPORT_SCHEMA:
+        return None
+    totals = doc.get("home_totals")
+    if not isinstance(totals, dict):
+        return None
+    instrument = doc.get("instrument") if isinstance(doc.get("instrument"), dict) else {}
+    private = totals.get("private_bytes")
+    return {
+        "private_bytes": private if isinstance(private, int) else None,
+        "apparent_bytes": totals.get("apparent_bytes"),
+        "measured": bool(totals.get("measured")) and isinstance(private, int),
+        "instrument": instrument.get("name"),
+        "reason": instrument.get("reason"),
+    }
+
+
 def close_out(cli: Path, home: Path, destination: Path) -> Verdict:
     """Run the home gate for one worktree. Writes nothing; re-runnable."""
     if not home.is_dir():
@@ -1422,6 +1468,8 @@ class Step:
     fix: str = ""
     #: What the integrity recheck found missing BEFORE this pass touched it.
     integrity_kinds: tuple[str, ...] = ()
+    #: `home_cost` of the worktree's home, read just before its removal.
+    home_cost: dict | None = None
 
 
 @dataclass
@@ -1452,6 +1500,15 @@ class SweepResult:
 
     def count(self, action: str) -> int:
         return sum(1 for s in self.steps if s.action == action)
+
+    @property
+    def homes_private_bytes(self) -> int | None:
+        """Measured private bytes of the homes this pass removed; None if none was measured."""
+        measured = [
+            s.home_cost["private_bytes"] for s in self.steps
+            if s.action == "removed" and s.home_cost and s.home_cost["measured"]
+        ]
+        return sum(measured) if measured else None
 
 
 def sweep(
@@ -1570,6 +1627,8 @@ def sweep(
             continue
         if not verdict.ran:
             step.notes += (verdict.reason,)
+        # Read while the home still exists; it is the only moment it can be.
+        step.home_cost = home_cost(cli, wt.home)
         removed = _run(
             ["git", "worktree", "remove", str(wt.path)],
             cwd=plan.root,
@@ -1749,6 +1808,12 @@ def render_sweep(result: SweepResult) -> str:
             lines.append(f"      fix: {step.fix}")
         for note in step.notes:
             lines.append(f"      note: {note}")
+        cost = step.home_cost
+        if step.action == "removed" and cost and cost["measured"]:
+            lines.append(
+                f"      home: held {human_bytes(cost['private_bytes'])} of its own "
+                "(skill-manager cache report)"
+            )
     lines.append("")
     if result.dry_run:
         planned = result.count("planned")
@@ -1786,8 +1851,13 @@ def render_sweep(result: SweepResult) -> str:
         f"free space {human_bytes(result.free_delta)} "
         f"({human_bytes(result.free_before)} -> {human_bytes(result.free_after)} on {plan.root})"
     )
+    if result.homes_private_bytes is not None:
+        lines.append(
+            f"the removed homes held {human_bytes(result.homes_private_bytes)} of their own, "
+            "measured per home by `skill-manager cache report` before its removal"
+        )
     lines.append(
-        "That delta is the only size reported, deliberately: these homes are cloned "
+        "No size here comes from `du`, deliberately: these homes are cloned "
         "copy-on-write, so `du` bills every shared block to every copy and over-reports "
         "by ~30x (a home `du` called 1.1 GB cost 33.7 MB of real space)."
     )
@@ -1881,9 +1951,12 @@ def sweep_json(result: SweepResult) -> dict:
         "free_bytes_before": result.free_before,
         "free_bytes_after": result.free_after,
         "free_bytes_delta": result.free_delta,
+        "homes_private_bytes": result.homes_private_bytes,
         "size_note": (
-            "no per-worktree size is reported: the homes are cloned copy-on-write, so "
-            "`du` over-reports by ~30x. free_bytes_delta is real space."
+            "no size comes from `du`: the homes are cloned copy-on-write, so `du` "
+            "over-reports by ~30x. free_bytes_delta is real space over the whole pass; "
+            "steps[].home is what `skill-manager cache report --json` measured that home "
+            "to hold of its own before it was removed, or null where it was not measured."
         ),
         "steps": [
             {
@@ -1895,6 +1968,7 @@ def sweep_json(result: SweepResult) -> dict:
                 "notes": list(s.notes),
                 "fix": s.fix or None,
                 "missing_before_sweep": list(s.integrity_kinds),
+                "home": s.home_cost,
             }
             for s in result.steps
         ],

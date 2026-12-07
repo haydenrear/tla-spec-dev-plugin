@@ -15,6 +15,7 @@ import json
 import re
 import shlex
 import time
+import tomllib
 from pathlib import Path
 
 from . import context as ctx_mod
@@ -27,7 +28,8 @@ from . import homes
 # binary am I" is a question an agent has to answer before any of the
 # other lines mean anything. `skt check` is what escalates a stale one to
 # a notification.
-SCHEMA_VERSION = 3
+# 4: the report gained `cache` (MRC-11), read from two files in the home.
+SCHEMA_VERSION = 4
 MAX_TEXT_UNITS = 15
 # `MAX_TEXT_UNITS`' rule applied to the new dimension: the startup report is
 # injected into every session, so the artifact line names a few and counts
@@ -75,6 +77,115 @@ def read_cli_version(home: Path) -> dict | None:
     block = dict(block)
     block["age_seconds"] = max(0, int(time.time() - (raw.get("checked_at") or 0)))
     return block
+
+
+#: The classes `skill-manager cache apply` reshapes, in its order. `units`
+#: is always the home's own and `repos` is moved by the repository verbs.
+CACHE_CLASSES = ("skill-script", "uv-tools", "npm", "tools", "pm")
+
+
+def _cache_layer(table: object, profiles: dict) -> tuple[str | None, dict[str, str]]:
+    """One `[cache]`-shaped table: (the profile it selects, class -> mode)."""
+    if not isinstance(table, dict):
+        return None, {}
+    use = table.get("use") if isinstance(table.get("use"), str) else None
+    modes: dict[str, str] = {}
+    if use == "cheap":
+        modes = {cls: "link" for cls in CACHE_CLASSES}
+    elif use == "full":
+        modes = {cls: "private" for cls in CACHE_CLASSES}
+    elif use and isinstance(profiles.get(use), dict):
+        modes = {c: m for c, m in profiles[use].items() if isinstance(m, str)}
+    for cls in CACHE_CLASSES:
+        if isinstance(table.get(cls), str):
+            modes[cls] = table[cls]
+    return use, {c: m for c, m in modes.items() if c in CACHE_CLASSES}
+
+
+def read_cache(home: Path) -> dict | None:
+    """What this home says about its cache classes, and what was applied.
+
+    Two files and no subprocess. `declared` is what `home.policy.toml`
+    says in the two tables the shaping commands write: `[cache]` (`cache
+    set`, `cache profile`) and `[cache.creation]` (`home clone`), the
+    creation-time choice winning where both name a class. `applied` is
+    `cache/applied-shape.json`, which `home clone` and `cache apply`
+    write. `differs` lists the classes both name with different modes:
+    that is the gap `skill-manager cache apply` closes.
+
+    NOT the whole description. The project, mono-repo and unit layers
+    are resolved by `skill-manager cache describe`, which is the full
+    answer; this is the part a session can read at startup for free, and
+    it is the part that changes when somebody runs `cache set`.
+
+    None when the home says nothing either way.
+    """
+    try:
+        policy = tomllib.loads((home / "home.policy.toml").read_text())
+    except (OSError, tomllib.TOMLDecodeError):
+        policy = {}
+    table = policy.get("cache") if isinstance(policy.get("cache"), dict) else {}
+    profiles = table.get("profile") if isinstance(table.get("profile"), dict) else {}
+    own_use, declared = _cache_layer(table, profiles)
+    creation_use, creation = _cache_layer(table.get("creation"), profiles)
+    declared.update(creation)
+    try:
+        raw = json.loads((home / "cache" / "applied-shape.json").read_text())
+    except (OSError, ValueError):
+        raw = {}
+    rows = raw.get("classes") if isinstance(raw, dict) else None
+    applied: dict[str, str] = {}
+    applied_by: set[str] = set()
+    for cls in CACHE_CLASSES:
+        row = rows.get(cls) if isinstance(rows, dict) else None
+        if isinstance(row, dict) and isinstance(row.get("mode"), str):
+            applied[cls] = row["mode"]
+            if isinstance(row.get("by"), str):
+                applied_by.add(row["by"])
+    if not declared and not applied:
+        return None
+    differs = sorted(c for c in declared if c in applied and declared[c] != applied[c])
+    return {
+        "profile": own_use or creation_use,
+        "declared": declared,
+        "applied": applied,
+        "applied_by": sorted(applied_by),
+        "differs": differs,
+        "apply_command": f"skill-manager cache apply --home {home}" if differs else None,
+    }
+
+
+def _modes(modes: dict[str, str]) -> str:
+    """`link x5`, or `link (npm, pm), shared (skill-script)` when they vary."""
+    by_mode: dict[str, list[str]] = {}
+    for cls in CACHE_CLASSES:
+        if cls in modes:
+            by_mode.setdefault(modes[cls], []).append(cls)
+    if len(by_mode) == 1:
+        mode, classes = next(iter(by_mode.items()))
+        if len(classes) == len(CACHE_CLASSES):
+            return f"{mode} (every class)"
+    return ", ".join(f"{mode} ({', '.join(classes)})" for mode, classes in by_mode.items())
+
+
+def _cache_lines(block: dict | None) -> list[str]:
+    """One line. Nothing for a home that says nothing about its cache."""
+    if not block:
+        return []
+    parts: list[str] = []
+    if block.get("profile"):
+        parts.append(f"profile {block['profile']}")
+    if block.get("applied"):
+        parts.append(f"applied {_modes(block['applied'])}")
+    elif block.get("declared"):
+        parts.append(f"declared {_modes(block['declared'])}, nothing recorded as applied")
+    line = "cache      " + "; ".join(parts)
+    if block.get("differs"):
+        line += (
+            f" — description and applied shape DIFFER for {', '.join(block['differs'])}: "
+            f"run `{block['apply_command']}`"
+        )
+    return [line]
 
 
 def _cli_lines(block: dict | None) -> list[str]:
@@ -337,6 +448,7 @@ def collect(start: str | Path = ".") -> dict:
         "tier": tctx.tier,
         "artifacts": read_artifact_counts(home),
         "cli": read_cli_version(home),
+        "cache": read_cache(home),
         "policy": homes.read_policy(home),
         "drift_pending": homes.drift_pending(home),
         "checkout": {
@@ -531,6 +643,7 @@ def render_text(report: dict) -> str:
     if len(units) > MAX_TEXT_UNITS:
         lines.append(f"  … +{len(units) - MAX_TEXT_UNITS} more (skt status --json for all)")
     lines += _artifact_lines(report.get("artifacts"))
+    lines += _cache_lines(report.get("cache"))
     lines += _cli_lines(report.get("cli"))
     plugins = report["plugins"]
     lines.append(f"plugins    {', '.join(plugins) if plugins else 'none'}")

@@ -32,7 +32,7 @@ skill edit survive this worktree?*
 > loud, and this page did not tell anyone to stop.
 
 ```bash
-skt status            # startup report: units, plugins, home tier, epic/ticket state, CLI version
+skt status            # startup report: units, plugins, home tier, epic/ticket state, cache shape, CLI version
 skt check             # new-version-available, unit errors, stale artifacts, a stale OR too-old skill-manager
 skt sync <unit>       # project/worktree home: back to the skill-project.toml pin; --trunk pulls the latest pushed source
 skt ticket new <T>    # ticket worktree + its own Skill Manager home, one command
