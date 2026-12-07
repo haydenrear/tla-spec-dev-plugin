@@ -211,6 +211,15 @@ def build_parser() -> argparse.ArgumentParser:
         add_help=False,
     )
 
+    repo = sub.add_parser(
+        "repo",
+        help="the mono-repos this home holds, or one in full: checkout, source roots, "
+        "members, build targets and workflows, cache modes. Read from the derived file "
+        "skill-manager writes; the how-to is the `mono-repo` skill",
+    )
+    repo.add_argument("name", nargs="?", help="a mono-repo's name; omit to list them")
+    repo.add_argument("--json", action="store_true", help="machine-readable output")
+
     publish = sub.add_parser(
         "publish", help="guided home-sync + unit-publish for edited skills"
     )
@@ -376,6 +385,10 @@ TICKET_VERB_HELP = {
         "while removing it would destroy unpublished skill work. Resolves the\n"
         "worktree by SEARCH, so a hand-made path is found too.\n"
         "\n"
+        "A home that holds a mono-repo gives its checkout back first: after\n"
+        "the gate accepts, `skill-manager repo release --all --home <home>`\n"
+        "removes its git worktree from the primary clone. --dry-run shows it.\n"
+        "\n"
         "  <ticket>        the ticket id\n"
         "  --dry-run       run the gate, report, remove nothing. Do this first.\n"
         "  --force         remove anyway, after the gate refused\n"
@@ -411,6 +424,8 @@ TICKET_VERB_HELP = {
         "\n"
         "Retire an epic's worktrees in one gated pass. WITHOUT -y this is a\n"
         "DRY RUN: it prints the plan and changes nothing.\n"
+        "Each home's mono-repo checkouts are released after its gate accepts\n"
+        "(`skill-manager repo release --all --home <home>`); the plan names it.\n"
         "\n"
         "  --epic <slug>   limit to one epic's worktrees\n"
         "  --into <home>   destination home for the `home close-out` gate\n"
@@ -500,6 +515,8 @@ def main(argv: list[str] | None = None) -> int:
             yes=args.yes,
             as_json=args.json,
         )
+    if args.command == "repo":
+        return _import_sibling("monorepo").run(args.name, as_json=args.json)
     if args.command == "publish":
         return _import_sibling("publish").run(args.unit, check_only=args.check, ticket=args.ticket)
     if args.command == "regress":

@@ -28,6 +28,7 @@ import tomllib
 from pathlib import Path
 
 from . import homes
+from . import monorepo
 from . import relay as relay_mod
 
 UNIT = "git-issue-workflow"
@@ -148,6 +149,51 @@ def _import_wrapper(start: str | Path = "."):
             ]
         )
     )
+
+
+def sweep_release_command(cli, home) -> list[str]:
+    from . import sweep as sweep_mod
+
+    return sweep_mod.release_command(cli or "skill-manager", home)
+
+
+def _release_cli(target_home: Path, into: str | None) -> Path | None:
+    """The skill-manager that releases a worktree home's mono-repos: the gate's own."""
+    from . import sweep as sweep_mod
+
+    root = sweep_mod.primary_checkout(target_home.parent)
+    destination = Path(into) if into else (root / sweep_mod.HOME_DIR if root else target_home)
+    also = [root / sweep_mod.HOME_DIR] if root else []
+    cli, _ = sweep_mod.resolve_gate_cli(destination, *also, target_home)
+    return cli
+
+
+def _show_release(cli: Path | None, home: Path, held: list[str]) -> None:
+    """A dry run names the release and asks skill-manager what it would remove."""
+    from . import sweep as sweep_mod
+
+    command = " ".join(sweep_release_command(cli, home))
+    print(f"holds mono-repo {', '.join(held)} — after the gate accepts and before removal "
+          f"would run: {command}")
+    if cli is None:
+        return
+    done = sweep_mod.release_repos(cli, home, dry_run=True)
+    proc_note = "would release cleanly" if done.ok else done.reason
+    print(f"      ({command} --dry-run: {proc_note})")
+
+
+def _release(cli: Path | None, home: Path, held: list[str]) -> str:
+    """Release the home's mono-repos. Empty on success, else why not."""
+    from . import sweep as sweep_mod
+
+    if cli is None:
+        return (f"this home holds mono-repo {', '.join(held)} and no skill-manager was found "
+                "to release it")
+    done = sweep_mod.release_repos(cli, home)
+    if not done.ok:
+        return done.reason
+    print(f"released mono-repo {', '.join(held)} from {home} (skill-manager repo release --all)")
+    return ""
 
 
 def _print_contract(contract) -> None:
@@ -646,13 +692,38 @@ def run(
                 names = ", ".join(u["unit"] for u in leftovers)
                 print(f"note: edited unit(s) in this home before close: {names}")
                 print("      (`skt publish <unit>` moves them out; the gate below enforces it)")
+            # MONO-REPO CHECKOUTS GO BACK FIRST (skill-manager DEF-MRC12-001).
+            # A worktree home holds a mono-repo as a git worktree of the
+            # primary clone in its parent; deleting the home's directory
+            # leaves the primary naming a worktree that is gone. Read from
+            # the home's records, so a home with none runs nothing extra.
+            held = monorepo.names(target_home) if target_home else []
+            release_cli = _release_cli(target_home, into) if held else None
             if dry_run:
                 result = giw.wt_close(ticket_id, dry_run=True, **into_kw)
+                if held:
+                    _show_release(release_cli, target_home, held)
                 if result.dry_run_clean:
                     print(f"would close {result.worktree} — the gate holds nothing back")
                     return 0
                 print(f"gate refuses {result.worktree}; nothing was removed")
                 return 1
+            if held:
+                # The release only runs once the gate has accepted. Without
+                # --force that is asked first (the gate reads; a refusal
+                # falls through to the real close, which prints its reasons
+                # and removes nothing).
+                accepted = force or giw.wt_close(ticket_id, dry_run=True, **into_kw).dry_run_clean
+                if accepted:
+                    refused = _release(release_cli, target_home, held)
+                    if refused and not force:
+                        print(f"error: close refused — {refused}")
+                        print(f"fix:   {' '.join(sweep_release_command(release_cli, target_home))}"
+                              "   # run it yourself to see why; nothing was removed")
+                        return 4
+                    if refused:
+                        print(f"warning: --force — {refused}; the primary clone may still name "
+                              "this home's git worktree (`git worktree prune` there)")
             if force:
                 # Say what is being overridden, in the transcript, before doing
                 # it. A forced close that leaves no record of the refusal it
