@@ -550,3 +550,71 @@ def test_migration_notice_for_skt_declared_as_a_skill(tmp_path):
     text = status.render_text(report)
     assert "[skills.skill-publisher]" in text
     assert "replace that block with [plugins.tla-spec-dev]" in text
+
+
+# ----------------------------------------------------------- cache (MRC-11)
+
+
+def _shape(home: Path, modes: dict[str, str], by: str = "home clone") -> None:
+    (home / "cache").mkdir(exist_ok=True)
+    (home / "cache" / "applied-shape.json").write_text(json.dumps({
+        "schema": 1,
+        "classes": {cls: {"mode": mode, "by": by} for cls, mode in modes.items()},
+    }))
+
+
+def test_a_home_that_says_nothing_about_its_cache_has_no_cache_line(tmp_path):
+    repo = make_repo(tmp_path / "repo")
+    make_home(repo, units={"alpha": {}})
+    report = status.collect(repo)
+    assert report["cache"] is None
+    assert "cache      " not in status.render_text(report)
+
+
+def test_cache_line_names_the_profile_and_the_applied_modes(tmp_path):
+    repo = make_repo(tmp_path / "repo")
+    home = make_home(repo, units={"alpha": {}})
+    (home / "home.policy.toml").write_text(
+        'policy = "live"\n\n[cache.creation]\nuse = "cheap"\n')
+    _shape(home, {cls: "link" for cls in status.CACHE_CLASSES})
+
+    report = status.collect(repo)
+    assert report["cache"]["profile"] == "cheap"
+    assert report["cache"]["differs"] == []
+    assert report["cache"]["apply_command"] is None
+    lines = [l for l in status.render_text(report).splitlines() if l.startswith("cache ")]
+    assert lines == ["cache      profile cheap; applied link (every class)"]
+
+
+def test_cache_line_points_at_cache_apply_when_description_and_shape_differ(tmp_path):
+    """`cache set` changes the description and moves nothing; the line says what closes the gap."""
+    repo = make_repo(tmp_path / "repo")
+    home = make_home(repo, units={"alpha": {}})
+    (home / "home.policy.toml").write_text(
+        'policy = "live"\n\n[cache]\nnpm = "private"\n\n[cache.creation]\n'
+        'skill-script = "link"\nuv-tools = "link"\ntools = "link"\npm = "link"\n')
+    _shape(home, {cls: "link" for cls in status.CACHE_CLASSES})
+
+    block = status.collect(repo)["cache"]
+    assert block["differs"] == ["npm"]
+    assert block["apply_command"] == f"skill-manager cache apply --home {home}"
+    line = next(l for l in status.render_text(status.collect(repo)).splitlines()
+                if l.startswith("cache "))
+    assert "DIFFER for npm" in line
+    assert f"run `skill-manager cache apply --home {home}`" in line
+    assert line.count("\n") == 0, "one line"
+
+
+def test_cache_reads_a_profile_the_home_defines_and_survives_a_bad_record(tmp_path):
+    repo = make_repo(tmp_path / "repo")
+    home = make_home(repo, units={"alpha": {}})
+    (home / "home.policy.toml").write_text(
+        'policy = "live"\n\n[cache]\nuse = "ci"\n\n[cache.profile.ci]\nskill-script = "lazy"\n')
+    (home / "cache").mkdir()
+    (home / "cache" / "applied-shape.json").write_text("{not json")
+
+    block = status.collect(repo)["cache"]
+    assert block["profile"] == "ci"
+    assert block["declared"] == {"skill-script": "lazy"}
+    assert block["applied"] == {} and block["differs"] == []
+    assert "nothing recorded as applied" in status.render_text(status.collect(repo))
