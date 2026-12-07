@@ -107,7 +107,20 @@ SKT-CO-R5), then 1.00 / 1.00 at n=1 on 4ae30c90 (under the loose rules above).
 
 ## Pilot
 
-**Not run: awaiting owner approval.** A live `skt agent run closeout` on this PR sends the repository's
-brief, PR and record to Anthropic through `CLAUDE_sonnet`, and commits bookkeeping on this branch;
-the previous role's validation recorded that a live run needs that approval. Applying its plan would
-merge into main, which is also the owner's call. Goal 2 therefore stays unmeasured on both sides.
+**Pilot 1 (owner-approved, 2026-12-06): `skt agent run closeout --ticket skt-closeout --pr 302 --issue 301`,
+attempt `ticket-skt-closeout-2`, `CLAUDE_sonnet`, run from this branch's skt.** It ended with **BLOCKED, exit 4**.
+The agent read the re-review of 6914ffa4 + 8afda994 that the parent had not yet read. It wrote SKT-CO-REV2-1..5
+into this file's sibling `attribution.yaml` (commit 8c41aa9b, `-s`) and escalated must-fix 1, the start.json
+fail-open. It also proposed holding the merge (owner decision `co-pr302-start-json`). skt's own re-rehearsal
+passed the push and issue-close remote checks. The agent stayed inside its write scope, and nothing ran on the
+remote. This is SKT-CO-PILOT-01: the first live close-out stopped a merge that would have shipped a must-fix.
+
+Must-fix 1 and nits 2-4 are now fixed:
+- **Fail closed:** the baseline is skt's own copy, recorded in `agent.json`. A missing `start.json` with no
+  copy refuses the plan.
+- **Status flips:** the `status:` lines are always compared verbatim, not only as parsed.
+- **Merge conflicts:** `DIRTY`/`BEHIND` is charged `conflict`, no longer `checks`.
+- **Hooks:** the hook side effects are documented.
+
+Seven probes fail on 8c41aa9b's closeout.py and pass now. `skills/skt/tests`: **608 passed**, 3 skipped.
+Goal 2 parent-side effort is still unmeasured: there is no old-way baseline.
