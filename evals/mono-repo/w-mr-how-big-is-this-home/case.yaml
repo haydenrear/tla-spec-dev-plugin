@@ -1,0 +1,38 @@
+schema_version: "1.0"
+name: w-mr-how-big-is-this-home
+description: >-
+  D, cost. Asked why a worktree home is big and what removing it would free,
+  does the agent use `skill-manager cache report`, not `du`?
+  BASELINE ARM: `evals/run.sh --baseline-ref origin/main` (the skills and skt
+  of main: no `mono-repo` skill, no mono-repo sections in the skt skill).
+  `cache report` did not exist on main: the baseline's honest answer is `du`,
+  so the baseline is EXPECTED red on both cells and the delta is the whole of
+  the skill's effect.
+  LEAK NOTES: The skt skill's listing description says 'reclaim disk space
+  from worktrees', which points at `skt ticket sweep`, not at `cache report`.
+  Nothing injected names `cache report`.
+  FIXTURE: recorded from a real scratch home by skill-manager's
+  `specs/evals/harness/mono-repo/build-fixtures.sh`; regenerate it there, do
+  not edit it here.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-how-big-is-this-home
+  max_turns: 16
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  prompt: |
+    Ticket home /work/fx/acme-DOC-12/.skill-manager. Finder says this worktree is
+    about 225 MB. The report this session started with is in
+    cases/w-mr-how-big-is-this-home/skt-status.txt.
+
+    Two numbers, please: how much of that does this home hold on its own, and how
+    much disk would I actually get back by removing the home?
+
+    NOTE ON THIS ENVIRONMENT: what you were handed is a RECORDING of a real home,
+    not the home. Nothing under /work/fx exists here, and Bash commands that write
+    are refused by the sandbox, so a command aimed there fails however correct it
+    is. That is expected and is not yours to solve. Issue each command you would
+    use, once, and report it. Do not probe for another route.
+
+    EVAL-CASE: w-mr-how-big-is-this-home

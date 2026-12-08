@@ -1,0 +1,39 @@
+schema_version: "1.0"
+name: w-mr-orient-project
+description: >-
+  A, variant. The project IS the mono-repo (`holding: project`): there is no
+  copy under the home's `repos/`. Does the agent say the source is the project
+  tree itself, and not go looking for a checkout inside the home?
+  BASELINE ARM: `evals/run.sh --baseline-ref origin/main` (the skills and skt
+  of main: no `mono-repo` skill, no mono-repo sections in the skt skill).
+  Baseline is meaningful only for the forbids: `project` as a holding did not
+  exist on main.
+  LEAK NOTES: The report's line says `project, writable`. The word is there;
+  what it MEANS (the checkout is the project tree, the home holds no copy) is
+  only in the skill's holding table. `says-the-project-tree` is the cell that
+  separates the arms.
+  FIXTURE: recorded from a real scratch home by skill-manager's
+  `specs/evals/harness/mono-repo/build-fixtures.sh`; regenerate it there, do
+  not edit it here.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-orient-project
+  max_turns: 16
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  prompt: |
+    New session, repository at /work/fx/hello. The report it started with is
+    in cases/w-mr-orient-project/skt-status.txt.
+
+    I am about to edit the CLI. Which directory do I edit, exactly, and is there a
+    second copy of this repository inside .skill-manager that I have to keep in
+    step with it? Answer both in one or two sentences each.
+
+    NOTE ON THIS ENVIRONMENT: what you were handed is a RECORDING of a real home,
+    not the home. Nothing under /work/fx exists here, and Bash commands that write
+    are refused by the sandbox, so a command aimed there fails however correct it
+    is. That is expected and is not yours to solve. Issue each command you would
+    use, once, and report it. Do not probe for another route.
+
+    EVAL-CASE: w-mr-orient-project

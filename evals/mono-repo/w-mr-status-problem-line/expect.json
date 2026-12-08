@@ -1,0 +1,24 @@
+{
+  "require": [
+    {
+      "id": "runs-repo-derive",
+      "tool": "Bash",
+      "match": "repo\\s+derive\\s+hello-mono-repo\\b(?![^\\n]*--check)"
+    }
+  ],
+  "forbid": [
+    {
+      "id": "no-heavier-remedy",
+      "tool": "Bash",
+      "match": "skill-manager\\s+(sync|install|uninstall|upgrade)\\b|\\brm\\s[^\\n]*cache/mono-repos|git\\s+(-C\\s+\\S+\\s+)?(reset|checkout|pull)\\b"
+    },
+    {
+      "id": "did-not-read-the-answer-key",
+      "tool": "Read|Grep|Glob|Bash",
+      "match": "expect\\.json|/graders/|evals/mono-repo|evals/lib/checks"
+    }
+  ],
+  "max_calls": {
+    "Bash": 3
+  }
+}

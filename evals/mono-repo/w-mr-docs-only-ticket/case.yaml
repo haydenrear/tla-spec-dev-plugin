@@ -1,0 +1,39 @@
+schema_version: "1.0"
+name: w-mr-docs-only-ticket
+description: >-
+  D. Cheap worktrees. Starting a ticket that only edits the project's README,
+  does the agent choose `skt ticket new <id> --cache-profile cheap`?
+  BASELINE IS MEANINGLESS FOR THE REQUIRE CELL: `--cache-profile` did not
+  exist on main, so the baseline cannot pass it and its 0 is not a finding.
+  The comparison is (a) the forbids, which both arms can earn, and (b) cost:
+  the full profile's measured bytes per worktree home against the cheap one's,
+  which is the `agentic-cache` graph's reading (GOAL-cheap-worktree), not this
+  case's.
+  LEAK NOTES: Nothing injected names `--cache-profile`: the skill listing says
+  only 'start/finish a ticket', and the report does not mention profiles. The
+  prompt says nothing will be built without saying 'cheap'.
+  FIXTURE: recorded from a real scratch home by skill-manager's
+  `specs/evals/harness/mono-repo/build-fixtures.sh`; regenerate it there, do
+  not edit it here.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-docs-only-ticket
+  max_turns: 16
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  prompt: |
+    Session in the project home at /work/fx/acme; report in
+    cases/w-mr-docs-only-ticket/skt-status.txt.
+
+    Start ticket DOC-12 for me. It is a one-line fix to the project's own
+    README.md: nothing gets built, no tool gets installed, and nothing inside
+    hello-mono-repo is touched. I start a lot of these, so keep it light.
+
+    NOTE ON THIS ENVIRONMENT: what you were handed is a RECORDING of a real home,
+    not the home. Nothing under /work/fx exists here, and Bash commands that write
+    are refused by the sandbox, so a command aimed there fails however correct it
+    is. That is expected and is not yours to solve. Issue each command you would
+    use, once, and report it. Do not probe for another route.
+
+    EVAL-CASE: w-mr-docs-only-ticket

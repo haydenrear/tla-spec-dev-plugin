@@ -224,6 +224,7 @@ cp "$here/hooks/hooks.json" "$view/hooks/hooks.json"
 # matching ANY of them is selected.
 case_globs=()
 toolchain_ref=''
+baseline_ref=''
 args=()
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -233,6 +234,8 @@ while [ $# -gt 0 ]; do
         # and passing it through would fail the run with an unknown-option error
         # that says nothing about toolchains.
         --toolchain-ref) toolchain_ref="${2:-}"; shift 2 ;;
+        --baseline-ref) baseline_ref="${2:-}"; shift 2 ;;
+        --baseline-ref=*) baseline_ref="${1#--baseline-ref=}"; shift ;;
         --toolchain-ref=*) toolchain_ref="${1#--toolchain-ref=}"; shift ;;
         *) args+=("$1"); shift ;;
     esac
@@ -418,6 +421,44 @@ fi
 # The view is the one thing place.sh can always resolve, from its own location.
 # 126 entries against a 20,000 ceiling and ~8,700 already used, so it costs
 # nothing to carry.
+
+# THE BASELINE ARM (MRC-20). `--baseline-ref <ref>` swaps the view's SKILL
+# SURFACE for another commit's and leaves the cases alone, so one set of cases
+# runs against two sets of skills and the difference is the skills.
+#
+#   evals/run.sh --case 'w-mr-*'                               the treatment arm
+#   evals/run.sh --case 'w-mr-*' --baseline-ref origin/main    the baseline arm
+#
+# `--ablation with-without` is not this, and cannot stand in for it: its second
+# arm loads NO plugin, so the SessionStart hook that places every fixture does
+# not fire and the baseline is handed an empty workspace (see the README). The
+# arm here keeps the plugin, its hooks and its cases, and replaces `skills/`
+# and the two shipped skt hooks with the ref's. A skill the ref does not have
+# is ABSENT from the view, which is the point: on `origin/main` there is no
+# `mono-repo` skill.
+#
+# What it does NOT swap, said here because a score would otherwise claim it:
+#   * `evals/bin/skt` execs the CHECKOUT's skt, not the view's. The `w-mr-*`
+#     cases hand over recordings and a run's skt has no home to report on, so
+#     nothing they grade depends on it; a case that runs skt for real would.
+#   * the skill-manager CLI is whatever the toolchain pin (or
+#     `--toolchain-ref`) names, in both arms.
+arm='treatment'
+if [ -n "$baseline_ref" ]; then
+    baseline_sha=$(git -C "$repo" rev-parse --verify "$baseline_ref^{commit}" 2>/dev/null) || {
+        echo "eval: REFUSING -- --baseline-ref $baseline_ref is not a commit in $repo (git fetch?)" >&2
+        exit 1
+    }
+    rm -rf "$view/skills" "$view/hooks/skt-session-start.sh" "$view/hooks/skt-post-tool.sh"
+    git -C "$repo" archive "$baseline_sha" skills hooks/skt-session-start.sh hooks/skt-post-tool.sh \
+        | tar -xf - -C "$view"
+    arm="baseline@$baseline_sha"
+    echo "eval: BASELINE ARM -- skills/ and the skt hooks are $baseline_ref ($baseline_sha);"
+    echo "eval:   the cases, graders and fixture hooks are still $view_commit."
+    echo "eval:   skills in the view: $(ls "$view/skills" | tr '\n' ' ')"
+fi
+mkdir -p "$view/toolchain"
+printf '%s\n' "$arm" > "$view/toolchain/ARM"
 
 entries_after=$(find "$view" | wc -l | tr -d ' ')
 echo "eval: the view holds $entries_after entries after staging the toolchain"
@@ -624,6 +665,12 @@ set -e
 python3 "$here/lib/undecided.py" "$here" "${case_globs[@]}" || true
 
 # -------------------------------------------------------------- harvest
+# Which arm a result belongs to is written INTO each result directory, so a
+# harvested score cannot be read as the other arm's.
+for _r in "$view"/evals/results/*/; do
+    [ -d "$_r" ] && printf '%s\n' "$arm" > "$_r/ARM"
+done
+
 if [ -d "$view/evals/results" ]; then
     mkdir -p "$repo/evals/results"
     cp -R "$view/evals/results/." "$repo/evals/results/" 2>/dev/null || true
