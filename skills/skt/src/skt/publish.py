@@ -158,7 +158,7 @@ def _refusal_fix(home: Path, rerun: str):
         shim_home = relayed.shim_home
         if shim_home and Path(shim_home) != Path(home):
             return (
-                f"skill-manager home shims --root {home}   # this home's pin serves "
+                f"skill-manager home shims --home {home}   # this home's pin serves "
                 f"{shim_home}, not the home it lives in"
             )
         return (
