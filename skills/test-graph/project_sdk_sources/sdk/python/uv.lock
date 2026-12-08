@@ -235,19 +235,11 @@ name = "testgraphsdk"
 version = "0.1.1"
 source = { editable = "." }
 dependencies = [
-    { name = "opentelemetry-api" },
-    { name = "opentelemetry-exporter-otlp-proto-http" },
-    { name = "opentelemetry-sdk" },
     { name = "tracing-skill-observability" },
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "opentelemetry-api", specifier = ">=1.25.0,<1.46" },
-    { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.25.0,<1.46" },
-    { name = "opentelemetry-sdk", specifier = ">=1.25.0,<1.46" },
-    { name = "tracing-skill-observability", git = "https://github.com/haydenrear/tracing_skill.git?subdirectory=sources%2Fpython&rev=618d33169d9aa3e168c60ab9100fb7efb24a13e6" },
-]
+requires-dist = [{ name = "tracing-skill-observability", git = "https://github.com/haydenrear/tracing_skill.git?subdirectory=sources%2Fpython&rev=f9e9979d4d1d71d027328a995a77ef1dc1cdd058" }]
 
 [[package]]
 name = "tomli"
@@ -305,8 +297,8 @@ wheels = [
 
 [[package]]
 name = "tracing-skill-observability"
-version = "0.3.0"
-source = { git = "https://github.com/haydenrear/tracing_skill.git?subdirectory=sources%2Fpython&rev=618d33169d9aa3e168c60ab9100fb7efb24a13e6#618d33169d9aa3e168c60ab9100fb7efb24a13e6" }
+version = "0.4.4"
+source = { git = "https://github.com/haydenrear/tracing_skill.git?subdirectory=sources%2Fpython&rev=f9e9979d4d1d71d027328a995a77ef1dc1cdd058#f9e9979d4d1d71d027328a995a77ef1dc1cdd058" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
