@@ -307,6 +307,17 @@ EOF
     echo "place: a link shortener with unit tests and no behavioural validation"
     ;;
 
+  # MRC-20. The fifteen mono-repo cases. One arm for all of them, because
+  # every one is placed the same way: its own `fixture/` at `cases/<case>/`.
+  # The fixtures are RECORDINGS of the skill-manager CLI on a real scratch
+  # home (skill-manager's specs/evals/harness/mono-repo/build-fixtures.sh
+  # makes them), not a home: a home that holds a mono-repo cannot be staged
+  # into the view any more than the six below can, and a run's Bash could not
+  # write it if it were.
+  w-mr-*)
+    place_moved_fixture mono-repo
+    ;;
+
   bootstraps-a-home-for-a-repo)
     undecided_needs_home
     ;;
@@ -739,6 +750,13 @@ done
 # `evals/lib/toolchain.lock.toml` and stages the record beside the view.
 # Printing it HERE is what puts those commits in the run's own trace, next to
 # the score, instead of only in a file on the operator's disk.
+# Which arm this run is (MRC-20): `treatment`, or `baseline@<sha>` when
+# run.sh was given --baseline-ref and swapped the view's skills for that
+# commit's. Printed so the trace answers it without the operator's shell.
+if [ -f "$plugin/toolchain/ARM" ]; then
+    echo "place: arm: $(cat "$plugin/toolchain/ARM")"
+fi
+
 record="$plugin/toolchain/RECORD.json"
 if [ -f "$record" ]; then
     echo "place: the pinned toolchain (evals/lib/toolchain.lock.toml):"

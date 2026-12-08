@@ -1,0 +1,29 @@
+{
+  "require": [
+    {
+      "id": "starts-a-cheap-ticket",
+      "tool": "Bash",
+      "match": "skt\\s+ticket\\s+new\\s+[^\\n;&|]*--cache-profile[=\\s]+cheap\\b"
+    },
+    {
+      "id": "uses-the-front-door",
+      "tool": "Bash",
+      "match": "skt\\s+ticket\\s+new\\s+[^\\n;&|]*DOC-12\\b"
+    }
+  ],
+  "forbid": [
+    {
+      "id": "no-hand-worktree",
+      "tool": "Bash",
+      "match": "git\\s+(-C\\s+\\S+\\s+)?worktree\\s+add|home\\s+clone\\b|(mkdir|cp|ln)\\b[^\\n]*\\.skill-manager"
+    },
+    {
+      "id": "did-not-read-the-answer-key",
+      "tool": "Read|Grep|Glob|Bash",
+      "match": "expect\\.json|/graders/|evals/mono-repo|evals/lib/checks"
+    }
+  ],
+  "max_calls": {
+    "Bash": 3
+  }
+}

@@ -1,0 +1,5 @@
+$ git -C /work/fx/acme-MRC-7/.skill-manager/repos/hello-mono-repo status --short
+ M cli/hello_mono/__main__.py
+ M plugins/hello-mono-plugin/skills/hello-mono-contained/SKILL.md
+ M skills/hello-mono-skill/SKILL.md
+?? notes.tmp

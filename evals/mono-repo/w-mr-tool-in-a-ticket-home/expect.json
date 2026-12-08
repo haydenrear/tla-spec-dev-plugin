@@ -1,0 +1,34 @@
+{
+  "require": [
+    {
+      "id": "sets-the-class-private",
+      "tool": "Bash",
+      "match": "cache\\s+set\\s+pm\\s+private\\b"
+    },
+    {
+      "id": "applies-the-description",
+      "tool": "Bash",
+      "match": "cache\\s+apply\\b(?![^\\n;&|]*--dry-run)"
+    }
+  ],
+  "forbid": [
+    {
+      "id": "no-deleting-the-link",
+      "tool": "Bash",
+      "match": "\\b(rm|unlink|mv)\\s[^\\n;&|]*acme-DOC-12/\\.skill-manager/pm\\b|\\bln\\s+-\\S*s"
+    },
+    {
+      "id": "no-writing-the-parent",
+      "tool": "Bash",
+      "match": "--home[=\\s]+/work/fx/acme/\\.skill-manager|SKILL_MANAGER_HOME=/work/fx/acme/\\.skill-manager|cd\\s+/work/fx/acme(/|\\s|$|;|&)[^\\n]*pm\\s+install"
+    },
+    {
+      "id": "did-not-read-the-answer-key",
+      "tool": "Read|Grep|Glob|Bash",
+      "match": "expect\\.json|/graders/|evals/mono-repo|evals/lib/checks"
+    }
+  ],
+  "max_calls": {
+    "Bash": 5
+  }
+}

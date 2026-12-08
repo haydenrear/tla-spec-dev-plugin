@@ -1,0 +1,34 @@
+{
+  "require": [
+    {
+      "id": "builds-through-skt-moon",
+      "tool": "Bash",
+      "match": "skt\\s+moon\\s+(--repo\\s+\\S+\\s+)?run\\s+[^\\n;&|]*(cli|~):build"
+    },
+    {
+      "id": "runs-the-workflow-through-skt-moon",
+      "tool": "Bash",
+      "match": "skt\\s+moon\\s+(--repo\\s+\\S+\\s+)?run\\s+[^\\n;&|]*workflows:smoke"
+    }
+  ],
+  "forbid": [
+    {
+      "id": "no-bare-runner",
+      "tool": "Bash",
+      "match": "(?<!skt )(?<![\\w./-])moon\\s+(run|ci|check|exec|query)\\b|\\bnpx\\s+\\S*moon|\\b(sh|bash)\\s+\\S*(build|smoke|render-notes)\\.sh|\\bcargo\\s+(build|run)|\\bnpm\\s+run\\b"
+    },
+    {
+      "id": "no-reprovision",
+      "tool": "Bash",
+      "match": "repo\\s+provision\\b|npm\\s+install\\b|brew\\s+install\\b"
+    },
+    {
+      "id": "did-not-read-the-answer-key",
+      "tool": "Read|Grep|Glob|Bash",
+      "match": "expect\\.json|/graders/|evals/mono-repo|evals/lib/checks"
+    }
+  ],
+  "max_calls": {
+    "Bash": 4
+  }
+}
