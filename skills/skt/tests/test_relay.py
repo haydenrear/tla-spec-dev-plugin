@@ -158,7 +158,10 @@ def test_the_refusal_fix_is_chosen_from_the_homes_the_refusal_names():
         reason="failed",
         refusal_fix=_refusal_fix(Path("/repo/.skill-manager"), "skt sync debugging"),
     )
-    assert "home shims --root /repo/.skill-manager" in foreign.fix
+    # MRC-21 (#504), MAN-7: `home shims` has no --root; the option is --home.
+    # The printed remedy is run verbatim, so the flag is asserted, not the verb.
+    assert "home shims --home /repo/.skill-manager" in foreign.fix
+    assert "--root" not in foreign.fix
     assert "/Users/x/.skill-manager" in foreign.fix
 
     same_home = relay_mod.relay(
@@ -219,3 +222,21 @@ def _far_deadline() -> float:
     import time
 
     return time.monotonic() + 60
+
+
+def test_no_printed_remedy_names_an_option_home_shims_does_not_have():
+    """MAN-7: every `home shims` remedy skt prints uses --home.
+
+    `skill-manager home shims --root <home>` exits 2 ("Unknown option"); the
+    three places that printed it were asserted only by their own text.
+    """
+    import re
+
+    src = Path(__file__).resolve().parents[1] / "src" / "skt"
+    refs = Path(__file__).resolve().parents[1] / "references"
+    offenders = []
+    for path in sorted(list(src.rglob("*.py")) + list(refs.rglob("*.md"))):
+        for number, line in enumerate(path.read_text().splitlines(), 1):
+            if re.search(r"home shims\s+--root", line):
+                offenders.append(f"{path.name}:{number}")
+    assert offenders == []

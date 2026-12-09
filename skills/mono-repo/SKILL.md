@@ -122,6 +122,11 @@ Which checkout you have depends on the home (`holding`):
 | `clone` | a private full clone | yours |
 | `link` | nothing; it reads its parent's checkout | **read-only** |
 
+A `link` home that needs to edit gets a checkout of its own with the two
+commands its refusal prints: `skill-manager cache set repos shared --home
+<home>`, then `skill-manager cache apply --home <home>`. The home then holds a
+`worktree`; nothing is deleted.
+
 ## Builds and workflows: `skt moon`
 
 Builds go through [moon](https://moonrepo.dev), pinned by `[build]`. Projects
@@ -175,9 +180,13 @@ input changed; the same hash with `miss` means the store did not hold it.
 
 **Profiles for worktrees.** `skt ticket new <id> --cache-profile cheap` makes
 a worktree home whose cache classes link to the project home's: it costs
-almost nothing and builds nothing. `full` (the default) builds everything in
-the new home. Change one class later with `skill-manager cache set <class>
-<mode>`, then `cache apply`.
+almost nothing and builds nothing. `full` (the default) makes every class the
+new home's own, and **also builds nothing at creation**: the home holds the
+units and the package managers, and each tool's entry point is a cold shim
+that exits 86 and prints the `skill-manager build <id>` line which builds it.
+Run `skt build --stale` (or the printed line) when the tool is needed; running
+the tool does not build it. Change one class later with `skill-manager cache
+set <class> <mode>`, then `cache apply`.
 
 ## Sync, publish, close-out
 
