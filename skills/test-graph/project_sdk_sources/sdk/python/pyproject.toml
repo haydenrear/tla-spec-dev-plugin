@@ -4,14 +4,13 @@ version = "0.1.1"
 description = "Tiny SDK for Python validation-graph nodes (uv runtime)."
 requires-python = ">=3.10"
 dependencies = [
-    "tracing-skill-observability @ git+https://github.com/haydenrear/tracing_skill.git@618d33169d9aa3e168c60ab9100fb7efb24a13e6#subdirectory=sources/python",
-    # tracing-skill-observability at that pin imports LoggingHandler from
-    # opentelemetry.sdk._logs, which opentelemetry 1.46 removed. Without a cap
-    # every node fails at import (describe exits 1), so no graph can run.
-    # Lift the cap when the pin moves to a tracing_skill that no longer needs it.
-    "opentelemetry-api>=1.25.0,<1.46",
-    "opentelemetry-sdk>=1.25.0,<1.46",
-    "opentelemetry-exporter-otlp-proto-http>=1.25.0,<1.46",
+    # 0.4.4, the first release that runs on OpenTelemetry on both sides of 1.46.
+    # 1.46 removed LoggingHandler from the SDK, which every earlier release of
+    # this package imports at module scope: at an older pin each node fails at
+    # import (describe exits 1) and no graph can run. That is why there is no
+    # upper bound on opentelemetry here, and why this pin must not move back
+    # past 0.4.4 without adding one (<1.46).
+    "tracing-skill-observability @ git+https://github.com/haydenrear/tracing_skill.git@f9e9979d4d1d71d027328a995a77ef1dc1cdd058#subdirectory=sources/python",
 ]
 
 [build-system]
