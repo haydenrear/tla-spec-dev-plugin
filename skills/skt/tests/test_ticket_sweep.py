@@ -426,6 +426,41 @@ def test_a_gate_refusal_skips_and_prints_the_clis_own_remedy(tmp_path, capsys):
     assert path.is_dir()
 
 
+# MRC-23 (skill-manager #508): what `home close-out --json` says about a cache
+# tree holding a hand edit. Its `blockers` (units) are empty.
+TREE_VERDICT = json.dumps(
+    {
+        "home": "/w/.skill-manager",
+        "into": "/r/.skill-manager",
+        "safe": False,
+        "exitCode": 1,
+        "units": [],
+        "blockers": [],
+        "trees": [
+            {
+                "class": "skill-script",
+                "path": "cache/skill-script-m2-tools-m2s",
+                "reason": "cache/skill-script-m2-tools-m2s/data.txt was changed after the install",
+                "remedy": "copy what you want to keep out of /w/.skill-manager/cache/skill-script-m2-tools-m2s",
+            }
+        ],
+    }
+)
+
+
+def test_a_gate_refusal_over_an_edited_cache_tree_names_it_and_keeps_the_worktree(tmp_path, capsys):
+    repo = epic_repo(tmp_path, verdict=TREE_VERDICT, exit_code=1)
+    path = add_worktree(repo, "T-13")
+
+    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 0
+    out = capsys.readouterr().out
+    assert "the home gate refused" in out
+    assert "cache/skill-script-m2-tools-m2s (edited cache tree)" in out
+    assert "data.txt was changed after the install" in out
+    assert "copy what you want to keep out of" in out, "the CLI's remedy, verbatim"
+    assert path.is_dir()
+
+
 def test_gate_exit_2_is_a_failure_and_names_the_not_a_home_trap(tmp_path, capsys):
     """Exit 2 means NOTHING was assessed — it must not read as "not clean"."""
     repo = epic_repo(tmp_path, verdict=NOT_A_HOME_VERDICT, exit_code=2)
