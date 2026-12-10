@@ -105,6 +105,9 @@ def install_repo(home: Path, name: str = "acme", *, members: list[dict] | None =
             doc[key].update(value)
         else:
             doc[key] = value
+    build = doc.get("build") if isinstance(doc.get("build"), dict) else {}
+    if build.get("provisioned") and build.get("installed_version"):
+        _install_runner(home, name, build["installed_version"])
     if derived:
         path = monorepo.derived_file(home, name)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -500,3 +503,45 @@ def test_ticket_close_stops_when_the_release_is_refused(tmp_path, monkeypatch, c
     assert ticket_mod.run("close", "T-90") == 4
     assert calls == [{"dry_run": True}], "the removal never ran"
     assert "close refused" in capsys.readouterr().out
+
+
+def _install_runner(home: Path, repo: str, version: str) -> None:
+    """The pinned runner as `build`/`repo provision` leave it: npm/<repo>/.../@moonrepo/cli."""
+    pkg = home / "npm" / repo / "lib" / "node_modules" / "@moonrepo" / "cli"
+    pkg.mkdir(parents=True)
+    (pkg / "package.json").write_text(json.dumps({"name": "@moonrepo/cli", "version": version}))
+
+
+def test_a_runner_provisioned_after_the_derived_data_is_not_called_unprovisioned(tmp_path):
+    """MAN2-16: `build --stale` installs moon and moves no checkout, so the derived
+    file still says `provisioned: false`. Status read that and printed
+    "NOT provisioned (skill-manager repo provision ...)" over an installed runner.
+    It must read what the home holds and name `repo derive` for the stale file."""
+    home = make_home(tmp_path)
+    install_repo(
+        home,
+        build={"provisioned": False, "pin_matches": False, "installed_version": None,
+               "targets": [], "targets_error": "not read: the runner is not provisioned in this home",
+               "workflows": []},
+    )
+    _install_runner(home, "acme", "2.6.8")
+    (row,) = monorepo.read_all(home)
+    assert row["derived"]["current"] is False
+    assert "provisioned or removed" in row["derived"]["reason"]
+    text = "\n".join(monorepo.status_lines([row]))
+    assert "NOT provisioned" not in text
+    assert "repo provision" not in text
+    assert "moon 2.6.8 provisioned" in text
+    assert f"skill-manager repo derive acme --home {home}" in text
+
+
+def test_a_runner_removed_after_the_derived_data_is_not_called_provisioned(tmp_path):
+    """The control: the file says provisioned, the home holds no runner."""
+    home = make_home(tmp_path)
+    install_repo(home)
+    import shutil
+    shutil.rmtree(home / "npm" / "acme")
+    (row,) = monorepo.read_all(home)
+    assert row["derived"]["current"] is False
+    text = "\n".join(monorepo.status_lines([row]))
+    assert "moon 2.6.8 NOT provisioned (skill-manager repo provision acme)" in text

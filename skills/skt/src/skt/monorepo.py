@@ -163,8 +163,30 @@ def freshness(home: Path, repo: str, doc: dict | None) -> dict:
             digest = _sha256(Path(doc["manifest"]))
             if digest is not None and digest != header["manifest_sha256"]:
                 reason = "the manifest was edited since it was generated"
+    build = doc.get("build") if isinstance(doc.get("build"), dict) else {}
+    if reason is None and build.get("declared") and build.get("runner"):
+        # `build --stale` and `cache apply` install or detach the runner without
+        # moving the checkout, so they do not rewrite this file (MAN2-16). Read
+        # what the home holds, as skill-manager's own staleness check does.
+        if (runner_installed_version(home, repo) is not None) != bool(build.get("provisioned")):
+            reason = "the build runner was provisioned or removed since it was generated"
     return {"path": str(path), "exists": True, "current": reason is None, "commit": commit,
             "reason": reason, "fix": None if reason is None else fix}
+
+
+def runner_installed_version(home: Path, repo: str) -> str | None:
+    """The version of the runner this home holds for `repo`, or None.
+
+    skill-manager installs a mono-repo's pinned runner as an npm package under
+    `<home>/npm/<repo>` (BuildRunner.prefix); its package.json is what
+    `repo show` reads as `installed_version`. File only, no subprocess.
+    """
+    manifest = home / "npm" / repo / "lib" / "node_modules" / "@moonrepo" / "cli" / "package.json"
+    try:
+        version = json.loads(manifest.read_text()).get("version")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return version if isinstance(version, str) and version else None
 
 
 def load(home: Path, repo: str) -> dict | None:
@@ -218,6 +240,18 @@ def summarize(home: Path, repo: str, doc: dict | None) -> dict:
             "store_mode": (build.get("cache") or {}).get("mode"),
             "run_log": build.get("run_log"),
         }
+        live = runner_installed_version(home, repo)
+        if (live is not None) != runner["provisioned"]:
+            # The file is stale on exactly this point: say what the home holds.
+            # Targets were read (or not) by the runner state the file describes.
+            runner.update({
+                "provisioned": live is not None,
+                "installed_version": live,
+                "pin_matches": live is not None and live == build.get("version"),
+                "targets": None,
+                "workflows": None,
+                "read_from": "home",
+            })
     elif build.get("declared"):
         runner = {"error": build.get("error")}
     lines = [kept for kept in (_line(v) for v in (agent.get("status_lines") or [])) if kept]

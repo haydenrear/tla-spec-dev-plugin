@@ -16,6 +16,7 @@ unit failed the command and stopped the publish. A CLI too old to know
 
 from __future__ import annotations
 
+import json
 import subprocess
 import time
 from pathlib import Path
@@ -91,6 +92,20 @@ def _parent_home(home: Path, start: str | Path) -> tuple[Path | None, str | None
     """
     root = ctx_mod.checkout_root(start)
     tier = ctx_mod.classify_tier(home, root)
+    if tier in ("worktree", "project"):
+        # THE RECORD FIRST (MAN2-9). `home clone` writes the home this one
+        # descends from into home.provenance.json; a project home cloned from
+        # another project home syncs back to THAT home, not to the operator
+        # root, or a publish from t3 skips t2. The tier convention below is
+        # the answer only for a home with no record.
+        recorded = _recorded_parent(home)
+        if recorded is not None:
+            if recorded.is_dir():
+                return recorded, None
+            return None, (
+                f"the home this one was cloned from, {recorded} (home.provenance.json), "
+                "is not there -- it was moved or deleted; syncing to another tier would skip it"
+            )
     if tier == "worktree":
         # The clone source: the main working tree's own home — the same
         # derivation bootstrap-home.sh and close-change.sh use, so the
@@ -112,6 +127,18 @@ def _parent_home(home: Path, start: str | Path) -> tuple[Path | None, str | None
             return root_h, None
         return None, f"operator root home not found at {root_h}"
     return None, None  # root tier: nothing above; publish goes straight to the unit repo
+
+
+def _recorded_parent(home: Path) -> Path | None:
+    """`clonedFrom` in this home's descent record, or None when it records none."""
+    try:
+        record = json.loads((home / "home.provenance.json").read_text())
+    except (OSError, ValueError):
+        return None
+    cloned = record.get("clonedFrom") if isinstance(record, dict) else None
+    if isinstance(cloned, str) and cloned.strip():
+        return Path(cloned)
+    return None
 
 
 def _cli(home: Path) -> Path:
