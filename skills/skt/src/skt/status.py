@@ -87,6 +87,11 @@ def read_cli_version(home: Path) -> dict | None:
 #: is always the home's own and `repos` is moved by the repository verbs.
 CACHE_CLASSES = ("skill-script", "uv-tools", "npm", "tools", "pm")
 
+#: Every class `cache/applied-shape.json` can hold, in `cache describe`'s
+#: order. The cache line reads all of them: five agreeing classes are not
+#: "every class" while `units` and `repos` say otherwise (MAN2-8).
+RECORD_CLASSES = CACHE_CLASSES + ("units", "repos")
+
 
 def _cache_layer(table: object, profiles: dict) -> tuple[str | None, dict[str, str]]:
     """One `[cache]`-shaped table: (the profile it selects, class -> mode)."""
@@ -100,10 +105,10 @@ def _cache_layer(table: object, profiles: dict) -> tuple[str | None, dict[str, s
         modes = {cls: "private" for cls in CACHE_CLASSES}
     elif use and isinstance(profiles.get(use), dict):
         modes = {c: m for c, m in profiles[use].items() if isinstance(m, str)}
-    for cls in CACHE_CLASSES:
+    for cls in RECORD_CLASSES:
         if isinstance(table.get(cls), str):
             modes[cls] = table[cls]
-    return use, {c: m for c, m in modes.items() if c in CACHE_CLASSES}
+    return use, {c: m for c, m in modes.items() if c in RECORD_CLASSES}
 
 
 def read_cache(home: Path) -> dict | None:
@@ -140,7 +145,7 @@ def read_cache(home: Path) -> dict | None:
     rows = raw.get("classes") if isinstance(raw, dict) else None
     applied: dict[str, str] = {}
     applied_by: set[str] = set()
-    for cls in CACHE_CLASSES:
+    for cls in RECORD_CLASSES:
         row = rows.get(cls) if isinstance(rows, dict) else None
         if isinstance(row, dict) and isinstance(row.get("mode"), str):
             applied[cls] = row["mode"]
@@ -160,14 +165,15 @@ def read_cache(home: Path) -> dict | None:
 
 
 def _modes(modes: dict[str, str]) -> str:
-    """`link x5`, or `link (npm, pm), shared (skill-script)` when they vary."""
+    """`link (every class)` only when all seven classes are named and agree;
+    otherwise `link (npm, pm), private (units)`, naming every class read."""
     by_mode: dict[str, list[str]] = {}
-    for cls in CACHE_CLASSES:
+    for cls in RECORD_CLASSES:
         if cls in modes:
             by_mode.setdefault(modes[cls], []).append(cls)
     if len(by_mode) == 1:
         mode, classes = next(iter(by_mode.items()))
-        if len(classes) == len(CACHE_CLASSES):
+        if len(classes) == len(RECORD_CLASSES):
             return f"{mode} (every class)"
     return ", ".join(f"{mode} ({', '.join(classes)})" for mode, classes in by_mode.items())
 
@@ -261,7 +267,10 @@ def _promotion(home: Path, start: str | Path) -> dict:
     except Exception as exc:  # a status line must never be the thing that fails
         parent, error = None, f"could not resolve the tier above ({exc})"
     if parent is not None or error is None:
-        return {"parent": str(parent) if parent else None, "error": error, "from": "tier"}
+        recorded_parent = _descent_parent(home, cloned_only=True)
+        source = ("descent record" if parent is not None and recorded_parent
+                  and Path(recorded_parent) == Path(parent) else "tier")
+        return {"parent": str(parent) if parent else None, "error": error, "from": source}
     # THE CONVENTION FAILED AND THE ANSWER IS ON DISK. `_parent_home` derives the
     # tier above from PATH SHAPE -- the main working tree for a worktree, the
     # operator root for a project. When a home has been copied, mounted or is
@@ -280,15 +289,19 @@ def _promotion(home: Path, start: str | Path) -> dict:
     return {"parent": None, "error": error, "from": "tier"}
 
 
-def _descent_parent(home: Path) -> str | None:
+def _descent_parent(home: Path, cloned_only: bool = False) -> str | None:
     """`clonedFrom` from this home's descent record, else its first parent store."""
     try:
         record = json.loads((home / "home.provenance.json").read_text())
     except Exception:
         return None
+    if not isinstance(record, dict):
+        return None
     cloned = record.get("clonedFrom")
     if isinstance(cloned, str) and cloned:
         return cloned
+    if cloned_only:
+        return None
     stores = record.get("parentStores")
     if isinstance(stores, list) and stores and isinstance(stores[0], str):
         return stores[0]
