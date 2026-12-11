@@ -62,6 +62,9 @@ deploy_helm = false
 # `skills/spec-double-2` is deliberately NOT a constituent: it has no upstream
 # repository of its own, it is bundle-owned (this repository IS its history).
 # refresh/propagate skip it, and verify.sh reports that as a note.
+#
+# `skills/mono-repo` (skill-manager#477) is bundle-owned the same way: one
+# static skill about mono-repos, beside skt, with no upstream of its own.
 
 [[constituent]]
 name = "git-epic-workflow"

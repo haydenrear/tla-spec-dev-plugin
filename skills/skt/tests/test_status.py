@@ -550,3 +550,145 @@ def test_migration_notice_for_skt_declared_as_a_skill(tmp_path):
     text = status.render_text(report)
     assert "[skills.skill-publisher]" in text
     assert "replace that block with [plugins.tla-spec-dev]" in text
+
+
+# ----------------------------------------------------------- cache (MRC-11)
+
+
+def _shape(home: Path, modes: dict[str, str], by: str = "home clone") -> None:
+    (home / "cache").mkdir(exist_ok=True)
+    (home / "cache" / "applied-shape.json").write_text(json.dumps({
+        "schema": 1,
+        "classes": {cls: {"mode": mode, "by": by} for cls, mode in modes.items()},
+    }))
+
+
+def test_a_home_that_says_nothing_about_its_cache_has_no_cache_line(tmp_path):
+    repo = make_repo(tmp_path / "repo")
+    make_home(repo, units={"alpha": {}})
+    report = status.collect(repo)
+    assert report["cache"] is None
+    assert "cache      " not in status.render_text(report)
+
+
+def test_cache_line_names_the_profile_and_the_applied_modes(tmp_path):
+    repo = make_repo(tmp_path / "repo")
+    home = make_home(repo, units={"alpha": {}})
+    (home / "home.policy.toml").write_text(
+        'policy = "live"\n\n[cache.creation]\nuse = "cheap"\n')
+    _shape(home, {cls: "link" for cls in status.RECORD_CLASSES})
+
+    report = status.collect(repo)
+    assert report["cache"]["profile"] == "cheap"
+    assert report["cache"]["differs"] == []
+    assert report["cache"]["apply_command"] is None
+    lines = [l for l in status.render_text(report).splitlines() if l.startswith("cache ")]
+    assert lines == ["cache      profile cheap; applied link (every class)"]
+
+
+def test_cache_line_points_at_cache_apply_when_description_and_shape_differ(tmp_path):
+    """`cache set` changes the description and moves nothing; the line says what closes the gap."""
+    repo = make_repo(tmp_path / "repo")
+    home = make_home(repo, units={"alpha": {}})
+    (home / "home.policy.toml").write_text(
+        'policy = "live"\n\n[cache]\nnpm = "private"\n\n[cache.creation]\n'
+        'skill-script = "link"\nuv-tools = "link"\ntools = "link"\npm = "link"\n')
+    _shape(home, {cls: "link" for cls in status.CACHE_CLASSES})
+
+    block = status.collect(repo)["cache"]
+    assert block["differs"] == ["npm"]
+    assert block["apply_command"] == f"skill-manager cache apply --home {home}"
+    line = next(l for l in status.render_text(status.collect(repo)).splitlines()
+                if l.startswith("cache "))
+    assert "DIFFER for npm" in line
+    assert f"run `skill-manager cache apply --home {home}`" in line
+    assert line.count("\n") == 0, "one line"
+
+
+def test_cache_reads_a_profile_the_home_defines_and_survives_a_bad_record(tmp_path):
+    repo = make_repo(tmp_path / "repo")
+    home = make_home(repo, units={"alpha": {}})
+    (home / "home.policy.toml").write_text(
+        'policy = "live"\n\n[cache]\nuse = "ci"\n\n[cache.profile.ci]\nskill-script = "lazy"\n')
+    (home / "cache").mkdir()
+    (home / "cache" / "applied-shape.json").write_text("{not json")
+
+    block = status.collect(repo)["cache"]
+    assert block["profile"] == "ci"
+    assert block["declared"] == {"skill-script": "lazy"}
+    assert block["applied"] == {} and block["differs"] == []
+    assert "nothing recorded as applied" in status.render_text(status.collect(repo))
+
+
+def test_cache_line_never_says_every_class_while_units_and_repos_differ(tmp_path):
+    """MAN2-8: the record holds seven classes. Five agreeing is not "every class":
+    a cheap worktree home has units private and repos shared beside five links."""
+    repo = make_repo(tmp_path / "repo")
+    home = make_home(repo, units={"alpha": {}})
+    (home / "home.policy.toml").write_text(
+        'policy = "live"\n\n[cache.creation]\nuse = "cheap"\n')
+    _shape(home, {**{cls: "link" for cls in status.CACHE_CLASSES},
+                  "units": "private", "repos": "shared"})
+
+    block = status.collect(repo)["cache"]
+    assert block["applied"]["units"] == "private"
+    assert block["applied"]["repos"] == "shared"
+    line = next(l for l in status.render_text(status.collect(repo)).splitlines()
+                if l.startswith("cache "))
+    assert "every class" not in line
+    assert "private (units)" in line and "shared (repos)" in line
+    assert "link (skill-script, uv-tools, npm, tools, pm)" in line
+
+
+def test_five_classes_recorded_alone_are_not_every_class(tmp_path):
+    """A record that names five classes says nothing about the other two."""
+    repo = make_repo(tmp_path / "repo")
+    home = make_home(repo, units={"alpha": {}})
+    _shape(home, {cls: "private" for cls in status.CACHE_CLASSES})
+    line = next(l for l in status.render_text(status.collect(repo)).splitlines()
+                if l.startswith("cache "))
+    assert "every class" not in line
+
+
+def _tier_home(path: Path, cloned_from: Path | None) -> Path:
+    home = make_home(make_repo(path), units={"alpha": {}})
+    if cloned_from is not None:
+        (home / "home.provenance.json").write_text(json.dumps({
+            "clonedFrom": str(cloned_from),
+            "parentStores": [str(cloned_from)],
+        }))
+    return home
+
+
+def test_a_project_home_cloned_from_another_home_names_that_home_as_its_parent(tmp_path, monkeypatch):
+    """MAN2-9: root -> t1 -> t2. t2's parent is t1 (its descent record), not the
+    operator root the tier convention names; `skt publish` syncs to it."""
+    from skt import publish as publish_mod
+
+    root = tmp_path / "fake-operator-root" / ".skill-manager"
+    root.mkdir(parents=True)
+    t1 = _tier_home(tmp_path / "t1", root)
+    t2 = _tier_home(tmp_path / "t2", t1)
+
+    parent, error = publish_mod._parent_home(t2, tmp_path / "t2")
+    assert error is None
+    assert parent == t1, "publish syncs one tier up: to the home t2 was cloned from"
+    report = status.collect(tmp_path / "t2")
+    assert report["promotion"]["parent"] == str(t1)
+    assert report["promotion"]["from"] == "descent record"
+    assert str(root) not in status.render_text(report).split("parent     ")[1].splitlines()[0]
+    # t1's own parent is the root, by record as well
+    assert publish_mod._parent_home(t1, tmp_path / "t1") == (root, None)
+
+
+def test_a_recorded_parent_that_is_gone_is_an_error_not_the_root(tmp_path):
+    """The descent record names t1 and t1 was moved: publishing to the root
+    would skip a tier, so the answer is UNRESOLVED, naming the recorded home."""
+    from skt import publish as publish_mod
+
+    root = tmp_path / "fake-operator-root" / ".skill-manager"
+    root.mkdir(parents=True)
+    t2 = _tier_home(tmp_path / "t2", tmp_path / "t1-moved" / ".skill-manager")
+    parent, error = publish_mod._parent_home(t2, tmp_path / "t2")
+    assert parent is None
+    assert "t1-moved" in error

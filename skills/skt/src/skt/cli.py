@@ -140,6 +140,21 @@ def build_parser() -> argparse.ArgumentParser:
         "derived path",
     )
     ticket.add_argument(
+        "--cache-profile",
+        metavar="NAME",
+        help="new only: cache profile for the new home, passed to `home clone` -- "
+        "full (today's copy, the default) or cheap (every cache class that can be "
+        "is a link to the project home's tree, so the home costs almost nothing "
+        "and builds nothing). Default: the checkout's skill-project.toml [cache].",
+    )
+    ticket.add_argument(
+        "--cache",
+        action="append",
+        metavar="CLASS=MODE",
+        help="new only, repeatable: one class's mode over the profile. Classes: "
+        "skill-script uv-tools npm tools pm. Modes: private shared link lazy none.",
+    )
+    ticket.add_argument(
         "--epic",
         help="list/sweep: limit to one epic's worktrees, by the slug in its "
         "epic/<slug> branch. Also selects the containment target. Discovered "
@@ -186,6 +201,24 @@ def build_parser() -> argparse.ArgumentParser:
         "-y", "--yes", action="store_true", help="skip interactive confirmation"
     )
     build_cmd.add_argument("--json", action="store_true")
+
+    # Listed here for `skt --help`; main() hands everything after `moon` to
+    # skt.moon untouched, because those arguments are moon's and not skt's.
+    sub.add_parser(
+        "moon",
+        help="run a mono-repo's build targets through the moon version it pins: "
+        "`skt moon run <project>:<task>`, from inside its checkout (or --repo <name>)",
+        add_help=False,
+    )
+
+    repo = sub.add_parser(
+        "repo",
+        help="the mono-repos this home holds, or one in full: checkout, source roots, "
+        "members, build targets and workflows, cache modes. Read from the derived file "
+        "skill-manager writes; the how-to is the `mono-repo` skill",
+    )
+    repo.add_argument("name", nargs="?", help="a mono-repo's name; omit to list them")
+    repo.add_argument("--json", action="store_true", help="machine-readable output")
 
     publish = sub.add_parser(
         "publish", help="guided home-sync + unit-publish for edited skills"
@@ -310,6 +343,7 @@ def _import_sibling(name: str):
 TICKET_VERB_HELP = {
     "new": (
         "usage: skt ticket new <ticket> [<base>] [--base <ref>] [--path <dir>]\n"
+        "                      [--cache-profile <name>] [--cache <class>=<mode>]...\n"
         "\n"
         "Create the worktree AND its own Skill Manager home, in one command,\n"
         "rolled back together if the bootstrap fails.\n"
@@ -325,10 +359,26 @@ TICKET_VERB_HELP = {
         "                  guessing.\n"
         "  --path <dir>    epic mode: put the worktree at this DECLARED path\n"
         "                  (assignments name it) instead of wt's derived one\n"
+        "  --cache-profile <name>\n"
+        "                  how the new home holds its caches. full: today's\n"
+        "                  copy, every class this home's own (the default).\n"
+        "                  Nothing is built at creation: each tool is a cold\n"
+        "                  entry point until `skt build --stale` builds it.\n"
+        "                  cheap: every class that can be is a LINK to the\n"
+        "                  project home's tree -- nothing is rebuilt, and this\n"
+        "                  home refuses to build, sync or prune through a link.\n"
+        "                  Pick cheap for a worktree that will barely be used.\n"
+        "                  Default: skill-project.toml's [cache] table.\n"
+        "  --cache <class>=<mode>\n"
+        "                  one class over the profile, repeatable. Classes:\n"
+        "                  skill-script uv-tools npm tools pm. Modes: private\n"
+        "                  shared link lazy none. Change it later with\n"
+        "                  `skill-manager cache set <class> <mode>`.\n"
         "\n"
         "examples:\n"
         "  skt ticket new OUN-6\n"
         "  skt ticket new OUN-6 --base HEAD --path ../wt-oun-6\n"
+        "  skt ticket new OUN-6 --cache-profile cheap --cache skill-script=private\n"
     ),
     "close": (
         "usage: skt ticket close <ticket> [--dry-run] [--force]\n"
@@ -336,6 +386,10 @@ TICKET_VERB_HELP = {
         "Tear the worktree down through the close-out gate, which REFUSES\n"
         "while removing it would destroy unpublished skill work. Resolves the\n"
         "worktree by SEARCH, so a hand-made path is found too.\n"
+        "\n"
+        "A home that holds a mono-repo gives its checkout back first: after\n"
+        "the gate accepts, `skill-manager repo release --all --home <home>`\n"
+        "removes its git worktree from the primary clone. --dry-run shows it.\n"
         "\n"
         "  <ticket>        the ticket id\n"
         "  --dry-run       run the gate, report, remove nothing. Do this first.\n"
@@ -372,6 +426,8 @@ TICKET_VERB_HELP = {
         "\n"
         "Retire an epic's worktrees in one gated pass. WITHOUT -y this is a\n"
         "DRY RUN: it prints the plan and changes nothing.\n"
+        "Each home's mono-repo checkouts are released after its gate accepts\n"
+        "(`skill-manager repo release --all --home <home>`); the plan names it.\n"
         "\n"
         "  --epic <slug>   limit to one epic's worktrees\n"
         "  --into <home>   destination home for the `home close-out` gate\n"
@@ -406,6 +462,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     parser = build_parser()
     raw = list(sys.argv[1:] if argv is None else argv)
+    if raw[:1] == ["moon"]:
+        # A pass-through: argparse would claim moon's own flags.
+        return _import_sibling("moon").run(raw[1:])
     if raw[:1] == ["regress"]:
         return _import_sibling("regress").main(parser.regress_parser.parse_intermixed_args(raw[1:]))
     args = parser.parse_args(argv)
@@ -445,6 +504,8 @@ def main(argv: list[str] | None = None) -> int:
             as_json=args.json,
             force=args.force,
             dry_run=args.dry_run,
+            cache_profile=args.cache_profile,
+            cache=args.cache,
         )
     if args.command == "build":
         return _import_sibling("build_cmd").run(
@@ -456,6 +517,8 @@ def main(argv: list[str] | None = None) -> int:
             yes=args.yes,
             as_json=args.json,
         )
+    if args.command == "repo":
+        return _import_sibling("monorepo").run(args.name, as_json=args.json)
     if args.command == "publish":
         return _import_sibling("publish").run(args.unit, check_only=args.check, ticket=args.ticket)
     if args.command == "regress":

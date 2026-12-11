@@ -32,15 +32,18 @@ skill edit survive this worktree?*
 > loud, and this page did not tell anyone to stop.
 
 ```bash
-skt status            # startup report: units, plugins, home tier, epic/ticket state, CLI version
+skt status            # startup report: units, plugins, home tier, epic/ticket state, cache shape, CLI version
 skt check             # new-version-available, unit errors, stale artifacts, a stale OR too-old skill-manager
 skt sync <unit>       # project/worktree home: back to the skill-project.toml pin; --trunk pulls the latest pushed source
 skt ticket new <T>    # ticket worktree + its own Skill Manager home, one command
+skt ticket new <T> --cache-profile cheap   # the home LINKS its caches to the project home: nothing rebuilt, nothing built through a link
 skt ticket close <T>  # teardown through the close-out gate (--into <home> names the gate's destination)
 skt ticket list       # every ticket worktree here, and what blocks retiring it
 skt ticket sweep      # retire many at once — dry run unless you pass --yes
 skt publish [<unit>]  # a home-edited skill -> up one tier -> its own git repo
 skt build [<id>]      # rebuild a derived artifact whose inputs you changed
+skt moon run <project>:<task>   # a mono-repo's build target or workflow, through the moon version it pins (see below)
+skt repo [<name>]     # the mono-repos this home holds, or one in full: checkout, sources, members, targets, cache
 skt regress adopt      # hand THIS checkout's test graphs to a small-model agent (the default: no new worktree)
 skt regress new <ref> --home                # only when runs must overlap or must not touch this checkout: a worktree with its own home
 skt regress run <id> <graph>... [--fix --isolated "..."] [--instructions "..."]   # that agent, through meta-harness: verdict, small fixes, attribution, escalation
@@ -111,6 +114,69 @@ Go there if you are asking any of:
 Read it rather than the source. The last two agents who read the source instead
 got the root cause wrong, in opposite directions, and the page names both.
 
+## Mono-repos: what `skt status` prints, and `skt repo`
+
+When the home holds a mono-repo (one git repository holding built source and
+several units, installed as one checkout), `skt status` adds a `mono-repos`
+section: per repository its name and commit, what this home holds (`primary`,
+`worktree`, `link`, ...) and whether it is writable, the member count, the
+build runner and whether it is provisioned, target and workflow counts, the
+cache modes, the lines the repository's own `[agent] status_lines` asks for
+(printed verbatim after `|`), and any problem after `!`.
+
+```
+skt repo                # the same lines, on request
+skt repo <name>         # one in full: checkout, source roots, members, read-first paths, targets, cache
+skt repo <name> --json
+```
+
+Both read `<home>/cache/mono-repos/<repo>.json`, which skill-manager rewrites
+whenever it moves the checkout. No process is started. A line saying the
+derived data is stale names its fix (`skill-manager repo derive <repo>`).
+
+**How to work in one is the `mono-repo` skill** (`../mono-repo/SKILL.md`):
+the manifest, qualified names, `skt moon`, the cache questions, publishing as
+one commit, and how to tune builds and workflows. `skt ticket close` and
+`skt ticket sweep` give a home's mono-repo checkouts back (`skill-manager repo
+release --all --home <home>`) after the close-out gate accepts and before the
+worktree is removed; a dry run shows the command.
+
+## Building in a mono-repo: `skt moon`
+
+A mono-repo (`skill-manager-repo.toml` at its root) may name a build runner in
+a `[build]` table. The runner is moon, at a pinned version, and `skt moon` is
+how you run it:
+
+```bash
+skill-manager repo show <repo>        # the targets, what moon last said about each, where the store is
+skt moon run cli:build                # from inside the checkout; a target is <project>:<task>
+skt moon run workflows:<name>         # a workflow is a target in the `workflows` project
+skt moon run ~:build                  # the task of the project you are standing in
+skt moon --repo <repo> run cli:build  # from anywhere else
+```
+
+Everything after `skt moon` is moon's own command line. What skt adds is the
+pinned executable, the output-store settings skill-manager derived from the
+cache description, the `[build] wrap` prefix, and one JSON line per run in the
+log `repo show --json` names (`build.run_log`). Do not call a bare `moon`: it
+is whichever version is on `PATH`, and without those settings a worktree keeps
+a store of its own and rebuilds what another checkout already built.
+
+- **A second worktree does not rebuild.** With the store `shared` (the
+  default), a target built in any checkout of the repository is restored in
+  the others in milliseconds. `cache hit` in the log line is that.
+- **Freshness is moon's answer.** skill-manager hashes nothing. `repo show`
+  reports the last run's input hash and whether it was a hit; to learn whether
+  the inputs moved since, run the target. A hit costs nothing.
+- **`error: runner ... not provisioned`**: run the command the message ends
+  with, `skill-manager repo provision <repo> --home <home>`. It installs the
+  pinned moon from npm into this home and places the store.
+- **`error: ... not inside the checkout of a mono-repo`**: `cd` into it, or
+  pass `--repo <name>` (`skill-manager repo list`).
+- The store's mode is the cache directory `moon-store`: `shared`, `link`
+  (read the shared store, never write it), `private` (this checkout's own) or
+  `none`. Change it with `skill-manager repo provision <repo> --cache <mode>`.
+
 ## When `skt check` surprises you
 
 `skt check` has three answers that read as failures and are not: two about
@@ -127,6 +193,11 @@ refresh of the check cache; the `PostToolUse` hook is cache-only — it
 surfaces "new version available" notifications from that cached result
 and never runs a check itself (every hook injection appends a line to
 `<home>/logs/skt/hook.log`).
+Both hooks run the `skt` of the home that owns the working directory —
+the nearest ancestor `.skill-manager` holding `bin/cli/skt` — before
+`$SKILL_MANAGER_HOME`, `PATH` and the plugin's own source. When two
+copies of the plugin are enabled for one session, the second load of
+the `SessionStart` hook prints nothing and logs `duplicate-suppressed`.
 Harnesses without a hook runtime (codex, gemini) get the projected skt
 skill plus an instruction snippet instead — the honest per-harness
 matrix is `../unit-authoring/references/harness-capabilities.md`.
@@ -302,5 +373,7 @@ artifacts it holds are inherited or declared rather than rebuilt, which is
   SKILL.md frontmatter, `skill-manager.toml`, `plugin.json`,
   dependencies, distribution. The deep schemas live in this plugin's
   `../unit-authoring/references/` pages.
+- `mono-repo` (sibling skill): what a mono-repo is and how to work in
+  one. It carries no per-repository data; `skt status` and `skt repo` do.
 - `skill-manager` (separate unit): install/bind/project/home plumbing;
   its CLI help is authoritative for those.

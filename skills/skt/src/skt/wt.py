@@ -184,14 +184,44 @@ def _parse_failure(text: str, exit_code: int) -> WtError:
     return cls(reason, fix=fix, log=log, exit_code=exit_code)
 
 
-def _run(args: list[str], cwd: str | Path | None = None, *, live_stderr: bool = False) -> subprocess.CompletedProcess:
+def _run(
+    args: list[str],
+    cwd: str | Path | None = None,
+    *,
+    live_stderr: bool = False,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess:
     return subprocess.run(
         [str(wt_bin()), *args],
         cwd=str(cwd) if cwd else None,
         stdout=subprocess.PIPE,
         stderr=None if live_stderr else subprocess.PIPE,
         text=True,
+        env={**os.environ, **env} if env else None,
     )
+
+
+#: The variables bootstrap-home.sh reads the cache choice from. The choice is
+#: carried in the environment because three programs sit between the command
+#: an agent types and `home clone` (wt, new-change.sh, bootstrap-home.sh), and
+#: only the last one acts on it.
+CACHE_PROFILE_ENV = "WT_CACHE_PROFILE"
+CACHE_MODES_ENV = "WT_CACHE"
+
+
+def cache_env(cache_profile: str | None, cache: list[str] | tuple[str, ...] | None) -> dict[str, str]:
+    """The environment that carries a cache choice to bootstrap-home.sh.
+
+    Empty when no choice was made, so an existing ``WT_CACHE_PROFILE`` in the
+    caller's environment still applies. A choice replaces both variables: a
+    ``--cache`` given without a profile must not pick up a stale profile.
+    """
+    if not cache_profile and not cache:
+        return {}
+    return {
+        CACHE_PROFILE_ENV: cache_profile or "",
+        CACHE_MODES_ENV: " ".join(cache or ()),
+    }
 
 
 def _combined(proc: subprocess.CompletedProcess) -> str:
@@ -222,8 +252,13 @@ def wt_new(
     stale_base_ok: bool = False,
     dirty_ok: bool = False,
     cwd: str | Path | None = None,
+    cache_profile: str | None = None,
+    cache: list[str] | tuple[str, ...] | None = None,
 ) -> WorktreeContract:
     """Create the worktree and its home.
+
+    ``cache_profile`` and ``cache`` (``class=mode`` words) are the cache choice
+    for the new home; ``home clone`` records and applies it.
 
     Raises :class:`StaleBase` (exit 7) when ``base`` names a local branch
     that is behind its remote counterpart. ``stale_base_ok=True`` takes
@@ -241,7 +276,7 @@ def wt_new(
         args.append("--stale-base-ok")
     if dirty_ok:
         args.append("--dirty-ok")
-    proc = _run(args, cwd=cwd)
+    proc = _run(args, cwd=cwd, env=cache_env(cache_profile, cache))
     if proc.returncode != 0:
         raise _parse_failure(_combined(proc), proc.returncode)
     # KEYS ONLY. The branch point is on THIS run's output and on no other, so it

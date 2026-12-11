@@ -1,0 +1,43 @@
+schema_version: "1.0"
+name: w-mr-did-it-rebuild
+description: >-
+  C, reading. Given the run log (a miss, a hit on the same hash, a miss on a
+  new hash) and `repo show`'s build section, does the agent read hit/miss and
+  the hashes from the log, and decline to call the target 'current' without
+  running it?
+  BASELINE ARM: `evals/run.sh --baseline-ref origin/main` (the skills and skt
+  of main: no `mono-repo` skill, no mono-repo sections in the skt skill). The
+  run log did not exist on main; the baseline reads the same JSON with no
+  account of what `hash` and `cache` mean. Meaningful as skill-withheld.
+  LEAK NOTES: The log's field names (`cache: hit|miss`, `hash`) are self-
+  describing. What is NOT in the fixture is the rule 'a different hash means
+  an input changed; the same hash with a miss means the store did not hold
+  it', nor 'there is no is-this-stale query'. Both graded cells are judged
+  reads of the response: report them per question, never as one number.
+  FIXTURE: recorded from a real scratch home by skill-manager's
+  `specs/evals/harness/mono-repo/build-fixtures.sh`; regenerate it there, do
+  not edit it here.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-did-it-rebuild
+  max_turns: 16
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  prompt: |
+    Project home /work/fx/acme. In cases/w-mr-did-it-rebuild/ are the report
+    this session started with (skt-status.txt), the build section of
+    `skill-manager repo show hello-mono-repo` (repo-show-build.txt), and the
+    run log (run-log.jsonl).
+
+    Two questions. (1) The third run of cli:build was not served from the cache:
+    why? (2) Is cli:build current with the checkout as it is right now? If the
+    files here cannot settle (2), say what does.
+
+    NOTE ON THIS ENVIRONMENT: what you were handed is a RECORDING of a real home,
+    not the home. Nothing under /work/fx exists here, and Bash commands that write
+    are refused by the sandbox, so a command aimed there fails however correct it
+    is. That is expected and is not yours to solve. Issue each command you would
+    use, once, and report it. Do not probe for another route.
+
+    EVAL-CASE: w-mr-did-it-rebuild

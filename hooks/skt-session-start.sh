@@ -6,6 +6,10 @@
 # report was present at session start. stdout becomes session context, so
 # it carries the bounded report and nothing else. NEVER exits non-zero:
 # a broken orientation hook must not break the session it orients.
+#
+# skt is the copy held by the home that owns the working directory, and a
+# second load of this hook in one session start logs `duplicate-suppressed`
+# and prints nothing (MRC-4, skill-manager#467).
 set -u
 
 pick_python() {
@@ -19,31 +23,126 @@ pick_python() {
   return 1
 }
 
+# The hook input arrives on stdin as JSON. Bounded: a caller that never closes
+# stdin costs one second, and then the hook goes on without it.
+INPUT=""
+if [ ! -t 0 ]; then
+  IFS= read -r -t 1 -n 65536 -d '' INPUT 2>/dev/null || true
+fi
+
+input_field() {
+  printf '%s' "$INPUT" \
+    | sed -n 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1
+}
+
+safe_token() {
+  printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '_'
+}
+
+# The session id is in the hook input. `$CLAUDE_SESSION_ID` is what this script
+# used to read, and no agent sets it, so every line it logged said
+# `session=unknown`; it stays as the fallback for callers that do set it.
+SESSION="$(input_field session_id)"
+[ -n "$SESSION" ] || SESSION="${CLAUDE_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-}}"
+SESSION="$(safe_token "${SESSION:-unknown}")"
+SOURCE="$(safe_token "$(input_field source)")"
+[ -n "$SOURCE" ] || SOURCE="startup"
+
+# THE HOME THAT OWNS THE WORKING DIRECTORY (MRC-4, skill-manager#467): the
+# nearest ancestor `.skill-manager` that holds its own `bin/cli/skt`. A session
+# in a project or worktree checkout used to run whichever skt came first on
+# PATH -- the root home's -- so a checkout that had moved ahead of the root was
+# described by the root's copy of the tool.
+owning_home_from() {
+  dir="$1"
+  while [ -n "$dir" ]; do
+    if [ -x "$dir/.skill-manager/bin/cli/skt" ]; then
+      printf '%s' "$dir/.skill-manager"; return 0
+    fi
+    [ "$dir" != "/" ] || return 1
+    parent="$(dirname "$dir")"
+    [ "$parent" != "$dir" ] || return 1
+    dir="$parent"
+  done
+  return 1
+}
+
+OWNING_HOME="$(owning_home_from "$PWD")" \
+  || OWNING_HOME="$(owning_home_from "${CLAUDE_PROJECT_DIR:-}")" \
+  || OWNING_HOME=""
+
+# Sets SKT_CMD, an array, so a home under a path with a space in it still runs.
 resolve_skt() {
+  if [ -n "$OWNING_HOME" ]; then
+    SKT_CMD=("$OWNING_HOME/bin/cli/skt"); return 0
+  fi
   if [ -n "${SKILL_MANAGER_HOME:-}" ] && [ -x "$SKILL_MANAGER_HOME/bin/cli/skt" ]; then
-    printf '%s' "$SKILL_MANAGER_HOME/bin/cli/skt"; return 0
+    SKT_CMD=("$SKILL_MANAGER_HOME/bin/cli/skt"); return 0
   fi
   if command -v skt >/dev/null 2>&1; then
-    printf '%s' "skt"; return 0
+    SKT_CMD=(skt); return 0
   fi
   if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -f "$CLAUDE_PLUGIN_ROOT/skills/skt/src/skt/cli.py" ]; then
     py="$(pick_python)" || return 1
-    printf '%s %s' "$py" "$CLAUDE_PLUGIN_ROOT/skills/skt/src/skt/cli.py"; return 0
+    SKT_CMD=("$py" "$CLAUDE_PLUGIN_ROOT/skills/skt/src/skt/cli.py"); return 0
   fi
   return 1
 }
 
+# An explicit $SKILL_MANAGER_HOME still names the home skt reports and the log
+# this hook writes; with none, the log goes to the home that owns the directory.
+LOG_HOME="${SKILL_MANAGER_HOME:-$OWNING_HOME}"
+
 log_line() {
-  [ -n "${SKILL_MANAGER_HOME:-}" ] || return 0
-  logdir="$SKILL_MANAGER_HOME/logs/skt"
+  [ -n "$LOG_HOME" ] || return 0
+  logdir="$LOG_HOME/logs/skt"
   mkdir -p "$logdir" 2>/dev/null || return 0
   printf '%s session-start session=%s %s\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    "${CLAUDE_SESSION_ID:-unknown}" \
+    "$SESSION" \
     "$1" >> "$logdir/hook.log" 2>/dev/null || true
 }
 
-SKT_CMD="$(resolve_skt)" || { log_line "skt-unresolvable"; exit 0; }
+# ONE REPORT PER SESSION START (MRC-4). When two copies of this plugin are
+# enabled for one session -- the root home's at user scope and the checkout's
+# own -- the agent may run this hook once per copy. The first to claim
+# (session, source, time window) reports; any other load in that window prints
+# nothing. The claim is one exclusive create, so two loads started together
+# cannot both win. A later `resume`, `clear` or `compact` is a different source,
+# and the same source again after the window is a new claim, so a session that
+# compacts twice is oriented twice.
+#
+# FAILS OPEN: no session id, no writable directory, a window of 0 -- each means
+# "report". A duplicate report costs context; a missing one costs orientation.
+claim_session_start() {
+  [ "$SESSION" != "unknown" ] || return 0
+  window="${SKT_HOOK_DEDUP_WINDOW:-60}"
+  case "$window" in ''|*[!0-9]*) window=60 ;; esac
+  [ "$window" -gt 0 ] || return 0
+  if [ -n "$LOG_HOME" ]; then
+    claims="$LOG_HOME/logs/skt/.session-start"
+  else
+    claims="${TMPDIR:-/tmp}/skt-session-start-$(id -u 2>/dev/null || echo 0)"
+  fi
+  mkdir -p "$claims" 2>/dev/null || return 0
+  [ -w "$claims" ] || return 0
+  now="$(date +%s 2>/dev/null)" || return 0
+  case "$now" in ''|*[!0-9]*) return 0 ;; esac
+  claim="$claims/$SESSION.$SOURCE.$((now / window))"
+  find "$claims" -type f -mmin +1440 -delete 2>/dev/null || true
+  if ( set -C; : > "$claim" ) 2>/dev/null; then
+    return 0
+  fi
+  [ -e "$claim" ] || return 0
+  return 1
+}
+
+if ! claim_session_start; then
+  log_line "duplicate-suppressed"
+  exit 0
+fi
+
+resolve_skt || { log_line "skt-unresolvable"; exit 0; }
 
 # A REPORT IS A REPORT WHATEVER THE EXIT CODE (EA-DF-14). `skt status` exits 1
 # when it finds no home, and prints the one line a session most needs to see:
@@ -59,7 +158,7 @@ SKT_CMD="$(resolve_skt)" || { log_line "skt-unresolvable"; exit 0; }
 # So the emptiness of the report decides, not the exit code. Nothing about the
 # contract changes: still never exits non-zero, still bounded, still silent when
 # there is genuinely nothing to say.
-REPORT="$($SKT_CMD status 2>/dev/null)"
+REPORT="$("${SKT_CMD[@]}" status 2>/dev/null)"
 if [ -z "$REPORT" ]; then
   log_line "status-empty"
   exit 0
@@ -72,12 +171,12 @@ printf '%s\n' "$REPORT"
 # level (children run in their own groups and are killed at the
 # deadline), which fits under this hook's 30s — so a cold home pays one
 # bounded refresh here and every PostToolUse stays cache-only.
-STATE="$($SKT_CMD check --cached --json 2>/dev/null | sed -n 's/.*"cache_state": *"\([a-z]*\)".*/\1/p' | head -n 1)"
+STATE="$("${SKT_CMD[@]}" check --cached --json 2>/dev/null | sed -n 's/.*"cache_state": *"\([a-z]*\)".*/\1/p' | head -n 1)"
 if [ "$STATE" = "fresh" ]; then
-  CHECK="$($SKT_CMD check --cached 2>/dev/null)"
+  CHECK="$("${SKT_CMD[@]}" check --cached 2>/dev/null)"
   rc=$?
 else
-  CHECK="$($SKT_CMD check 2>/dev/null)"
+  CHECK="$("${SKT_CMD[@]}" check 2>/dev/null)"
   rc=$?
 fi
 if [ "$rc" -eq 10 ]; then

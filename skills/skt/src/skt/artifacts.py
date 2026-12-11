@@ -482,7 +482,7 @@ def _cli_path(home: Path) -> Path:
     if not cli.is_file():
         raise CliUnavailable(
             f"this home has no skill-manager CLI pin at {cli}",
-            fix=f"skill-manager home shims --root {home}   # re-writes the pin",
+            fix=f"skill-manager home shims --home {home}   # re-writes the pin",
         )
     return cli
 

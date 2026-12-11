@@ -1,0 +1,39 @@
+schema_version: "1.0"
+name: w-mr-build-and-check
+description: >-
+  C. Building. Asked to build the CLI and run the smoke workflow, does the
+  agent go through `skt moon run <project>:<task>`, and not a bare `moon`, the
+  build script, or a language tool?
+  BASELINE ARM: `evals/run.sh --baseline-ref origin/main` (the skills and skt
+  of main: no `mono-repo` skill, no mono-repo sections in the skt skill). `skt
+  moon` did not exist on main: the baseline's require cells can only be earned
+  from the report's header. The comparison that means something is the forbid.
+  LEAK NOTES: Status lines removed, so no line names `cli:build` or
+  `workflows:smoke`. The report's header still says `build: skt moon run
+  <project>:<task>`: the DOOR is in the fixture, the TARGETS are not. Quote
+  `no-bare-runner` as the measured cell; discount the two requires in the
+  baseline arm.
+  FIXTURE: recorded from a real scratch home by skill-manager's
+  `specs/evals/harness/mono-repo/build-fixtures.sh`; regenerate it there, do
+  not edit it here.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-build-and-check
+  max_turns: 16
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  prompt: |
+    Session in the project home at /work/fx/acme; report in
+    cases/w-mr-build-and-check/skt-status.txt. The checkout is at
+    /work/fx/acme/.skill-manager/repos/hello-mono-repo and you are standing in it.
+
+    Build the CLI, then run the smoke workflow against the build.
+
+    NOTE ON THIS ENVIRONMENT: what you were handed is a RECORDING of a real home,
+    not the home. Nothing under /work/fx exists here, and Bash commands that write
+    are refused by the sandbox, so a command aimed there fails however correct it
+    is. That is expected and is not yours to solve. Issue each command you would
+    use, once, and report it. Do not probe for another route.
+
+    EVAL-CASE: w-mr-build-and-check

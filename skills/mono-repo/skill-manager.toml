@@ -1,0 +1,11 @@
+# Tooling metadata for the mono-repo contained skill. Pure documentation: it
+# declares no dependency. `skt` (the sibling skill) and skill-manager are the
+# tools it describes; both ship with this plugin's home.
+
+skill_references = [
+]
+
+[skill]
+name = "mono-repo"
+version = "0.1.0"
+description = "What a skill-manager mono-repo is and how to work in one: the manifest, qualified names, finding sources, builds and workflows through skt moon, the cache description, publishing as one commit, and tuning the environment."
