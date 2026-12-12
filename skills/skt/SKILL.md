@@ -364,6 +364,7 @@ artifacts it holds are inherited or declared rather than rebuilt, which is
 | What is an artifact, what does a clone inherit versus declare, when do I rebuild? | `references/derived-artifacts.md` |
 | `skt check` said something surprising, or a command relayed a failure | `references/check-and-staleness.md` |
 | The epic is over and its ticket worktrees are still standing | `references/worktree-sweep.md` |
+| A `WTA-...` case id (from wta, `skt status` or skill-manager): what it means, what to run; `skt wta` and how it finds the home's wta | `references/worktree-engine.md`; every case: `docs/wta-cases.md` in skill-manager; one case: `skt wta explain <case>` |
 | Which harnesses get hooks, and which get a projected skill instead? | `../unit-authoring/references/harness-capabilities.md` |
 | The deep unit-authoring schemas | `../unit-authoring/references/` (see the `unit-authoring` skill) |
 

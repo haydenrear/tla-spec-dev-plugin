@@ -305,6 +305,13 @@ def build_parser() -> argparse.ArgumentParser:
     # positionals (`run <id> --fix --isolated x graphA graphB`), which a
     # subparser reached through the parent cannot parse on Python 3.11/3.12.
     parser.regress_parser = regress
+    # Listed for `skt --help` only: main() intercepts `wta` before argparse.
+    sub.add_parser(
+        "wta",
+        help="the worktree engine: `skt wta <verb>` runs the home's wta (exit code is "
+        "wta's); `skt wta explain <case>` prints a catalog entry (MRC-33)",
+        add_help=False,
+    )
     _import_sibling("agents").add_parser(sub, regress)
     _import_sibling("closeout").add_parser(sub)
 
@@ -465,6 +472,10 @@ def main(argv: list[str] | None = None) -> int:
     if raw[:1] == ["moon"]:
         # A pass-through: argparse would claim moon's own flags.
         return _import_sibling("moon").run(raw[1:])
+    if raw[:1] == ["wta"]:
+        # A pass-through too (MRC-33): wta's flags are wta's, its exit code is
+        # returned unchanged. `explain` and `--where` are skt's own.
+        return _import_sibling("wta").main(raw[1:])
     if raw[:1] == ["regress"]:
         return _import_sibling("regress").main(parser.regress_parser.parse_intermixed_args(raw[1:]))
     args = parser.parse_args(argv)

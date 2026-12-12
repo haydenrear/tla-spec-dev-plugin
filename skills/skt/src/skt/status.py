@@ -12,6 +12,7 @@ age attached so a reader can see how old they are.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import time
@@ -21,6 +22,7 @@ from pathlib import Path
 from . import context as ctx_mod
 from . import homes
 from . import monorepo
+from . import wta as wta_mod
 
 # 2: the report gained `artifacts`, read back from the check record.
 # 3: the report gained `cli`, read back the same way. The version of
@@ -33,7 +35,9 @@ from . import monorepo
 # 5: the report gained `mono_repos` (MRC-14), one row per mono-repo the home
 # holds, read from the derived file skill-manager writes for each
 # (`<home>/cache/mono-repos/<repo>.json`). An empty list for a home with none.
-SCHEMA_VERSION = 5
+# 6: the report gained `worktrees` (MRC-33): worktrees of the session's home
+# in a cataloged risky state, as the home's wta reports them (skt.wta).
+SCHEMA_VERSION = 6
 MAX_TEXT_UNITS = 15
 # `MAX_TEXT_UNITS`' rule applied to the new dimension: the startup report is
 # injected into every session, so the artifact line names a few and counts
@@ -467,6 +471,7 @@ def collect(start: str | Path = ".") -> dict:
         "cli": read_cli_version(home),
         "cache": read_cache(home),
         "mono_repos": monorepo.read_all(home),
+        "worktrees": _worktrees(home),
         "policy": homes.read_policy(home),
         "drift_pending": homes.drift_pending(home),
         "checkout": {
@@ -510,6 +515,18 @@ def collect(start: str | Path = ".") -> dict:
         "plugins": homes.read_plugins(home),
         "migration": _migration(home, start),
     }
+
+
+def _worktrees(home: Path) -> dict | None:
+    """The home's worktrees in a cataloged risky state, asked of its wta (MRC-33).
+
+    Unlike the rest of this report it spawns wta: the checks are the engine's
+    and skt does not re-implement them. ``SKT_STATUS_WTA=off`` skips it (the
+    report then carries ``worktrees: null``); each wta call is time-bounded.
+    """
+    if os.environ.get("SKT_STATUS_WTA", "").lower() in ("off", "0", "no", "false"):
+        return None
+    return wta_mod.risky_worktrees(home)
 
 
 def _artifact_lines(block: dict | None) -> list[str]:
@@ -661,6 +678,7 @@ def render_text(report: dict) -> str:
     if len(units) > MAX_TEXT_UNITS:
         lines.append(f"  … +{len(units) - MAX_TEXT_UNITS} more (skt status --json for all)")
     lines += monorepo.status_lines(report.get("mono_repos"))
+    lines += wta_mod.status_lines(report.get("worktrees"))
     lines += _artifact_lines(report.get("artifacts"))
     lines += _cache_lines(report.get("cache"))
     lines += _cli_lines(report.get("cli"))
