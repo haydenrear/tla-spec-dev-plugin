@@ -710,6 +710,19 @@ def _read_list(doc: dict, project: Path, probe: _Probe, call, pool: ThreadPoolEx
         name = str(c.get("ref") or c.get("reflog") or "")
         probe.items.append({"case": cid, "subject": name, "detail": str(c.get("why") or ""),
                             "remedy": probe.remedy(cid, store=store, ref=name, checkout=store), "source": "list"})
+    # A pending journal (R2B-C4): MRC-45's `list` reports it as result.journal
+    # ({case: WTA-OP-INTERRUPTED, op, argv, since, path, ...}), not as a case.
+    journal = result.get("journal")
+    if journal is not None:
+        j = _mapping(journal, "result.journal")
+        cid = str(j.get("case") or "WTA-OP-INTERRUPTED")
+        argv = j.get("argv") if isinstance(j.get("argv"), list) else []
+        what = f"`wta {' '.join(str(a) for a in argv)}`" if argv else f"a `wta {j.get('op') or '?'}`"
+        since = f" since {j['since']}" if j.get("since") else ""
+        probe.items.append({"case": cid, "subject": str(j.get("path") or store),
+                            "detail": f"{what} was interrupted{since}; its journal is pending",
+                            "remedy": probe.remedy(cid, store=store, checkout=str(j.get("checkout") or store)),
+                            "source": "list"})
     for r in _items_of(result.get("records"), "result.records"):
         r = _mapping(r, "a record")
         if not r.get("readable", True):

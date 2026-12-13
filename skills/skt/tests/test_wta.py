@@ -622,12 +622,7 @@ def _tree_state(root: Path) -> dict[str, tuple[int, int]]:
     return out
 
 
-def _engine_has_offline() -> bool:
-    return REAL is not None and "--offline" in (REAL / "src" / "wta" / "cli.py").read_text()
-
-
 @needs_real
-@pytest.mark.skipif(not _engine_has_offline(), reason="pending MRC-45: status runs close-out --check --offline")
 def test_real_status_shows_locked_missing_moved_and_detached_with_work_and_writes_nothing(tmp_path, monkeypatch):
     """A project repository with a home and four ticket worktrees in risky states."""
     checkout = tmp_path / "sm"

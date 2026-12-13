@@ -24,7 +24,7 @@ Fakes use the REAL catalog (``cases.py`` copied from the skill-manager wta this
 plugin is tested against), as the reviewer's ``repros/clients/fakewta`` does, so
 a case's class and severity are the shipped ones. Tests that need MRC-45's
 engine half (``--offline``, the journal in ``list``, the ``client:`` catalog
-section) skip with the reason until that wta is the one under test.
+section, all MRC-45) run against the real wta and fail if it lacks them.
 """
 
 from __future__ import annotations
@@ -68,23 +68,6 @@ def _real_wta() -> Path | None:
 
 REAL = _real_wta()
 needs_real = pytest.mark.skipif(REAL is None, reason="no skill-manager wta (set SKT_REAL_WTA or SKT_WTA)")
-
-
-def _engine_has_offline() -> bool:
-    return REAL is not None and "--offline" in (REAL / "src" / "wta" / "cli.py").read_text()
-
-
-def _catalog_client_section() -> bool:
-    if REAL is None:
-        return False
-    read = getattr(wta_mod, "catalog_client_cases", None)
-    return read is not None and read(wta_mod.Wta(REAL.resolve(), "test").catalog()) is not None
-
-
-needs_offline = pytest.mark.skipif(not _engine_has_offline(),
-                                   reason="pending MRC-45: the engine has no `close-out --check --offline` yet")
-needs_client_section = pytest.mark.skipif(not _catalog_client_section(),
-                                          reason="pending MRC-45: the catalog has no `client:` section yet")
 
 
 # --------------------------------------------------------------------------- fakes over the real catalog
@@ -282,6 +265,18 @@ def test_c3_detached_worktree_checks_are_offline_too(tmp_path, monkeypatch):
 
 
 @needs_real
+def test_c4_a_pending_journal_in_list_result_is_shown(tmp_path, monkeypatch):
+    """MRC-45's `list` reports a pending journal as result.journal, not as a case."""
+    listing = doc("list", result={"store": "/p/.git", "worktrees": [], "journal": {
+        "case": "WTA-OP-INTERRUPTED", "op": "remove", "argv": ["remove", "--checkout", "/wts/x"],
+        "since": "2026-12-13T00:00:00Z", "path": "/p/.git/wta/journal.json"}})
+    report, text = _status(tmp_path, monkeypatch, {"list": _answer(listing), "*": _answer(doc("close-out"))},
+                           git_project=True)
+    assert "WTA-OP-INTERRUPTED" in _shown(report)
+    assert "WTA-OP-INTERRUPTED /p/.git/wta/journal.json" in text and "remove --checkout /wts/x" in text
+
+
+@needs_real
 def test_c4_a_pending_journal_named_by_list_is_shown(tmp_path, monkeypatch):
     interrupted = case("WTA-OP-INTERRUPTED", "/p/.git", "`wta remove --checkout /wts/x` was interrupted")
     listing = doc("list", [interrupted], result={"store": "/p/.git", "worktrees": []})
@@ -379,10 +374,10 @@ def test_c11_every_client_case_is_class_error_exit_21():
 
 
 @needs_real
-@needs_client_section
 def test_c11_skts_client_cases_are_the_catalogs():
     """Both clients use the catalog's `client:` section (MRC-45, DEF-MRC43-002): same ids, exit 21."""
     gen = wta_mod.catalog_client_cases(wta_mod.Wta(REAL.resolve(), "test").catalog())
+    assert gen is not None, "the catalog has no client: section (wta.cases.ClientCase)"
     assert set(gen) == set(wta_mod.CLIENT_CASES), (set(gen), set(wta_mod.CLIENT_CASES))
     assert {e["exit_code"] for e in gen.values()} == {21}
 
@@ -413,7 +408,6 @@ def _tree(root: Path) -> dict:
 
 
 @needs_real
-@needs_offline
 def test_real_c2_c3_reviewer_repro1_unpushed_clone_shown_and_nothing_fetched(tmp_path, monkeypatch):
     """repro1.sh on the real engine: a unit clone with an unpushed commit, and an upstream that has
     a commit the clone lacks. Status names WORK-UNPUSHED-BRANCH and writes nothing (no fetch)."""
@@ -456,8 +450,7 @@ def test_real_c4_a_planted_journal_reaches_status(tmp_path, monkeypatch):
         {"verb": "remove", "argv": ["remove", "--checkout", str(tmp_path / "gone")], "pid": 1, "started": 0}) + "\n")
     probe = subprocess.run([sys.executable, "-m", "wta", "list", "--store", str(project)], capture_output=True,
                            text=True, env={**os.environ, "PYTHONPATH": str(REAL / "src")})
-    if "WTA-OP-INTERRUPTED" not in probe.stdout:
-        pytest.skip("pending MRC-45: the engine's `list` does not report a pending journal yet")
+    assert "WTA-OP-INTERRUPTED" in probe.stdout, probe.stdout  # MRC-45: list reports a pending journal
     report = status.collect(project)
     assert "WTA-OP-INTERRUPTED" in _shown(report), report["worktrees"]
     assert (project / ".git" / "wta" / "journal.json").exists(), "status finished or removed the journal"
