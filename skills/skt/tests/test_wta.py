@@ -51,6 +51,7 @@ import enum
 
 class CaseClass(enum.Enum):
     REFUSAL = ("refusal", 20, "changed nothing")
+    ERROR = ("error", 21, "could not complete")
     WARNING = ("warning", 0, "completed")
 
     def __init__(self, label, exit_code, meaning):
@@ -62,6 +63,7 @@ class CaseClass(enum.Enum):
 class Severity(enum.Enum):
     DATA_LOSS = ("data-loss", "loss")
     CONFUSING = ("confusing", "confusing")
+    UNTRUE_RECORD = ("untrue-record", "untrue")
 
     def __init__(self, label, meaning):
         self.label = label
@@ -74,6 +76,11 @@ class WtaCase(enum.Enum):
                  "Unlock it: `git -C <store> worktree unlock <checkout>`.", ("remove",), ("git:locked",))
     WT_RELATIVE_GITDIR = ("WTA-WT-RELATIVE-GITDIR", CaseClass.WARNING, Severity.CONFUSING, "relative links",
                           "relative gitdir", "RemediesRun", "Resolve them.", "Nothing.", ("show",), ("git:rel",))
+    OP_STEP_FAILED = ("WTA-OP-STEP-FAILED", CaseClass.ERROR, Severity.UNTRUE_RECORD, "a step failed",
+                      "a later step fails", "OperationsAreAtomic", "Roll back.",
+                      "Fix what the failed step names, then re-run the same command.", ("close-out",), ("op:step",))
+    WORK_UNCOMMITTED = ("WTA-WORK-UNCOMMITTED", CaseClass.REFUSAL, Severity.DATA_LOSS, "tracked files are modified",
+                        "status lists a path", "NoSilentLoss", "Refuse.", "Commit them.", ("close-out",), ("git:dirty",))
 
     def __init__(self, case_id, case_class, severity, title, trigger, invariant, effect, remedy,
                  operations, seeded_by):
@@ -92,7 +99,7 @@ class WtaCase(enum.Enum):
 # The fake engine: answers the JSON in $FAKE_WTA_ANSWERS[<verb>] (a file of
 # {verb: {"doc": ..., "exit": n}}), records its argv, exits with that code.
 FAKE_CLI = '''
-import json, os, sys
+import json, os, subprocess, sys, time
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -103,6 +110,12 @@ def main(argv=None):
     answers = json.load(open(os.environ["FAKE_WTA_ANSWERS"]))
     verb = argv[0] if argv else ""
     a = answers.get(verb) or answers["*"]
+    if a.get("spawn"):  # a grandchild that outlives a plain kill of this process
+        child = subprocess.Popen(["sleep", "60"])
+        with open(a["spawn"], "a") as fh:
+            fh.write(f"{child.pid}\\n")
+    if a.get("sleep"):
+        time.sleep(a["sleep"])
     sys.stdout.write(a["doc"] if isinstance(a["doc"], str) else json.dumps(a["doc"]))
     sys.stdout.write("\\n")
     return a["exit"]
@@ -335,6 +348,215 @@ def test_status_wta_can_be_switched_off(tmp_path, monkeypatch):
     assert not (tmp_path / "argv.log").exists()
 
 
+# --------------------------------------------------------------------------- MRC-43 (step-2 review C1-C5)
+
+
+def _git_project(home: Path) -> None:
+    """Make the fake project look like a git checkout, so status asks `wta list` too."""
+    (home.parent / ".git").mkdir()
+
+
+def _status_text(tmp_path, monkeypatch, answers: dict):
+    checkout, home = fake_checkout(tmp_path, answers)
+    _git_project(home)
+    monkeypatch.setenv("FAKE_WTA_ANSWERS", str(checkout / "wta" / "answers.json"))
+    monkeypatch.setenv("FAKE_WTA_LOG", str(tmp_path / "argv.log"))
+    report = status.collect(home.parent)
+    return report, status.render_text(report)
+
+
+def _argv_log(tmp_path) -> list[list[str]]:
+    log = tmp_path / "argv.log"
+    return [json.loads(l) for l in log.read_text().splitlines()] if log.exists() else []
+
+
+def test_c1_reviewer_repro_a_list_document_without_result_does_not_crash_status(tmp_path, monkeypatch):
+    """Step-2 review C1, the reviewer's fake: `list` answers ok with no "result" key."""
+    report, text = _status_text(tmp_path, monkeypatch, {
+        "close-out": {"doc": doc("close-out"), "exit": 0},
+        "list": {"doc": {"wta": 1, "verb": "list", "outcome": "ok", "exit_code": 0, "cases": []}, "exit": 0},
+    })
+    block = report["worktrees"]
+    assert block["error"] and "list" in block["error"], block
+    assert "none at risk" not in text
+    assert "wta could not answer" in text
+
+
+@pytest.mark.parametrize("result", [
+    None,
+    "not a mapping",
+    {"worktrees": "not a list"},
+    {"worktrees": ["not a mapping"]},
+    {"worktrees": [{"locked": "usb"}]},                       # no path
+    {"worktrees": [{"path": "/w", "head": "not a mapping", "state": "present"}]},
+    {"cannot_say": [{"ref": "refs/heads/x"}]},                 # no case id
+    {"records": [{"readable": False}]},                        # no home_id
+    {"worktrees": [{"path": None, "state": "missing"}]},
+])
+def test_c1_status_never_crashes_on_a_partial_list_document(tmp_path, monkeypatch, result):
+    listing = {"wta": 1, "verb": "list", "outcome": "ok", "exit_code": 0, "cases": [], "result": result}
+    report, text = _status_text(tmp_path, monkeypatch, {
+        "close-out": {"doc": doc("close-out"), "exit": 0},
+        "list": {"doc": listing, "exit": 0},
+        "*": {"doc": doc("x"), "exit": 0},
+    })
+    assert report["worktrees"] is not None
+    assert "none at risk" not in text, text
+
+
+def test_c1_status_survives_a_wta_block_that_raises(tmp_path, monkeypatch):
+    """status.py's own guard: whatever the wta block raises, the report still renders."""
+    def boom(home, **_kw):
+        raise KeyError("result")
+    monkeypatch.setattr(wta_mod, "risky_worktrees", boom)
+    _, home = fake_checkout(tmp_path, {"*": {"doc": doc("x"), "exit": 0}})
+    report = status.collect(home.parent)
+    assert "KeyError" in report["worktrees"]["error"]
+    assert "wta could not answer" in status.render_text(report)
+
+
+def test_c2_reviewer_repro_an_internal_error_is_not_none_at_risk(tmp_path, monkeypatch):
+    """Step-2 review C2, the reviewer's FAKE=internal: close-out answers WTA-OP-STEP-FAILED."""
+    internal = doc("close-out", "error", 21, [case("WTA-OP-STEP-FAILED", "close-out", "internal: KeyError",
+                                                   "x", klass="error")])
+    report, text = _status_text(tmp_path, monkeypatch, {
+        "close-out": {"doc": internal, "exit": 21},
+        "list": {"doc": doc("list", result={"worktrees": []}), "exit": 0},
+    })
+    assert "none at risk" not in text
+    assert "WTA-OP-STEP-FAILED" in text and "internal: KeyError" in text
+    assert "remedy: x" in text
+    cases = [c["case"] for c in report["worktrees"]["error_cases"]]
+    assert cases == ["WTA-OP-STEP-FAILED"]
+
+
+@pytest.mark.parametrize("cid,klass", [
+    ("WTA-GIT-TOO-OLD", "error"),          # an error case skt's status list does not name
+    ("WTA-FROM-A-NEWER-WTA", "refusal"),   # an id this home's catalog does not have
+])
+def test_c2_a_non_risky_error_or_unknown_case_is_shown_as_an_error(tmp_path, monkeypatch, cid, klass):
+    answer = doc("close-out", "error" if klass == "error" else "refused", 21 if klass == "error" else 20,
+                 [case(cid, "/h", "why", "do this", klass=klass)])
+    report, text = _status_text(tmp_path, monkeypatch, {
+        "close-out": {"doc": answer, "exit": answer["exit_code"]},
+        "list": {"doc": doc("list", result={"worktrees": []}), "exit": 0},
+    })
+    assert "none at risk" not in text
+    assert cid in text and "remedy: do this" in text
+
+
+def test_c2_a_non_ok_outcome_with_no_case_is_an_error(tmp_path, monkeypatch):
+    report, text = _status_text(tmp_path, monkeypatch, {
+        "close-out": {"doc": doc("close-out", "error", 21, []), "exit": 21},
+        "list": {"doc": doc("list", result={"worktrees": []}), "exit": 0},
+    })
+    assert "none at risk" not in text
+    assert "close-out" in report["worktrees"]["error"]
+
+
+def test_c2_a_refused_list_is_an_error_with_its_case(tmp_path, monkeypatch):
+    refused = doc("list", "refused", 20, [case("WTA-WORK-UNCOMMITTED", "/p", "a.txt", "commit it")])
+    report, text = _status_text(tmp_path, monkeypatch, {
+        "close-out": {"doc": doc("close-out"), "exit": 0},
+        "list": {"doc": refused, "exit": 20},
+    })
+    assert "none at risk" not in text
+    assert "WTA-WORK-UNCOMMITTED" in text
+
+
+def test_mrc42_an_unaccounted_checkout_from_close_out_is_at_risk(tmp_path, monkeypatch):
+    """MRC-42 added WTA-WT-UNACCOUNTED (close-out met a checkout it cannot judge): a worktree at
+    risk, shown with its remedy -- not dropped as custody, not an unknown-case error."""
+    co = doc("close-out", "refused", 20, [case("WTA-WT-UNACCOUNTED", "/h/skills/moved-in", "no registration",
+                                                "register or move it out")])
+    report, text = _status_text(tmp_path, monkeypatch, {
+        "close-out": {"doc": co, "exit": 20},
+        "list": {"doc": doc("list", result={"worktrees": []}), "exit": 0},
+    })
+    assert [i["case"] for i in report["worktrees"]["items"]] == ["WTA-WT-UNACCOUNTED"]
+    assert "WTA-WT-UNACCOUNTED /h/skills/moved-in" in text and "remedy: register or move it out" in text
+
+
+def test_c4_status_never_runs_move_detect(tmp_path, monkeypatch):
+    """C4: a missing worktree is reported as WTA-WT-MISSING with its remedy; move-detect (which
+    takes the store lock and writes wta.lock) is the agent's to run, never status's."""
+    listing = doc("list", result={"store": "/p/.git", "worktrees": [
+        {"path": "/wts/gone", "state": "missing", "head": {"sha": "abc"}}]})
+    report, text = _status_text(tmp_path, monkeypatch, {
+        "close-out": {"doc": doc("close-out"), "exit": 0},
+        "list": {"doc": listing, "exit": 0},
+        "*": {"doc": doc("move-detect", result={"registrations": []}), "exit": 0},
+    })
+    verbs = [a[0] for a in _argv_log(tmp_path)]
+    assert "move-detect" not in verbs, verbs
+    assert set(verbs) <= {"close-out", "list"}, verbs
+    assert "--check" in _argv_log(tmp_path)[verbs.index("close-out")]
+    missing = [i for i in report["worktrees"]["items"] if i["case"] == "WTA-WT-MISSING"]
+    assert missing and missing[0]["subject"] == "/wts/gone"
+    assert "WTA-WT-MISSING /wts/gone" in text
+
+
+def test_c3_one_total_budget_across_every_wta_call(tmp_path, monkeypatch):
+    """C3: every call shares one deadline; two slow answers do not cost two timeouts."""
+    monkeypatch.setenv("SKT_STATUS_WTA_BUDGET", "1.5")
+    import time as _t
+    start = _t.monotonic()
+    report, text = _status_text(tmp_path, monkeypatch, {
+        "close-out": {"doc": doc("close-out"), "exit": 0, "sleep": 6},
+        "list": {"doc": doc("list", result={"worktrees": []}), "exit": 0, "sleep": 6},
+    })
+    elapsed = _t.monotonic() - start
+    assert elapsed < 4, elapsed
+    assert report["worktrees"]["error"] and "1.5" in report["worktrees"]["error"]
+    assert "none at risk" not in text
+
+
+def test_c3_a_timed_out_wta_leaves_no_process_behind(tmp_path, monkeypatch):
+    monkeypatch.setenv("SKT_STATUS_WTA_BUDGET", "1")
+    pids = tmp_path / "pids"
+    report, _ = _status_text(tmp_path, monkeypatch, {
+        "*": {"doc": doc("close-out"), "exit": 0, "sleep": 30, "spawn": str(pids)},
+    })
+    import time as _t
+    _t.sleep(0.3)
+    for pid in [int(p) for p in pids.read_text().split()]:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            continue
+        # a zombie we are not the parent of still answers kill(0); ask ps
+        state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        assert not state or state.startswith("Z"), f"wta's child {pid} outlived the timeout ({state})"
+
+
+def test_c5_locate_finds_the_release_layout_share_wta(tmp_path):
+    """C5: a release tarball is <stage>/bin/skill-manager + <stage>/share/wta (MRC-44)."""
+    stage = tmp_path / "skill-manager-9.9.9"
+    (stage / "bin").mkdir(parents=True)
+    (stage / "bin" / "skill-manager").write_text("#!/bin/sh\n")
+    make_fake_wta(stage / "share" / "wta", {"*": {"doc": doc("list"), "exit": 0}})
+    project = tmp_path / "project"
+    project.mkdir()
+    home = make_home(project)
+    pin(home, stage / "bin" / "skill-manager")
+    assert wta_mod.locate(home).root == (stage / "share" / "wta").resolve()
+
+
+def test_c5_locate_finds_share_wta_through_a_brew_symlink(tmp_path):
+    stage = tmp_path / "Cellar" / "skill-manager" / "9.9.9" / "libexec"
+    (stage / "bin").mkdir(parents=True)
+    (stage / "bin" / "skill-manager").write_text("#!/bin/sh\n")
+    make_fake_wta(stage / "share" / "wta", {"*": {"doc": doc("list"), "exit": 0}})
+    prefix_bin = tmp_path / "prefix" / "bin"
+    prefix_bin.mkdir(parents=True)
+    (prefix_bin / "skill-manager").symlink_to(stage / "bin" / "skill-manager")
+    project = tmp_path / "project"
+    project.mkdir()
+    home = make_home(project)
+    pin(home, prefix_bin / "skill-manager")
+    assert wta_mod.locate(home).root == (stage / "share" / "wta").resolve()
+
+
 # --------------------------------------------------------------------------- the real wta
 
 
@@ -384,8 +606,20 @@ def test_real_passthrough_refusal_is_exit_20(monkeypatch, capfd, tmp_path):
     assert out["cases"][0]["id"] == "WTA-USAGE-INVALID"
 
 
+def _tree_state(root: Path) -> dict[str, tuple[int, int]]:
+    """Every file under ``root`` with its size and mtime: equal before and after = nothing written."""
+    out = {}
+    for p in sorted(root.rglob("*")):
+        try:
+            st = p.lstat()
+        except OSError:
+            continue
+        out[str(p.relative_to(root))] = (st.st_size, st.st_mtime_ns)
+    return out
+
+
 @needs_real
-def test_real_status_shows_locked_missing_moved_and_detached_with_work(tmp_path, monkeypatch):
+def test_real_status_shows_locked_missing_moved_and_detached_with_work_and_writes_nothing(tmp_path, monkeypatch):
     """A project repository with a home and four ticket worktrees in risky states."""
     checkout = tmp_path / "sm"
     checkout.mkdir()
@@ -407,7 +641,11 @@ def test_real_status_shows_locked_missing_moved_and_detached_with_work(tmp_path,
     git("checkout", "-q", "--detach", cwd=wts / "detached")
     commit(wts / "detached", "only-here")
 
+    before = _tree_state(project / ".git")
     report = status.collect(project)
+    # C4: status is read-only -- no wta.lock, no file written or touched in the store.
+    assert not (project / ".git" / "wta.lock").exists()
+    assert _tree_state(project / ".git") == before
     block = report["worktrees"]
     assert block["wta"] == str(REAL.resolve()) and block["error"] is None, block
     by_case = {}
@@ -416,8 +654,10 @@ def test_real_status_shows_locked_missing_moved_and_detached_with_work(tmp_path,
     assert any(i["subject"].endswith("wts/locked") and "on usb" in i["detail"]
                for i in by_case["WTA-WT-LOCKED"]), by_case
     assert any(i["subject"].endswith("wts/missing") for i in by_case["WTA-WT-MISSING"]), by_case
-    assert any(i["subject"].endswith("wts/moved") and "moved-here" in i["detail"]
-               for i in by_case["WTA-WT-MOVED"]), by_case
+    # A moved worktree is, to a read-only status, missing; its remedy is move-detect (C4).
+    assert any(i["subject"].endswith("wts/moved") for i in by_case["WTA-WT-MISSING"]), by_case
+    assert "WTA-WT-MOVED" not in by_case
+    assert any("move-detect" in i["remedy"] for i in by_case["WTA-WT-MISSING"]), by_case
     assert by_case["WTA-WORK-DETACHED-COMMITS"], by_case
     assert not any("wts/fine" in i["subject"] for i in block["items"])
     for i in block["items"]:
@@ -426,3 +666,10 @@ def test_real_status_shows_locked_missing_moved_and_detached_with_work(tmp_path,
     text = status.render_text(report)
     assert "at risk (wta) — explain any with: skt wta explain <case>" in text
     assert "  WTA-WT-LOCKED " in text
+
+
+@needs_real
+def test_real_catalog_names_every_risky_case():
+    """Every id status treats as risky is a case of the shipped catalog (catches a rename)."""
+    ids = {c.id for c in wta_mod.Wta(REAL.resolve(), "test").catalog().WtaCase}
+    assert set(wta_mod.RISKY_CASES) <= ids, set(wta_mod.RISKY_CASES) - ids

@@ -522,11 +522,17 @@ def _worktrees(home: Path) -> dict | None:
 
     Unlike the rest of this report it spawns wta: the checks are the engine's
     and skt does not re-implement them. ``SKT_STATUS_WTA=off`` skips it (the
-    report then carries ``worktrees: null``); each wta call is time-bounded.
+    report then carries ``worktrees: null``); every wta call shares one time
+    budget (``SKT_STATUS_WTA_BUDGET``), and nothing it raises reaches the
+    rest of the report (step-2 review C1).
     """
     if os.environ.get("SKT_STATUS_WTA", "").lower() in ("off", "0", "no", "false"):
         return None
-    return wta_mod.risky_worktrees(home)
+    try:
+        return wta_mod.risky_worktrees(home)
+    except Exception as exc:  # noqa: BLE001 -- status renders whatever the wta block does (C1)
+        return {"wta": "(unknown)", "error": f"skt could not read wta's answer: {type(exc).__name__}: {exc}",
+                "items": [], "error_cases": []}
 
 
 def _artifact_lines(block: dict | None) -> list[str]:
