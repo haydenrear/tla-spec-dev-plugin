@@ -35,8 +35,10 @@ from . import wta as wta_mod
 # 5: the report gained `mono_repos` (MRC-14), one row per mono-repo the home
 # holds, read from the derived file skill-manager writes for each
 # (`<home>/cache/mono-repos/<repo>.json`). An empty list for a home with none.
-# 6: the report gained `worktrees` (MRC-33): worktrees of the session's home
-# in a cataloged risky state, as the home's wta reports them (skt.wta).
+# 6: the report gained `worktrees` (MRC-33): what the home's wta names in the
+# session's home, as skt.wta reports it. MRC-46 widened what it holds (every
+# case the catalog does not rate harmless, and typed SKM-WTA-* client cases in
+# `error_cases`) without changing its keys, so the version stays 6.
 SCHEMA_VERSION = 6
 MAX_TEXT_UNITS = 15
 # `MAX_TEXT_UNITS`' rule applied to the new dimension: the startup report is
@@ -518,7 +520,7 @@ def collect(start: str | Path = ".") -> dict:
 
 
 def _worktrees(home: Path) -> dict | None:
-    """The home's worktrees in a cataloged risky state, asked of its wta (MRC-33).
+    """What the home's wta names at risk in the home, asked read-only and offline (MRC-33, MRC-46).
 
     Unlike the rest of this report it spawns wta: the checks are the engine's
     and skt does not re-implement them. ``SKT_STATUS_WTA=off`` skips it (the

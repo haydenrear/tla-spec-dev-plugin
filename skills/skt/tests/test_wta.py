@@ -213,18 +213,19 @@ def test_an_skt_wta_that_is_not_a_wta_is_refused_not_passed_over(tmp_path, monke
     assert "SKT_WTA=" in str(err.value)
 
 
-def test_no_wta_is_a_clear_failure_with_exit_22(tmp_path, monkeypatch, capsys):
+def test_no_wta_is_a_clear_failure_skm_wta_unavailable_exit_21(tmp_path, monkeypatch, capsys):
     project = tmp_path / "project"
     project.mkdir()
     make_home(project)
     monkeypatch.chdir(project)
     rc = cli.main(["wta", "list", "--store", "x"])
     err = capsys.readouterr().err
-    assert rc == wta_mod.WTA_NOT_FOUND_EXIT == 22
-    assert "no wta found for the home" in err
+    # MRC-46 (R2B-C11): skt's own 22 is gone; no wta is the client case SKM-WTA-UNAVAILABLE, exit 21.
+    assert rc == wta_mod.CLIENT_EXIT == 21
+    assert "SKM-WTA-UNAVAILABLE: skt wta: no wta found for the home" in err
     assert "checked: $SKT_WTA (unset)" in err
     assert "bin/cli/skill-manager (no CLI pin in it)" in err
-    assert "fix:" in err and "SKT_WTA" in err
+    assert "remedy:" in err and "SKT_WTA" in err
 
 
 def test_a_pin_with_no_wta_beside_it_names_the_pinned_build(tmp_path, monkeypatch, capsys):
@@ -233,16 +234,16 @@ def test_a_pin_with_no_wta_beside_it_names_the_pinned_build(tmp_path, monkeypatc
     home = make_home(project)
     pin(home, tmp_path / "old-build" / "skill-manager")
     monkeypatch.chdir(project)
-    assert cli.main(["wta", "--where"]) == 22
+    assert cli.main(["wta", "--where"]) == 21
     assert "old-build/skill-manager (no wta/ beside it)" in capsys.readouterr().err
 
 
-def test_the_exit_codes_are_distinct_from_wterror_and_wta():
+def test_the_client_exit_is_wtas_error_code_and_distinct_from_wterror():
     from skt import wt
 
     wterror = {wt._parse_failure("", c).exit_code for c in (3, 4, 7)}
     assert wterror == {3, 4, 7}
-    assert wta_mod.WTA_NOT_FOUND_EXIT not in wterror | {0, 20, 21}
+    assert wta_mod.CLIENT_EXIT == 21 and wta_mod.CLIENT_EXIT not in wterror
 
 
 # --------------------------------------------------------------------------- pass-through
@@ -267,7 +268,7 @@ def test_passthrough_returns_wta_exit_code_unchanged(tmp_path, monkeypatch, capf
 def test_wta_help_is_skts_and_names_the_catalog_page(capsys):
     assert cli.main(["wta"]) == 0
     out = capsys.readouterr().out
-    assert "skt wta explain <case>" in out and "docs/wta-cases.md" in out and "22" in out
+    assert "skt wta explain <case>" in out and "docs/wta-cases.md" in out and "SKM-WTA-UNAVAILABLE" in out
 
 
 # --------------------------------------------------------------------------- explain
@@ -310,17 +311,19 @@ def _status_with(tmp_path, monkeypatch, answers: dict):
     return home, status.collect(home.parent)
 
 
-def test_status_lists_only_risky_cases_from_close_out(tmp_path, monkeypatch):
+def test_status_lists_every_case_of_a_refused_close_out(tmp_path, monkeypatch):
+    """MRC-46 (R2B-C1/C2): every case of a non-ok outcome is shown -- uncommitted work too."""
     co = doc("close-out", "refused", 20, [
         case("WTA-WT-LOCKED", "/h/skills/a", "locked: usb", "git -C /s worktree unlock /h/skills/a"),
-        case("WTA-WORK-UNCOMMITTED", "/h/skills/b"),          # work in progress: not "at risk"
-        case("WTA-HOME-OPERATOR-FILE", "/h"),                  # operator files: not a worktree state
+        case("WTA-WORK-UNCOMMITTED", "/h/skills/b"),
+        case("WTA-HOME-OPERATOR-FILE", "/h"),                  # not in this fake catalog: unknown, still shown
     ])
     home, report = _status_with(tmp_path, monkeypatch, {"close-out": {"doc": co, "exit": 20}})
     block = report["worktrees"]
-    assert [i["case"] for i in block["items"]] == ["WTA-WT-LOCKED"]
+    assert [i["case"] for i in block["items"]] == ["WTA-WT-LOCKED", "WTA-WORK-UNCOMMITTED"]
+    assert [e["case"] for e in block["error_cases"]] == ["WTA-HOME-OPERATOR-FILE"]
     text = status.render_text(report)
-    assert "worktrees  1 at risk (wta)" in text
+    assert "worktrees  2 at risk (wta)" in text
     assert "  WTA-WT-LOCKED /h/skills/a — locked: usb" in text
     assert "    remedy: git -C /s worktree unlock /h/skills/a" in text
     assert report["schema"] == status.SCHEMA_VERSION == 6
@@ -338,7 +341,7 @@ def test_status_without_wta_says_not_checked(tmp_path):
     make_home(project)
     report = status.collect(project)
     assert report["worktrees"]["wta"] is None
-    assert "worktrees  not checked: skt wta: no wta found" in status.render_text(report)
+    assert "worktrees  not checked: SKM-WTA-UNAVAILABLE: skt wta: no wta found" in status.render_text(report)
 
 
 def test_status_wta_can_be_switched_off(tmp_path, monkeypatch):
@@ -473,7 +476,8 @@ def test_mrc42_an_unaccounted_checkout_from_close_out_is_at_risk(tmp_path, monke
         "close-out": {"doc": co, "exit": 20},
         "list": {"doc": doc("list", result={"worktrees": []}), "exit": 0},
     })
-    assert [i["case"] for i in report["worktrees"]["items"]] == ["WTA-WT-UNACCOUNTED"]
+    shown = [i["case"] for i in report["worktrees"]["items"] + report["worktrees"]["error_cases"]]
+    assert shown == ["WTA-WT-UNACCOUNTED"]  # this fake catalog lacks it: shown as unknown, never dropped
     assert "WTA-WT-UNACCOUNTED /h/skills/moved-in" in text and "remedy: register or move it out" in text
 
 
@@ -618,7 +622,12 @@ def _tree_state(root: Path) -> dict[str, tuple[int, int]]:
     return out
 
 
+def _engine_has_offline() -> bool:
+    return REAL is not None and "--offline" in (REAL / "src" / "wta" / "cli.py").read_text()
+
+
 @needs_real
+@pytest.mark.skipif(not _engine_has_offline(), reason="pending MRC-45: status runs close-out --check --offline")
 def test_real_status_shows_locked_missing_moved_and_detached_with_work_and_writes_nothing(tmp_path, monkeypatch):
     """A project repository with a home and four ticket worktrees in risky states."""
     checkout = tmp_path / "sm"
@@ -669,7 +678,10 @@ def test_real_status_shows_locked_missing_moved_and_detached_with_work_and_write
 
 
 @needs_real
-def test_real_catalog_names_every_risky_case():
-    """Every id status treats as risky is a case of the shipped catalog (catches a rename)."""
-    ids = {c.id for c in wta_mod.Wta(REAL.resolve(), "test").catalog().WtaCase}
-    assert set(wta_mod.RISKY_CASES) <= ids, set(wta_mod.RISKY_CASES) - ids
+def test_real_catalog_has_every_area_and_severity_the_status_filter_names():
+    """The filter's areas and harmless labels are the shipped catalog's (catches a rename)."""
+    cases = list(wta_mod.Wta(REAL.resolve(), "test").catalog().WtaCase)
+    areas = {c.id.split("-")[1] for c in cases}
+    assert set(wta_mod.SHOWN_AREAS) <= areas, set(wta_mod.SHOWN_AREAS) - areas
+    assert set(wta_mod.HARMLESS_SEVERITIES) <= {c.severity.label for c in cases}
+    assert set(wta_mod.HARMLESS_CLASSES) <= {c.case_class.label for c in cases}
