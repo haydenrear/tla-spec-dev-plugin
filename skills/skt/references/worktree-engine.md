@@ -67,10 +67,13 @@ First hit wins. `skt wta --where` prints which one and why.
    (exit 22), never silently passed over for the next rung.
 2. **The home's pinned CLI.** `<home>/bin/cli/skill-manager` is the generated
    shim that pins one skill-manager build (`cli="${SKILL_MANAGER_CLI:-<path>}"`).
-   That build's checkout holds `wta/` beside its `skill-manager` launcher, so
-   the home gets the wta of exactly the skill-manager version it runs.
-   `$SKILL_MANAGER_CLI` overrides the pin, as the shim itself honours it;
-   a symlinked launcher is followed to its checkout.
+   A checkout holds `wta/` beside its `skill-manager` launcher; a release
+   (the tarball, brew's `libexec`) holds it at `<stage>/share/wta` beside
+   `<stage>/bin/skill-manager` -- the same `$SKILL_MANAGER_INSTALL_DIR/wta`
+   skill-manager's own Java client runs. Either way the home gets the wta of
+   exactly the skill-manager version it runs. `$SKILL_MANAGER_CLI` overrides
+   the pin, as the shim itself honours it; a symlinked launcher is followed
+   to its checkout or stage.
 
 There is **no PATH fallback**, on purpose: a wta from another skill-manager
 version would judge this home against a different catalog.
@@ -93,13 +96,22 @@ state, each with its case id, what it is about, and the remedy wta prints:
 worktrees  2 at risk (wta) — explain any with: skt wta explain <case>
   WTA-WT-LOCKED /work/wts/locked — locked: on usb
     remedy: Read the reason; if it no longer applies, `git -C /work/project/.git worktree unlock /work/wts/locked`, then re-run.
-  WTA-WT-MOVED /work/wts/moved — found at /work/wts/moved-here
-    remedy: From the worktree's new location run `git -C /work/wts/moved-here worktree repair` (...), then re-run.
+  WTA-WT-MISSING /work/wts/moved — no directory at the recorded path (HEAD t/moved); moved or deleted
+    remedy: Decide. If it moved, find and repair it (`wta move-detect --store /work/project/.git --search /work/wts --repair`). ...
 ```
 
-`worktrees  none at risk (wta)` when there is nothing; `worktrees  not
-checked: ...` when no wta was found (the report never reads a missing engine
-as "nothing at risk").
+`worktrees  none at risk (wta)` only when every call answered and no answer
+carried an error case. Otherwise the report says what wta could not answer,
+never "nothing at risk":
+
+- `worktrees  not checked: ...` -- no wta was found;
+- `worktrees  wta could not answer: N error case(s)` -- an answer carried an
+  `error`-class case (`WTA-OP-STEP-FAILED`, `WTA-GIT-TOO-OLD`, ...), a case id
+  this home's catalog does not have, or a refused `list`; each is printed with
+  its remedy;
+- `worktrees  wta could not answer: <why>` -- a call timed out, crashed,
+  printed no JSON, answered a document skt cannot read (a missing `result`, a
+  field of the wrong type), or answered non-ok with no case.
 
 The cases surfaced: `WTA-WT-MOVED`, `WTA-WT-MISSING`, `WTA-WT-LOCKED`,
 `WTA-WT-ORPHANED`, `WTA-WORK-DETACHED-COMMITS`, `WTA-REF-UNREADABLE`,
@@ -114,11 +126,19 @@ skt asks wta; it does not re-implement a check:
 - `wta list --store <project>` when the home is `<repo>/.skill-manager` —
   the project repository's worktrees (missing, locked, unreadable refs and
   records). For a detached one, `wta close-out --check --home <worktree>`
-  says whether it holds commits nothing else names. For a missing one,
-  `wta move-detect --store <project> --search <recorded parent>` says whether
-  it moved; this is the only call that takes wta's store lock, and it runs
-  only when a registration is missing.
+  says whether it holds commits nothing else names.
 
-Each call is bounded (15 s). `SKT_STATUS_WTA=off` skips the whole block
-(`worktrees: null` in `--json`). `skt status --json` carries every item under
-`worktrees.items` as `{case, subject, detail, remedy, source}`.
+**Status is read-only.** It never runs `move-detect`: that verb takes wta's
+store lock and writes `wta.lock`, and a session start must not make another
+session's `wta remove` refuse `WTA-STORE-BUSY`. A missing registration is
+shown as `WTA-WT-MISSING`; whether it moved is the agent's question, answered
+by the remedy (`skt wta move-detect ...`).
+
+**One budget.** Every wta call of one status shares one deadline: 8 s by
+default, `SKT_STATUS_WTA_BUDGET=<seconds>` to change it. The home's close-out
+and the project's list run concurrently, the detached checks after them with
+what is left; a call that runs out of time is killed with everything it
+started, and the report says the budget ran out. `SKT_STATUS_WTA=off` skips
+the whole block (`worktrees: null` in `--json`). `skt status --json` carries
+every item under `worktrees.items` and every error case under
+`worktrees.error_cases`, each as `{case, subject, detail, remedy, source}`.

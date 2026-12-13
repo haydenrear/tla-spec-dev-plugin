@@ -401,7 +401,7 @@ def test_c1_status_never_crashes_on_a_partial_list_document(tmp_path, monkeypatc
         "*": {"doc": doc("x"), "exit": 0},
     })
     assert report["worktrees"] is not None
-    assert "worktrees  none at risk" not in text or report["worktrees"]["error"] is None
+    assert "none at risk" not in text, text
 
 
 def test_c1_status_survives_a_wta_block_that_raises(tmp_path, monkeypatch):
