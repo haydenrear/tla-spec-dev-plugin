@@ -25,9 +25,14 @@ the downgrade-that-looks-like-success the CLI pin exists to remove.
 
 EXIT CODES. ``skt wta <verb>`` returns wta's own code unchanged: 0 ok
 (warnings included), 20 refused, 21 error (wta/catalog/cases.yaml
-``classes:``). skt's own failures are distinct from those and from WtError's
-3/4/7: 22 -- no wta could be located for the home; 2 -- ``skt wta explain``
-was given an id that is not a catalog case.
+``classes:``). When wta gives no outcome at all -- none located, it would not
+start, timed out, crashed, printed something that is not its document, or
+answered one that contradicts its catalog -- skt names one of the CLIENT
+CASES (``SKM-WTA-*``, :data:`CLIENT_CASES`), class error, exit 21: the same
+ids and exit code skill-manager's Java client uses (MRC-46, R2B-C11). Where
+the home's wta generates them (the catalog's ``client:`` section), their text
+is read from there. 2 -- ``skt wta explain`` was given an id that is not a
+catalog case (a usage error of skt's own).
 
 Stdlib only, like the rest of skt.
 """
@@ -48,28 +53,54 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 
-WTA_NOT_FOUND_EXIT = 22
 UNKNOWN_CASE_EXIT = 2
 CATALOG_PAGE = "docs/wta-cases.md"
 
-# The cataloged risky states `skt status` surfaces for the session's home:
-# moved, missing, locked, orphaned, detached with work, and the engine's
-# "cannot say" cases. Custody of ordinary edits (uncommitted, untracked,
-# operator files) is NOT here: that is work in progress, not a worktree at risk.
-RISKY_CASES = (
-    "WTA-WT-MOVED",
-    "WTA-WT-MISSING",
-    "WTA-WT-LOCKED",
-    "WTA-WT-ORPHANED",
-    "WTA-WT-UNACCOUNTED",  # MRC-42: a checkout in the home the engine cannot account for
-    "WTA-WORK-DETACHED-COMMITS",
-    "WTA-REF-UNREADABLE",
-    "WTA-GIT-QUERY-FAILED",
-    "WTA-REPO-UNREADABLE",
-    "WTA-REC-UNREADABLE",
-    "WTA-OP-INTERRUPTED",
-    "WTA-GIT-OP-IN-PROGRESS",
-)
+# The client cases (MRC-46, R2B-C11; DEF-MRC43-002): what skt says when wta
+# gave no outcome. Class error, exit 21 -- the ids and code skill-manager's
+# WtaClientFailure uses, and the catalog's `client:` section (MRC-45) carries.
+# This table is the text for a wta whose catalog predates that section;
+# :func:`client_case` prefers the catalog's.
+CLIENT_EXIT = 21
+CLIENT_CASES: dict[str, tuple[str, str]] = {
+    "SKM-WTA-UNAVAILABLE": (
+        "no wta could be found or started for this home",
+        "Point SKT_WTA at a skill-manager checkout's wta/ directory (export SKT_WTA=<skill-manager>/wta), or "
+        "re-pin the home's CLI to a build that ships wta (`skill-manager home shims --home <home>`). Then re-run."),
+    "SKM-WTA-TIMEOUT": (
+        "wta did not answer in time; it and every process it started were killed",
+        "Re-run. If it times out again, run the same command yourself (`skt wta <verb> ...`) to see where it "
+        "stops; for `skt status`, raise SKT_STATUS_WTA_BUDGET."),
+    "SKM-WTA-CRASHED": (
+        "wta exited without its answer",
+        "Read wta's stderr (quoted in the detail), fix what it reports, then re-run. If it is a wta defect, "
+        "report it with that output."),
+    "SKM-WTA-NOT-JSON": (
+        "wta exited but its stdout is not exactly one JSON document",
+        "Something other than wta answered, or wrote to wta's stdout. Check which wta runs (`skt wta --where`, "
+        "SKT_WTA), then re-run."),
+    "SKM-WTA-DISAGREES": (
+        "wta's answer contradicts its own catalog (schema, outcome, exit code or a missing field)",
+        "wta and the catalog skt read are from different builds. Re-pin the home's CLI "
+        "(`skill-manager home shims --home <home>`) so its own wta runs, then re-run."),
+    "SKM-WTA-UNKNOWN-CASE": (
+        "wta reported a case this home's catalog does not have",
+        "wta is newer than the catalog skt read. Act on the case's own remedy (wta's, shown with it), then "
+        "re-pin the home's CLI (`skill-manager home shims --home <home>`) so the two match."),
+}
+
+# The status filter (MRC-46, R2B-C1/C2/C5). NOT an allow-list of risky ids --
+# that dropped every case it did not name. Instead, a case is shown unless the
+# catalog itself says it is harmless:
+#   * every case of an outcome that is not ok is shown;
+#   * every case whose area is WORK, WT, REPO, REF or REC is shown;
+#   * an id the catalog lacks is shown (SKM-WTA-UNKNOWN-CASE);
+#   * of the rest, only a warning or adopted case whose severity is
+#     confusing or refuses-valid-use -- the engine completed and nothing is at
+#     risk -- is dropped.
+SHOWN_AREAS = ("WORK", "WT", "REPO", "REF", "REC")
+HARMLESS_CLASSES = ("warning", "adopted")
+HARMLESS_SEVERITIES = ("confusing", "refuses-valid-use")
 
 # A status probe must not hold the session start hostage: ONE budget, in
 # seconds, shared by every wta call one `skt status` makes (step-2 review C3).
@@ -83,15 +114,13 @@ class WtaNotFound(RuntimeError):
         self.checked = checked
         super().__init__(self.message())
 
+    case = "SKM-WTA-UNAVAILABLE"
+
     def message(self) -> str:
         where = str(self.home) if self.home else "(no skill-manager home found)"
-        lines = [f"skt wta: no wta found for the home {where}"]
+        lines = [f"SKM-WTA-UNAVAILABLE: skt wta: no wta found for the home {where}"]
         lines += [f"  checked: {c}" for c in self.checked]
-        lines.append(
-            "fix:   point SKT_WTA at a skill-manager checkout's wta/ directory "
-            "(export SKT_WTA=<skill-manager>/wta), or re-pin the home's CLI to a "
-            "build that ships wta with `skill-manager home shims --home <home>`"
-        )
+        lines.append(f"  remedy: {CLIENT_CASES['SKM-WTA-UNAVAILABLE'][1]}")
         return "\n".join(lines)
 
 
@@ -222,37 +251,101 @@ def _session_home(start: str | Path = ".") -> Path | None:
 # --------------------------------------------------------------------------- run
 
 
+def catalog_client_cases(module: ModuleType) -> dict[str, dict] | None:
+    """The catalog's client cases (its ``client:`` section, MRC-45), or None for a wta without one.
+
+    Read by shape, not by one generated name: any enum in the module whose
+    members carry an ``SKM-WTA-`` id, or a mapping keyed by such ids. Each entry
+    is ``{"title", "remedy", "exit_code"}``.
+    """
+    import enum as _enum
+
+    found: dict[str, dict] = {}
+    for value in list(vars(module).values()):
+        members: list = []
+        if isinstance(value, type) and issubclass(value, _enum.Enum):
+            members = list(value)
+        elif isinstance(value, dict):
+            members = [{"id": k, **v} if isinstance(v, dict) else v
+                       for k, v in value.items() if isinstance(k, str) and k.startswith("SKM-WTA-")]
+        for m in members:
+            def attr(name, default=None, m=m):
+                return m.get(name, default) if isinstance(m, dict) else getattr(m, name, default)
+
+            cid = attr("id")
+            if not isinstance(cid, str) or not cid.startswith("SKM-WTA-"):
+                continue
+            klass = attr("case_class")
+            code = attr("exit_code", getattr(klass, "exit_code", None))
+            found[cid] = {"title": attr("title", ""), "remedy": attr("remedy", ""), "exit_code": code}
+    return found or None
+
+
+def client_case(case_id: str, detail: str, subject: str = "", source: str = "",
+                catalog: dict[str, dict] | None = None) -> dict:
+    """One client case as a status entry: id, subject, detail, remedy (the catalog's when it has one)."""
+    title, remedy = CLIENT_CASES[case_id]
+    if catalog and case_id in catalog:
+        title = catalog[case_id].get("title") or title
+        remedy = catalog[case_id].get("remedy") or remedy
+    return {"case": case_id, "subject": subject, "detail": detail, "remedy": remedy, "source": source,
+            "title": title, "exit_code": CLIENT_EXIT}
+
+
+def _failure(case_id: str, message: str, **extra) -> dict:
+    return {"skt_error": message, "client_case": case_id, **extra}
+
+
 def run_json(wta: Wta, argv: list[str], timeout: float | None = None) -> dict:
     """Run one wta verb and decode its JSON document.
 
-    A process that does not answer with wta's document (timeout, crash, no
-    JSON) is returned as ``{"skt_error": ...}`` -- never as an empty "ok".
+    A process that does not answer with wta's document is returned as
+    ``{"skt_error": <what happened>, "client_case": <SKM-WTA id>}`` -- never as
+    an empty "ok" (MRC-46, R2B-C11):
+
+    * could not start -- SKM-WTA-UNAVAILABLE;
+    * timed out (or the budget was spent before it could start) -- SKM-WTA-TIMEOUT;
+    * no JSON on stdout -- SKM-WTA-CRASHED when it exited non-zero, else
+      SKM-WTA-NOT-JSON; anything after the one document is not one document;
+    * a document of another schema, an outcome that is not ok/refused/error,
+      or an exit code that disagrees with the outcome -- SKM-WTA-DISAGREES.
+
     The process runs in its own session, and a timeout kills that whole
     process group: wta (or the uv in front of it) and anything it started,
     so nothing outlives the answer skt stopped waiting for (step-2 review C3).
     A ``timeout`` of zero or less means the caller's budget is already spent:
     wta is not started at all.
     """
+    verb = argv[0] if argv else "?"
     if timeout is not None and timeout <= 0:
-        return {"skt_error": f"wta {argv[0]} not run: no time left in the budget"}
+        return _failure("SKM-WTA-TIMEOUT", f"wta {verb} not run: no time left in the budget", timed_out=True)
     cmd, env = wta.command(argv)
     try:
         proc = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, start_new_session=True)
     except OSError as exc:
-        return {"skt_error": f"wta {argv[0]} could not start: {exc}"}
+        return _failure("SKM-WTA-UNAVAILABLE", f"wta {verb} could not start: {exc}")
     try:
         stdout, stderr = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         _kill_group(proc)
-        return {"skt_error": f"wta {argv[0]} did not answer within {timeout:.3g}s", "timed_out": True}
+        return _failure("SKM-WTA-TIMEOUT", f"wta {verb} did not answer within {timeout:.3g}s", timed_out=True)
     try:
         doc = json.loads(stdout)
     except ValueError:
         tail = (stderr or stdout).strip().splitlines()[-1:] or [""]
-        return {"skt_error": f"wta {argv[0]} exited {proc.returncode} without its JSON: {tail[0]}"}
+        cid = "SKM-WTA-CRASHED" if proc.returncode != 0 else "SKM-WTA-NOT-JSON"
+        return _failure(cid, f"wta {verb} exited {proc.returncode} without its JSON: {tail[0]}")
     if not isinstance(doc, dict) or doc.get("wta") != 1:
-        return {"skt_error": f"wta {argv[0]} answered a document skt does not know (schema {doc.get('wta') if isinstance(doc, dict) else '?'})"}
+        schema = doc.get("wta") if isinstance(doc, dict) else "?"
+        return _failure("SKM-WTA-DISAGREES", f"wta {verb} answered a document skt does not know (schema {schema})")
+    fixed = {"ok": 0, "refused": 20, "error": 21}.get(doc.get("outcome"))
+    if fixed is None:
+        return _failure("SKM-WTA-DISAGREES",
+                        f"wta {verb} answered outcome {doc.get('outcome')!r}, not ok, refused or error")
+    if doc.get("exit_code") != fixed or proc.returncode != fixed:
+        return _failure("SKM-WTA-DISAGREES", f"wta {verb} answered outcome {doc['outcome']!r} with exit_code "
+                        f"{doc.get('exit_code')!r} and exited {proc.returncode}; the catalog fixes {fixed}")
     return doc
 
 
@@ -275,13 +368,14 @@ def passthrough(argv: list[str], start: str | Path = ".") -> int:
         wta = locate(home)
     except WtaNotFound as err:
         print(err.message(), file=sys.stderr)
-        return WTA_NOT_FOUND_EXIT
+        return CLIENT_EXIT
     cmd, env = wta.command(argv)
     try:
         return subprocess.run(cmd, env=env).returncode
     except OSError as exc:
-        print(f"skt wta: could not start {cmd[0]}: {exc}", file=sys.stderr)
-        return WTA_NOT_FOUND_EXIT
+        print(f"SKM-WTA-UNAVAILABLE: skt wta: could not start {cmd[0]}: {exc}", file=sys.stderr)
+        print(f"  remedy: {CLIENT_CASES['SKM-WTA-UNAVAILABLE'][1]}", file=sys.stderr)
+        return CLIENT_EXIT
 
 
 # --------------------------------------------------------------------------- explain
@@ -347,7 +441,7 @@ def explain(case_id: str, as_json: bool = False, start: str | Path = ".") -> int
         wta = locate(home)
     except WtaNotFound as err:
         print(err.message(), file=sys.stderr)
-        return WTA_NOT_FOUND_EXIT
+        return CLIENT_EXIT
     entry = case_entry(wta, case_id)
     if entry is None:
         near = _close_matches(wta, case_id)
@@ -394,50 +488,74 @@ def _text(value: object, what: str) -> str:
     return value
 
 
+def _area(case_id: str) -> str:
+    """``WTA-WORK-STASH`` -> ``WORK``: the area a case id names."""
+    parts = case_id.split("-")
+    return parts[1] if len(parts) > 2 and parts[0] == "WTA" else ""
+
+
 @dataclass
 class _Probe:
     """What the status probe has learned so far, from every wta call it made."""
 
-    catalog: dict[str, tuple[str, str]]  # case id -> (class label, remedy)
+    catalog: dict[str, tuple[str, str, str]]  # case id -> (class label, remedy, severity label)
     items: list[dict]
     error_cases: list[dict]
-    errors: list[str]
+    client: dict[str, dict] | None = None  # the catalog's client cases, when it has them
 
     def remedy(self, case_id: str, **fill: str) -> str:
-        return _fill(self.catalog.get(case_id, ("", ""))[1], **fill)
+        return _fill(self.catalog.get(case_id, ("", "", ""))[1], **fill)
 
-    def classify(self, doc: dict, source: str, *, tolerate_refusals: bool) -> list[dict]:
-        """Sort one document's cases. Returns the risky ones; records the rest that matter.
+    def fail(self, case_id: str, detail: str, source: str) -> None:
+        """A call that gave no outcome: a typed client case, never a bare string (R2B-C11)."""
+        self.error_cases.append(client_case(case_id, detail, subject=f"wta {source}", source=source,
+                                            catalog=self.client))
 
-        * a case in :data:`RISKY_CASES` -- a worktree at risk (returned);
-        * a case this home's catalog does not have (a newer wta, a broken pairing),
-          or an ``error``-class case (WTA-OP-STEP-FAILED, WTA-GIT-TOO-OLD, ...)
-          -- an error case: wta could not answer the question (step-2 review C2);
-        * any other catalog case -- custody of work in progress (uncommitted,
-          untracked, operator files...), dropped when ``tolerate_refusals``
-          (close-out --check judges custody; that is not a worktree at risk),
-          otherwise an error case too (a refused ``list`` checked nothing);
-        * a non-ok outcome with no case at all -- an error.
+    def shown(self, case_id: str, outcome: object) -> bool:
+        """The status filter (:data:`SHOWN_AREAS`): dropped only when the catalog says harmless."""
+        if outcome != "ok":
+            return True
+        known = self.catalog.get(case_id)
+        if known is None or _area(case_id) in SHOWN_AREAS:
+            return True
+        klass, _remedy, severity = known
+        return not (klass in HARMLESS_CLASSES and severity in HARMLESS_SEVERITIES)
+
+    def classify(self, doc: dict, source: str) -> None:
+        """Sort one document's cases into at-risk items and could-not-answer error cases.
+
+        Every case :meth:`shown` keeps is reported with its remedy (MRC-46, R2B-C1/C2):
+
+        * an id this home's catalog lacks -- an error case naming SKM-WTA-UNKNOWN-CASE;
+        * an ``error``-class case, or a refusal the catalog rates
+          ``refuses-valid-use``/``confusing`` (USAGE-INVALID, NOT-INSTALLED, ...: the
+          check did not run) -- an error case: wta could not answer;
+        * every other case -- at risk.
+
+        A non-ok outcome with no case at all is SKM-WTA-DISAGREES.
         """
-        risky: list[dict] = []
+        outcome = doc.get("outcome")
         cases = _items_of(doc.get("cases"), f"wta {source}: cases")
         for c in cases:
             c = _mapping(c, f"wta {source}: a case")
             cid = c.get("id")
             if not isinstance(cid, str) or not cid:
                 raise _Unreadable(f"wta {source}: a case has no id")
-            entry = {"case": cid, "subject": str(c.get("subject") or ""), "detail": str(c.get("detail") or ""),
-                     "remedy": str(c.get("remedy") or self.catalog.get(cid, ("", ""))[1]), "source": source}
+            if not self.shown(cid, outcome):
+                continue
             known = self.catalog.get(cid)
-            if cid in RISKY_CASES:
-                risky.append(entry)
-            elif known is None:
-                self.error_cases.append({**entry, "why": "not a case in this home's wta catalog"})
-            elif known[0] == "error" or not tolerate_refusals:
+            entry = {"case": cid, "subject": str(c.get("subject") or ""), "detail": str(c.get("detail") or ""),
+                     "remedy": str(c.get("remedy") or (known[1] if known else "")), "source": source}
+            if known is None:
+                title, remedy = CLIENT_CASES["SKM-WTA-UNKNOWN-CASE"]
+                self.error_cases.append({**entry, "client_case": "SKM-WTA-UNKNOWN-CASE",
+                                         "why": f"SKM-WTA-UNKNOWN-CASE: {title}"})
+            elif known[0] == "error" or (known[0] == "refusal" and known[2] in HARMLESS_SEVERITIES):
                 self.error_cases.append(entry)
-        if doc.get("outcome") != "ok" and not cases:
-            self.errors.append(f"wta {source} answered {doc.get('outcome')!r} with no case")
-        return risky
+            else:
+                self.items.append(entry)
+        if outcome != "ok" and not cases:
+            self.fail("SKM-WTA-DISAGREES", f"wta {source} answered {outcome!r} with no case", source)
 
 
 def _deadline_left(end: float) -> float:
@@ -457,52 +575,62 @@ def status_budget() -> float:
     return STATUS_BUDGET
 
 
+def _close_out_check(target: str) -> list[str]:
+    """The read-only, offline close-out status runs (MRC-46, R2B-C3): no ls-remote, no fetch."""
+    return ["close-out", "--check", "--offline", "--home", target]
+
+
 def risky_worktrees(home: Path, budget: float | None = None) -> dict:
-    """Ask the home's wta which worktrees of the session's home are in a risky state.
+    """Ask the home's wta what in the session's home is at risk, and say all of it.
 
-    READ-ONLY (step-2 review C4): only verbs that take no lock and write
-    nothing are run --
+    READ-ONLY AND OFFLINE (step-2 review C4; step-2b R2B-C3): only verbs that
+    take no lock, write nothing and reach no network are run --
 
-    * ``wta close-out --check --home <home>`` -- every checkout inside the
-      home (units, mono-repos): moved, orphaned, locked, detached with work,
-      unreadable. Its custody findings outside :data:`RISKY_CASES` are dropped.
+    * ``wta close-out --check --offline --home <home>`` -- every checkout and
+      file inside the home. ``--offline`` (MRC-45) runs no ls-remote and no
+      fetch: a commit local data cannot prove published counts as at risk.
     * ``wta list --store <project>`` when the home sits in a git checkout
       (``<repo>/.skill-manager``): the project repository's worktrees --
-      missing, locked, unreadable refs and records. For a detached one,
-      ``close-out --check --home <that worktree>`` says whether it holds
-      commits nothing else names (WTA-WORK-DETACHED-COMMITS).
+      missing, locked, unreadable refs and records, and a pending journal
+      (WTA-OP-INTERRUPTED, R2B-C4). For a detached one,
+      ``close-out --check --offline --home <that worktree>``, every case of
+      it (R2B-C5).
 
-    ``move-detect`` is NOT run: it takes wta's store lock and writes
-    ``wta.lock``, so a status at session start could make a concurrent
-    ``wta remove`` in another session refuse STORE-BUSY. A missing
-    registration is reported as WTA-WT-MISSING, whose remedy is move-detect.
+    Every case is filtered by :meth:`_Probe.shown` -- not an allow-list of
+    risky ids (R2B-C1/C2) -- and reported with its remedy. ``move-detect`` is
+    NOT run: it takes wta's store lock. A missing registration is reported as
+    WTA-WT-MISSING, whose remedy is move-detect.
 
-    Every call shares ONE budget (:func:`status_budget`, step-2 review C3):
-    the first two run concurrently, the detached checks after them, each with
-    whatever time is left; a call the budget does not reach is not started
-    and is said. Nothing a document says is guessed past: a partial or
-    unexpected document (C1), an error case or an id the catalog lacks (C2),
-    is an error in the block, never "none at risk".
+    Every call shares ONE budget (:func:`status_budget`): the first two run
+    concurrently, the detached checks after them, each with whatever time is
+    left. A call that gives no outcome -- not started, timed out, crashed,
+    not JSON, a contradicting document -- is a typed client case
+    (``SKM-WTA-*``, R2B-C11) in ``error_cases``; ``error`` joins their details.
     """
     try:
         wta = locate(home)
     except WtaNotFound as err:
-        return {"wta": None, "error": err.message().splitlines()[0], "items": [], "error_cases": []}
+        first = err.message().splitlines()[0]
+        return {"wta": None, "error": first, "items": [],
+                "error_cases": [client_case("SKM-WTA-UNAVAILABLE", first, source="locate")]}
     try:
         cases = wta.catalog()
-        catalog = {c.id: (c.case_class.label, c.remedy) for c in cases.WtaCase}
+        catalog = {c.id: (c.case_class.label, c.remedy, c.severity.label) for c in cases.WtaCase}
+        client = catalog_client_cases(cases)
     except Exception as exc:  # a catalog that will not load is said, not hidden
-        return {"wta": str(wta.root), "error": f"wta catalog unreadable: {exc}", "items": [], "error_cases": []}
+        detail = f"wta catalog unreadable: {exc}"
+        return {"wta": str(wta.root), "error": detail, "items": [],
+                "error_cases": [client_case("SKM-WTA-DISAGREES", detail, source="catalog")]}
     seconds = status_budget() if budget is None else budget
     end = time.monotonic() + seconds
-    probe = _Probe(catalog, [], [], [])
-    late: list[str] = []
+    probe = _Probe(catalog, [], [], client)
 
     def call(argv: list[str]) -> dict:
         doc = run_json(wta, argv, _deadline_left(end))
         if doc.get("timed_out") or ("skt_error" in doc and _deadline_left(end) <= 0):
-            late.append(" ".join(a for a in argv if a not in ("--check", "--home", "--store")))
-            return {"late": True}
+            what = " ".join(a for a in argv if a not in ("--check", "--offline", "--home", "--store"))
+            return _failure("SKM-WTA-TIMEOUT", f"wta {what} not answered within the status budget of "
+                            f"{seconds:g}s (SKT_STATUS_WTA_BUDGET)", timed_out=True)
         return doc
 
     project = home.parent
@@ -511,45 +639,46 @@ def risky_worktrees(home: Path, budget: float | None = None) -> dict:
     # the project's list and then its detached checks run beside it, so it
     # cannot eat the budget the cheap calls need.
     with ThreadPoolExecutor(max_workers=5) as pool:
-        home_co = pool.submit(call, ["close-out", "--check", "--home", str(home)])
+        home_co = pool.submit(call, _close_out_check(str(home)))
         if (project / ".git").exists():
             try:
                 _read_list(call(["list", "--store", str(project)]), project, probe, call, pool)
             except _Unreadable as exc:
-                probe.errors.append(f"wta list answered a document skt cannot read: {exc}")
+                probe.fail("SKM-WTA-DISAGREES", f"wta list answered a document skt cannot read: {exc}", "list")
         co = home_co.result()
-    if "skt_error" in co:
-        probe.errors.append(co["skt_error"])
-    elif not co.get("late"):
-        try:
-            probe.items += probe.classify(co, "close-out --check", tolerate_refusals=True)
-        except _Unreadable as exc:
-            probe.errors.append(f"wta close-out answered a document skt cannot read: {exc}")
-    if late:
-        probe.errors.append(f"not answered within the status budget of {seconds:g}s (SKT_STATUS_WTA_BUDGET): "
-                            + ", ".join(f"wta {x}" for x in late))
+    _take(probe, co, "close-out --check")
 
-    seen: set[tuple[str, str]] = set()
+    seen: set[tuple[str, str, str, str]] = set()
     unique = []
     for i in probe.items:
-        key = (i["case"], i["subject"])
+        # Dedup only true repeats: an empty subject is not an identity (R2B-C5).
+        key = (i["case"], i["subject"], i["detail"], i["source"])
         if key not in seen:
             seen.add(key)
             unique.append(i)
-    return {"wta": str(wta.root), "error": "; ".join(probe.errors) or None, "items": unique,
+    failures = [e["detail"] for e in probe.error_cases if e["case"].startswith("SKM-WTA-")]
+    return {"wta": str(wta.root), "error": "; ".join(failures) or None, "items": unique,
             "error_cases": probe.error_cases, "budget_s": seconds}
+
+
+def _take(probe: _Probe, doc: dict, source: str) -> None:
+    """Fold one close-out answer into the probe: its client failure, or every case it shows."""
+    if "skt_error" in doc:
+        probe.fail(doc.get("client_case") or "SKM-WTA-CRASHED", doc["skt_error"], source)
+        return
+    try:
+        probe.classify(doc, source)
+    except _Unreadable as exc:
+        probe.fail("SKM-WTA-DISAGREES", f"wta close-out answered a document skt cannot read: {exc}", source)
 
 
 def _read_list(doc: dict, project: Path, probe: _Probe, call, pool: ThreadPoolExecutor) -> None:
     if "skt_error" in doc:
-        probe.errors.append(doc["skt_error"])
+        probe.fail(doc.get("client_case") or "SKM-WTA-CRASHED", doc["skt_error"], "list")
         return
-    if doc.get("late"):
-        return
+    probe.classify(doc, "list")
     if doc.get("outcome") != "ok":
-        probe.items += probe.classify(doc, "list", tolerate_refusals=False)
         return
-    probe.items += probe.classify(doc, "list", tolerate_refusals=True)
     if "result" not in doc:
         raise _Unreadable("no result")
     result = _mapping(doc["result"], "result")
@@ -581,6 +710,19 @@ def _read_list(doc: dict, project: Path, probe: _Probe, call, pool: ThreadPoolEx
         name = str(c.get("ref") or c.get("reflog") or "")
         probe.items.append({"case": cid, "subject": name, "detail": str(c.get("why") or ""),
                             "remedy": probe.remedy(cid, store=store, ref=name, checkout=store), "source": "list"})
+    # A pending journal (R2B-C4): MRC-45's `list` reports it as result.journal
+    # ({case: WTA-OP-INTERRUPTED, op, argv, since, path, ...}), not as a case.
+    journal = result.get("journal")
+    if journal is not None:
+        j = _mapping(journal, "result.journal")
+        cid = str(j.get("case") or "WTA-OP-INTERRUPTED")
+        argv = j.get("argv") if isinstance(j.get("argv"), list) else []
+        what = f"`wta {' '.join(str(a) for a in argv)}`" if argv else f"a `wta {j.get('op') or '?'}`"
+        since = f" since {j['since']}" if j.get("since") else ""
+        probe.items.append({"case": cid, "subject": str(j.get("path") or store),
+                            "detail": f"{what} was interrupted{since}; its journal is pending",
+                            "remedy": probe.remedy(cid, store=store, checkout=str(j.get("checkout") or store)),
+                            "source": "list"})
     for r in _items_of(result.get("records"), "result.records"):
         r = _mapping(r, "a record")
         if not r.get("readable", True):
@@ -588,34 +730,39 @@ def _read_list(doc: dict, project: Path, probe: _Probe, call, pool: ThreadPoolEx
                                 "detail": str(r.get("error") or ""),
                                 "remedy": probe.remedy("WTA-REC-UNREADABLE", store=store), "source": "list"})
     if detached:
-        docs = list(pool.map(lambda p: call(["close-out", "--check", "--home", p]), detached))
+        docs = list(pool.map(lambda p: call(_close_out_check(p)), detached))
         for path, co in zip(detached, docs):
-            if co.get("late"):
-                continue
-            if "skt_error" in co:
-                probe.errors.append(co["skt_error"])
-                continue
-            try:
-                found = probe.classify(co, f"close-out --check {path}", tolerate_refusals=True)
-            except _Unreadable as exc:
-                probe.errors.append(f"wta close-out answered a document skt cannot read: {exc}")
-                continue
-            probe.items += [i for i in found if i["case"] == "WTA-WORK-DETACHED-COMMITS"]
+            # Every case the detached worktree's close-out shows, not only
+            # DETACHED-COMMITS: a stash or an untracked file there is work too (R2B-C5).
+            _take(probe, co, f"close-out --check {path}")
 
 
 MAX_TEXT_RISKY = 6
 
 
+def _more(entries: list[dict]) -> str:
+    """The ids a truncated list did not print, counted: every case id is named on the screen."""
+    counts: dict[str, int] = {}
+    for e in entries:
+        counts[e["case"]] = counts.get(e["case"], 0) + 1
+    named = ", ".join(f"{cid} x{n}" if n > 1 else cid for cid, n in counts.items())
+    return f"  … +{len(entries)} more: {named} (skt status --json for every one, with its remedy)"
+
+
 def status_lines(block: dict | None) -> list[str]:
     """The `skt status` lines for :func:`risky_worktrees`' block.
 
-    "none at risk" is said only when every call answered and no answer
-    carried an error case; anything else names what wta could not answer.
+    "none at risk" is said only when every call answered and nothing was
+    shown; anything else is printed with its case id and remedy.
     """
     if block is None:
         return []
     if block.get("wta") is None:
-        return [f"worktrees  not checked: {block.get('error') or 'no wta'} (see skt wta --where)"]
+        out = [f"worktrees  not checked: {block.get('error') or 'no wta'} (see skt wta --where)"]
+        for e in block.get("error_cases") or []:
+            if e.get("remedy"):
+                out.append(f"    remedy: {e['remedy']}")
+        return out
     items = block.get("items") or []
     error_cases = block.get("error_cases") or []
     lines: list[str] = []
@@ -625,13 +772,13 @@ def status_lines(block: dict | None) -> list[str]:
         lines.append(f"worktrees  {len(items)} at risk (wta) — explain any with: skt wta explain <case>")
     for i in items[:MAX_TEXT_RISKY]:
         detail = f" — {i['detail']}" if i.get("detail") else ""
-        lines.append(f"  {i['case']} {i['subject']}{detail}")
+        lines.append(f"  {i['case']} {i['subject']}{detail}".rstrip())
         if i.get("remedy"):
             lines.append(f"    remedy: {i['remedy']}")
     if len(items) > MAX_TEXT_RISKY:
-        lines.append(f"  … +{len(items) - MAX_TEXT_RISKY} more (skt status --json for all)")
+        lines.append(_more(items[MAX_TEXT_RISKY:]))
     if error_cases:
-        lines.append(f"worktrees  wta could not answer: {len(error_cases)} error case(s) — not a clean bill")
+        lines.append(f"worktrees  wta could not answer: {len(error_cases)} case(s) — not a clean bill")
         for e in error_cases[:MAX_TEXT_RISKY]:
             detail = f" — {e['detail']}" if e.get("detail") else ""
             why = f" ({e['why']})" if e.get("why") else ""
@@ -639,8 +786,8 @@ def status_lines(block: dict | None) -> list[str]:
             if e.get("remedy"):
                 lines.append(f"    remedy: {e['remedy']}")
         if len(error_cases) > MAX_TEXT_RISKY:
-            lines.append(f"  … +{len(error_cases) - MAX_TEXT_RISKY} more (skt status --json for all)")
-    if block.get("error"):
+            lines.append(_more(error_cases[MAX_TEXT_RISKY:]))
+    elif block.get("error"):
         lines.append(f"worktrees  wta could not answer: {block['error']}")
     return lines
 
@@ -656,8 +803,10 @@ usage: skt wta <verb> [args...]          run the home's wta (exit code is wta's)
 The worktree engine. Every wta outcome is one JSON document:
   {"wta":1,"verb","outcome","exit_code","cases":[{"id","class","severity",
    "title","subject","detail","remedy"}],"result"}
-Exit codes: 0 ok, 20 refused, 21 error (wta's, unchanged); 22 no wta found
-for this home; 2 explain was given an id that is not a case.
+Exit codes: 0 ok, 20 refused, 21 error (wta's, unchanged). 21 is also skt's
+when wta gave no outcome: a client case SKM-WTA-UNAVAILABLE, -TIMEOUT,
+-CRASHED, -NOT-JSON, -DISAGREES or -UNKNOWN-CASE, printed with its remedy.
+2: explain was given an id that is not a case.
 
 wta verbs: list, add, remove, release, prune, move-detect, close-out, manifest
 (`skt wta <verb> --help` prints wta's own usage as JSON).
@@ -677,7 +826,7 @@ def main(argv: list[str], start: str | Path = ".") -> int:
             wta = locate(home)
         except WtaNotFound as err:
             print(err.message(), file=sys.stderr)
-            return WTA_NOT_FOUND_EXIT
+            return CLIENT_EXIT
         print(f"wta        {wta.root}")
         print(f"version    {wta.version() or 'unknown'}")
         print(f"found by   {wta.found_by}")

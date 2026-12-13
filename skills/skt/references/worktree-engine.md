@@ -42,11 +42,25 @@ stderr are wta's, and **the exit code is wta's**:
 | 0 | ok (warnings and adoptions included) | wta |
 | 20 | refused: nothing changed; read `cases[0].remedy` | wta |
 | 21 | error: rolled back; the case says what failed | wta |
-| 22 | no wta could be located for this home | skt |
+| 21 | wta gave no outcome: a client case `SKM-WTA-*` (below) | skt |
 | 2 | `skt wta explain` was given an id that is not a case | skt |
 
-22 and 2 are skt's own and do not collide with wta's 20/21 or with skt's
-`WtError` codes (3 BootstrapFailed, 4 CloseRefused, 7 StaleBase).
+**Client cases.** When wta gives no outcome at all, skt names one of six
+client cases, each class error, exit 21, printed with its remedy. They are the
+same ids and exit code skill-manager's Java client uses (`WtaClientFailure`),
+and the catalog's `client:` section carries them (MRC-45, DEF-MRC43-002):
+
+| id | when |
+| --- | --- |
+| `SKM-WTA-UNAVAILABLE` | no wta located for the home, or it would not start (was exit 22) |
+| `SKM-WTA-TIMEOUT` | it did not answer in time (for `skt status`: the shared budget ran out) |
+| `SKM-WTA-CRASHED` | it exited non-zero with no JSON document |
+| `SKM-WTA-NOT-JSON` | it exited 0 but stdout is not exactly one JSON document (trailing data included) |
+| `SKM-WTA-DISAGREES` | a document of another schema, an outcome that is not ok/refused/error, an exit code that is not the one the outcome fixes, a non-ok outcome with no case, or a document missing a field |
+| `SKM-WTA-UNKNOWN-CASE` | it named a case id this home's catalog lacks (the case is shown with wta's own remedy) |
+
+2 is skt's own usage error and does not collide with wta's 20/21 or with
+skt's `WtError` codes (3 BootstrapFailed, 4 CloseRefused, 7 StaleBase).
 
 Verbs (`skt wta <verb> --help` prints wta's usage as JSON): `list`, `add`,
 `remove`, `release`, `prune`, `move-detect`, `close-out`, `manifest`. Every
@@ -64,7 +78,7 @@ First hit wins. `skt wta --where` prints which one and why.
 
 1. **`$SKT_WTA`** — a wta project directory (holding `pyproject.toml` and
    `src/wta/cli.py`). For operators and tests. Set but wrong is a failure
-   (exit 22), never silently passed over for the next rung.
+   (`SKM-WTA-UNAVAILABLE`, exit 21), never silently passed over for the next rung.
 2. **The home's pinned CLI.** `<home>/bin/cli/skill-manager` is the generated
    shim that pins one skill-manager build (`cli="${SKILL_MANAGER_CLI:-<path>}"`).
    A checkout holds `wta/` beside its `skill-manager` launcher; a release
@@ -80,7 +94,7 @@ version would judge this home against a different catalog.
 
 When nothing is found, skt says which home, every rung it checked, and the
 fix (`export SKT_WTA=<skill-manager>/wta`, or re-pin the home with
-`skill-manager home shims --home <home>`), and exits 22.
+`skill-manager home shims --home <home>`), as `SKM-WTA-UNAVAILABLE`, exit 21.
 
 wta declares no runtime dependencies, so skt runs it from its source tree on
 skt's own interpreter (`python -m wta` with `src/` on `PYTHONPATH`): no venv
@@ -89,44 +103,56 @@ dependencies, skt runs it with `uv run --project <wta>` instead.
 
 ## What `skt status` shows
 
-A `worktrees` line: any worktree of the session's home in a cataloged risky
-state, each with its case id, what it is about, and the remedy wta prints:
+A `worktrees` block: **everything wta names in the session's home that is not
+harmless**, each with its case id, what it is about, and the remedy wta
+prints:
 
 ```
-worktrees  2 at risk (wta) — explain any with: skt wta explain <case>
+worktrees  3 at risk (wta) — explain any with: skt wta explain <case>
+  WTA-WORK-UNPUSHED-BRANCH refs/heads/main — 1 commit(s) held nowhere else, first 1f3616caf8d6
+    remedy: Push each named branch (`git -C <checkout> push <remote> <branch>`), or merge it ...
   WTA-WT-LOCKED /work/wts/locked — locked: on usb
     remedy: Read the reason; if it no longer applies, `git -C /work/project/.git worktree unlock /work/wts/locked`, then re-run.
   WTA-WT-MISSING /work/wts/moved — no directory at the recorded path (HEAD t/moved); moved or deleted
     remedy: Decide. If it moved, find and repair it (`wta move-detect --store /work/project/.git --search /work/wts --repair`). ...
 ```
 
-`worktrees  none at risk (wta)` only when every call answered and no answer
-carried an error case. Otherwise the report says what wta could not answer,
-never "nothing at risk":
+**The filter (MRC-46).** There is no allow-list of "risky" ids -- that one
+dropped every case it did not name, so an unpushed clone or a call that never
+ran read "none at risk" (step-2b review R2B-C1/C2). A case is shown when:
 
-- `worktrees  not checked: ...` -- no wta was found;
-- `worktrees  wta could not answer: N error case(s)` -- an answer carried an
-  `error`-class case (`WTA-OP-STEP-FAILED`, `WTA-GIT-TOO-OLD`, ...), a case id
-  this home's catalog does not have, or a refused `list`; each is printed with
-  its remedy;
-- `worktrees  wta could not answer: <why>` -- a call timed out, crashed,
-  printed no JSON, answered a document skt cannot read (a missing `result`, a
-  field of the wrong type), or answered non-ok with no case.
+- its outcome is not ok -- **every** case of a refused or error answer; or
+- its area is `WORK`, `WT`, `REPO`, `REF` or `REC` (`WTA-<area>-...`); or
+- this home's catalog does not have it (`SKM-WTA-UNKNOWN-CASE`).
 
-The cases surfaced: `WTA-WT-MOVED`, `WTA-WT-MISSING`, `WTA-WT-LOCKED`,
-`WTA-WT-ORPHANED`, `WTA-WT-UNACCOUNTED`, `WTA-WORK-DETACHED-COMMITS`, `WTA-REF-UNREADABLE`,
-`WTA-GIT-QUERY-FAILED`, `WTA-REPO-UNREADABLE`, `WTA-REC-UNREADABLE`,
-`WTA-OP-INTERRUPTED`, `WTA-GIT-OP-IN-PROGRESS`. Ordinary work in progress
-(uncommitted or untracked files, operator files in the home) is not "at risk"
-and is left to `skill-manager home close-out`.
+The only cases dropped are those the catalog itself rates harmless: a
+`warning` or `adopted` case of severity `confusing` or `refuses-valid-use`, in
+an ok answer (the engine completed and nothing is at risk).
+
+Shown cases go to one of two lists:
+
+- **at risk** (`worktrees.items`) -- every shown catalog case not below;
+- **wta could not answer** (`worktrees.error_cases`) -- an `error`-class
+  case, a refusal rated `refuses-valid-use`/`confusing` (`WTA-USAGE-INVALID`,
+  `WTA-NOT-INSTALLED`, ...: the check did not run), an unknown id, and every
+  client case (`SKM-WTA-TIMEOUT`, `-CRASHED`, `-NOT-JSON`, `-DISAGREES`,
+  `-UNAVAILABLE`).
+
+`worktrees  none at risk (wta)` only when every call answered and nothing was
+shown. The text prints six entries per list with their remedies and names the
+ids of the rest; `skt status --json` carries every one.
 
 skt asks wta; it does not re-implement a check:
 
-- `wta close-out --check --home <home>` — every checkout inside the home.
+- `wta close-out --check --offline --home <home>` — every checkout and file
+  inside the home. `--offline` (MRC-45) runs no `ls-remote` and no fetch: a
+  commit local data cannot prove published is at risk, and nothing is
+  written into any store (R2B-C3).
 - `wta list --store <project>` when the home is `<repo>/.skill-manager` —
   the project repository's worktrees (missing, locked, unreadable refs and
-  records). For a detached one, `wta close-out --check --home <worktree>`
-  says whether it holds commits nothing else names.
+  records) and a pending journal (`WTA-OP-INTERRUPTED`). For a detached one,
+  `wta close-out --check --offline --home <worktree>`, every case it shows
+  (detached commits, a stash, untracked files...).
 
 **Status is read-only.** It never runs `move-detect`: that verb takes wta's
 store lock and writes `wta.lock`, and a session start must not make another
@@ -141,4 +167,7 @@ what is left; a call that runs out of time is killed with everything it
 started, and the report says the budget ran out. `SKT_STATUS_WTA=off` skips
 the whole block (`worktrees: null` in `--json`). `skt status --json` carries
 every item under `worktrees.items` and every error case under
-`worktrees.error_cases`, each as `{case, subject, detail, remedy, source}`.
+`worktrees.error_cases`, each as `{case, subject, detail, remedy, source}`
+(a client case also carries `title` and `exit_code`; an unknown id
+`client_case: SKM-WTA-UNKNOWN-CASE`). `worktrees.error` joins the client
+cases' details, for older readers.
