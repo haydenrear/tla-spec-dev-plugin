@@ -1,0 +1,124 @@
+# The worktree engine: `skt wta`
+
+`wta` is the one piece of code that adds, removes, moves, prunes, adopts and
+releases a git checkout or worktree in a skill-manager home. It is the uv
+project at `wta/` in the skill-manager repository, shipped with skill-manager
+and pinned to its version. skt carries no copy of it, of its checks or of its
+catalog: `skt wta` runs the wta that belongs to the session's home.
+
+## Every case, with its meaning and remedy
+
+- **The catalog page:** `docs/wta-cases.md` in the skill-manager repository,
+  generated from `wta/catalog/cases.yaml`. Every wta outcome is success or one
+  of those cases.
+- **One case, from the terminal:** `skt wta explain <case>`. It prints id,
+  title, class (and exit code), severity, invariant, trigger, effect, remedy
+  and operations, read from the catalog of the home's own wta
+  (`wta/src/wta/cases.py`, generated from `cases.yaml`). `--json` for a
+  machine-readable entry. The id is case-insensitive and the `WTA-` prefix is
+  optional (`skt wta explain wt-locked`).
+
+```
+$ skt wta explain WTA-WT-LOCKED
+id         WTA-WT-LOCKED
+title      the worktree is locked
+class      refusal (exit 20)
+severity   data-loss
+invariant  NoSilentLoss
+trigger    `<store>/.git/worktrees/<name>/locked` exists (`git worktree lock`, ...)
+effect     Refuse to remove, move or prune it; the lock reason is printed. ...
+remedy     Read the reason; if it no longer applies, `git -C <store> worktree unlock <path>`, then re-run.
+operations remove, move, prune, release, close-out
+catalog    docs/wta-cases.md in skill-manager (generated from wta/catalog/cases.yaml)
+```
+
+## Running the engine: `skt wta <verb> ...`
+
+A pass-through. Every argument after `wta` goes to wta unchanged, stdout and
+stderr are wta's, and **the exit code is wta's**:
+
+| exit | meaning | from |
+| --- | --- | --- |
+| 0 | ok (warnings and adoptions included) | wta |
+| 20 | refused: nothing changed; read `cases[0].remedy` | wta |
+| 21 | error: rolled back; the case says what failed | wta |
+| 22 | no wta could be located for this home | skt |
+| 2 | `skt wta explain` was given an id that is not a case | skt |
+
+22 and 2 are skt's own and do not collide with wta's 20/21 or with skt's
+`WtError` codes (3 BootstrapFailed, 4 CloseRefused, 7 StaleBase).
+
+Verbs (`skt wta <verb> --help` prints wta's usage as JSON): `list`, `add`,
+`remove`, `release`, `prune`, `move-detect`, `close-out`, `manifest`. Every
+outcome is one JSON document:
+
+```
+{"wta": 1, "verb", "outcome": "ok"|"refused"|"error", "exit_code",
+ "cases": [{"id", "class", "severity", "title", "subject", "detail", "remedy"}],
+ "result": {...}}
+```
+
+## How skt finds wta for a home
+
+First hit wins. `skt wta --where` prints which one and why.
+
+1. **`$SKT_WTA`** — a wta project directory (holding `pyproject.toml` and
+   `src/wta/cli.py`). For operators and tests. Set but wrong is a failure
+   (exit 22), never silently passed over for the next rung.
+2. **The home's pinned CLI.** `<home>/bin/cli/skill-manager` is the generated
+   shim that pins one skill-manager build (`cli="${SKILL_MANAGER_CLI:-<path>}"`).
+   That build's checkout holds `wta/` beside its `skill-manager` launcher, so
+   the home gets the wta of exactly the skill-manager version it runs.
+   `$SKILL_MANAGER_CLI` overrides the pin, as the shim itself honours it;
+   a symlinked launcher is followed to its checkout.
+
+There is **no PATH fallback**, on purpose: a wta from another skill-manager
+version would judge this home against a different catalog.
+
+When nothing is found, skt says which home, every rung it checked, and the
+fix (`export SKT_WTA=<skill-manager>/wta`, or re-pin the home with
+`skill-manager home shims --home <home>`), and exits 22.
+
+wta declares no runtime dependencies, so skt runs it from its source tree on
+skt's own interpreter (`python -m wta` with `src/` on `PYTHONPATH`): no venv
+is created inside the skill-manager checkout. If wta ever declares
+dependencies, skt runs it with `uv run --project <wta>` instead.
+
+## What `skt status` shows
+
+A `worktrees` line: any worktree of the session's home in a cataloged risky
+state, each with its case id, what it is about, and the remedy wta prints:
+
+```
+worktrees  2 at risk (wta) — explain any with: skt wta explain <case>
+  WTA-WT-LOCKED /work/wts/locked — locked: on usb
+    remedy: Read the reason; if it no longer applies, `git -C /work/project/.git worktree unlock /work/wts/locked`, then re-run.
+  WTA-WT-MOVED /work/wts/moved — found at /work/wts/moved-here
+    remedy: From the worktree's new location run `git -C /work/wts/moved-here worktree repair` (...), then re-run.
+```
+
+`worktrees  none at risk (wta)` when there is nothing; `worktrees  not
+checked: ...` when no wta was found (the report never reads a missing engine
+as "nothing at risk").
+
+The cases surfaced: `WTA-WT-MOVED`, `WTA-WT-MISSING`, `WTA-WT-LOCKED`,
+`WTA-WT-ORPHANED`, `WTA-WORK-DETACHED-COMMITS`, `WTA-REF-UNREADABLE`,
+`WTA-GIT-QUERY-FAILED`, `WTA-REPO-UNREADABLE`, `WTA-REC-UNREADABLE`,
+`WTA-OP-INTERRUPTED`, `WTA-GIT-OP-IN-PROGRESS`. Ordinary work in progress
+(uncommitted or untracked files, operator files in the home) is not "at risk"
+and is left to `skill-manager home close-out`.
+
+skt asks wta; it does not re-implement a check:
+
+- `wta close-out --check --home <home>` — every checkout inside the home.
+- `wta list --store <project>` when the home is `<repo>/.skill-manager` —
+  the project repository's worktrees (missing, locked, unreadable refs and
+  records). For a detached one, `wta close-out --check --home <worktree>`
+  says whether it holds commits nothing else names. For a missing one,
+  `wta move-detect --store <project> --search <recorded parent>` says whether
+  it moved; this is the only call that takes wta's store lock, and it runs
+  only when a registration is missing.
+
+Each call is bounded (15 s). `SKT_STATUS_WTA=off` skips the whole block
+(`worktrees: null` in `--json`). `skt status --json` carries every item under
+`worktrees.items` as `{case, subject, detail, remedy, source}`.

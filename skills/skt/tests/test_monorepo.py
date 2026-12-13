@@ -123,7 +123,7 @@ def test_a_home_with_no_mono_repo_reports_none_and_prints_no_section(tmp_path):
     home = make_home(tmp_path, units={"alpha": {}})
     assert monorepo.names(home) == []
     report = status.collect(tmp_path)
-    assert report["schema"] == status.SCHEMA_VERSION == 5
+    assert report["schema"] == status.SCHEMA_VERSION == 6
     assert report["mono_repos"] == []
     assert "mono-repos" not in status.render_text(report)
 
