@@ -114,7 +114,7 @@ never "nothing at risk":
   field of the wrong type), or answered non-ok with no case.
 
 The cases surfaced: `WTA-WT-MOVED`, `WTA-WT-MISSING`, `WTA-WT-LOCKED`,
-`WTA-WT-ORPHANED`, `WTA-WORK-DETACHED-COMMITS`, `WTA-REF-UNREADABLE`,
+`WTA-WT-ORPHANED`, `WTA-WT-UNACCOUNTED`, `WTA-WORK-DETACHED-COMMITS`, `WTA-REF-UNREADABLE`,
 `WTA-GIT-QUERY-FAILED`, `WTA-REPO-UNREADABLE`, `WTA-REC-UNREADABLE`,
 `WTA-OP-INTERRUPTED`, `WTA-GIT-OP-IN-PROGRESS`. Ordinary work in progress
 (uncommitted or untracked files, operator files in the home) is not "at risk"

@@ -464,6 +464,19 @@ def test_c2_a_refused_list_is_an_error_with_its_case(tmp_path, monkeypatch):
     assert "WTA-WORK-UNCOMMITTED" in text
 
 
+def test_mrc42_an_unaccounted_checkout_from_close_out_is_at_risk(tmp_path, monkeypatch):
+    """MRC-42 added WTA-WT-UNACCOUNTED (close-out met a checkout it cannot judge): a worktree at
+    risk, shown with its remedy -- not dropped as custody, not an unknown-case error."""
+    co = doc("close-out", "refused", 20, [case("WTA-WT-UNACCOUNTED", "/h/skills/moved-in", "no registration",
+                                                "register or move it out")])
+    report, text = _status_text(tmp_path, monkeypatch, {
+        "close-out": {"doc": co, "exit": 20},
+        "list": {"doc": doc("list", result={"worktrees": []}), "exit": 0},
+    })
+    assert [i["case"] for i in report["worktrees"]["items"]] == ["WTA-WT-UNACCOUNTED"]
+    assert "WTA-WT-UNACCOUNTED /h/skills/moved-in" in text and "remedy: register or move it out" in text
+
+
 def test_c4_status_never_runs_move_detect(tmp_path, monkeypatch):
     """C4: a missing worktree is reported as WTA-WT-MISSING with its remedy; move-detect (which
     takes the store lock and writes wta.lock) is the agent's to run, never status's."""
@@ -653,3 +666,10 @@ def test_real_status_shows_locked_missing_moved_and_detached_with_work_and_write
     text = status.render_text(report)
     assert "at risk (wta) — explain any with: skt wta explain <case>" in text
     assert "  WTA-WT-LOCKED " in text
+
+
+@needs_real
+def test_real_catalog_names_every_risky_case():
+    """Every id status treats as risky is a case of the shipped catalog (catches a rename)."""
+    ids = {c.id for c in wta_mod.Wta(REAL.resolve(), "test").catalog().WtaCase}
+    assert set(wta_mod.RISKY_CASES) <= ids, set(wta_mod.RISKY_CASES) - ids

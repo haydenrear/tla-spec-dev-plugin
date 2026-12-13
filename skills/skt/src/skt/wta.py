@@ -61,6 +61,7 @@ RISKY_CASES = (
     "WTA-WT-MISSING",
     "WTA-WT-LOCKED",
     "WTA-WT-ORPHANED",
+    "WTA-WT-UNACCOUNTED",  # MRC-42: a checkout in the home the engine cannot account for
     "WTA-WORK-DETACHED-COMMITS",
     "WTA-REF-UNREADABLE",
     "WTA-GIT-QUERY-FAILED",
