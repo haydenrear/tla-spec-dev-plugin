@@ -699,4 +699,6 @@ def render_text(report: dict) -> str:
 def run(as_json: bool, start: str | Path = ".") -> int:
     report = collect(start)
     print(json.dumps(report, indent=2) if as_json else render_text(report))
+    if (report.get("worktrees") or {}).get("usage_error"):
+        return wta_mod.USAGE_EXIT  # an override skt cannot use (SKT_STATUS_WTA_BUDGET, R2C-C4)
     return 0 if report.get("home") else 1
