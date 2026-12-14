@@ -18,13 +18,18 @@ skt agent run closeout --ticket <T> --pr <n> --issue <n> [--instructions "..."]
 skt agent run closeout --epic <slug> --pr <n> --issue <n>
                                    # the agent: bookkeeping, a final pass over every bug, a draft;
                                    # skt then builds the plan and rehearses it. Prints the digest.
-skt closeout show <id>             # read the plan you are about to accept
-skt closeout apply <id> --accept <digest> [--decide ROW=confirmed|refuted|duplicate ... | --accept-proposals]
+skt ticket closeout show <id>             # read the plan you are about to accept
+skt ticket closeout apply <id> --accept <digest> [--decide ROW=confirmed|refuted|duplicate ... | --accept-proposals]
                                    # re-check every fingerprint, then run the plan exactly
-skt closeout new --ticket <T>      # the same plan/apply without an agent: fill draft.json yourself
-skt closeout plan <id>             # rebuild the plan from draft.json and rehearse it again
-skt closeout list
+skt ticket closeout new --ticket <T>      # the same plan/apply without an agent: fill draft.json yourself
+skt ticket closeout plan <id>             # rebuild the plan from draft.json and rehearse it again
+skt ticket closeout list
 ```
+
+`skt ticket closeout` was `skt closeout` until MRC-52 (owner Q4, step-2e review): the
+old spelling still works, as a deprecated alias that says so on stderr. Do not confuse
+either with `skt close-out`, which is wta's announce-then-confirm worktree close-out
+(`references/worktree-engine.md`).
 
 ## Who does what
 
@@ -32,8 +37,8 @@ skt closeout list
 | --- | --- | --- | --- |
 | attribution rows, closure inputs, PR body | writes and commits (bookkeeping paths only) | measures what it changed from git | read the rows against their quoted lines |
 | the plan's commands | fills the draft's fields | **builds every command** from the fields; never runs the agent's argv | read the plan |
-| rehearsal | runs `skt closeout plan` to see problems and fix them | **re-rehearses after the episode**; the agent's word is not the verdict | — |
-| closes, commit, push, merge, issue | never | — | `skt closeout apply` |
+| rehearsal | runs `skt ticket closeout plan` to see problems and fix them | **re-rehearses after the episode**; the agent's word is not the verdict | — |
+| closes, commit, push, merge, issue | never | — | `skt ticket closeout apply` |
 | dispositions, deferred findings, goal verdicts | proposes them | refuses apply while a disposition is undecided | decide them |
 
 The agent may change only these paths, and commit them with `-s`:
@@ -78,7 +83,7 @@ real commit refuses the rehearsed one.
 
 **Scope is measured from where the close-out started**, on every plan, whoever
 asks for it. `start.json` holds the tree and the ticket plan as they were when
-the close-out was created; `skt closeout plan` reads it, so a re-plan cannot
+the close-out was created; `skt ticket closeout plan` reads it, so a re-plan cannot
 forget a change the agent made. Two things block the plan:
 
 - a path changed since the start that is not a bookkeeping path (`*` stays
@@ -100,7 +105,7 @@ re-planned; start a new close-out.
    fingerprinted, and the remote branch is where it was. Every gate still passes.
 
 Any failure: exit 4, nothing ran, and it names what moved. Re-plan with
-`skt closeout plan <id>`.
+`skt ticket closeout plan <id>`.
 
 Then it runs the steps in order, with two checks between them:
 

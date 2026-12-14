@@ -67,7 +67,9 @@ def test_c1_an_ok_answer_whose_cases_say_otherwise_is_never_exit_0(tmp_path, mon
     case = ({"id": "WTA-WORK-NEWTHING-NOBODY-KNOWS", "class": "warning"} if kind == "unknown"
             else _first_of_class(kind))
     project = _project(tmp_path, monkeypatch, _print(_doc(verb=verb, cases=[case])))
-    rc, out, err = _passthrough(project, monkeypatch, capfd, [verb, "--home", str(project)])
+    # A confirmed run: without --yes an ok from a destructive verb is DISAGREES anyway (MRC-52).
+    confirm = ["--yes", "--plan", "p1"] if verb in wta_mod.ANNOUNCING_VERBS else []
+    rc, out, err = _passthrough(project, monkeypatch, capfd, [verb, "--home", str(project), *confirm])
     assert rc == 21, (verb, kind, rc, out, err)
     want = "SKM-WTA-UNKNOWN-CASE" if kind == "unknown" else "SKM-WTA-DISAGREES"
     assert want in err, err
@@ -96,7 +98,8 @@ def test_c1_decode_answer_applies_the_meaning_checks():
                "WTA-A-WARN": ("warning", "confusing")}
 
     def dec(doc):
-        return wta_mod.decode_answer(json.dumps(doc), "", doc["exit_code"], [doc["verb"]], catalog=catalog)
+        return wta_mod.decode_answer(json.dumps(doc), "", doc["exit_code"], [doc["verb"], "--yes", "--plan", "p"],
+                                     catalog=catalog)
 
     ok = dec(_doc(cases=[{"id": "WTA-A-WARN", "class": "warning"}]))
     assert "skt_error" not in ok, ok

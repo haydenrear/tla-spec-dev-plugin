@@ -155,6 +155,21 @@ OUTPUT_CAP = 16 * 1024 * 1024
 # The confirm key the announcement names (design §2.1).
 CONFIRM_FLAGS = ("--yes", "--plan")
 
+# MRC-52 (step-2e review R2E-C1..C7): the client reads an announcement STRICTLY. Anything it
+# does not know is SKM-WTA-DISAGREES, never rendered as empty.
+# The verbs that announce (wta/src/wta/plan.py ``run_verb``): only these may answer
+# ``announced``, and run without ``--yes`` they never answer ``ok`` (R2E-C3, R2E-C7).
+ANNOUNCING_VERBS = ("close-out", "release", "remove")
+# The deletion kinds MRC-49's engine announces (``Plan.delete``). An extra kind is a set skt
+# cannot show, so it is not an announcement skt can let anyone confirm (R2E-C2).
+DELETE_KINDS = ("worktrees", "branches", "stores", "records", "directories")
+# Flags that only announce: the confirm command drops them, since wta refuses them beside
+# ``--yes`` (``--check announces; --yes --plan acts: give one``, R2E-C1).
+ANNOUNCE_ONLY_FLAGS = ("--check",)
+# The catalog case whose presence says a wta announces before it deletes (MRC-49): a wta
+# without it deletes on a destructive verb's first run (R2E-C6).
+ANNOUNCE_MARK = "WTA-PLAN-REQUIRED"
+
 
 class WtaUsageError(ValueError):
     """A usage error of skt's own (exit 2): an override it cannot use, named."""
@@ -433,21 +448,53 @@ def document_problem(doc: object, argv: list[str], returncode: int | None,
     result = doc.get("result")
     if not isinstance(result, dict):
         return "result is missing" if "result" not in doc else f"result is {type(result).__name__}, not an object"
+    if outcome == "announced" and verb not in ANNOUNCING_VERBS:
+        # R2E-C7: only a destructive verb announces; its confirm command would be one wta rejects.
+        return (f"it answers 'announced' for {verb!r}, a verb that cannot announce "
+                f"(only {', '.join(ANNOUNCING_VERBS)} do)")
     return result_problem(verb, outcome, result)
+
+
+def protocol_problem(doc: dict, argv: list[str]) -> str | None:
+    """Why a complete, meaningful document breaks announce-then-confirm for ``wta <argv>``, or None.
+
+    Run without ``--yes`` (and not for ``--help``), a destructive verb deletes nothing and
+    answers ``announced`` (or a case). An ``ok`` there means it acted -- an older wta -- or
+    contradicts the protocol: never "nothing to delete" (R2E-C3). Checked after the
+    meaning, so a case that contradicts the catalog is named first.
+    """
+    verb = doc.get("verb")
+    if doc.get("outcome") == "ok" and verb in ANNOUNCING_VERBS and not _confirms(argv):
+        return (f"it answers 'ok' to {verb} run without --yes, which must announce and delete nothing "
+                "(a wta that acts here predates announce-then-confirm)")
+    return None
+
+
+def _confirms(argv: list[str]) -> bool:
+    """Whether ``wta <argv>`` may complete a destructive verb: it passes ``--yes``, or only asks for help."""
+    return "--yes" in argv or any(a in ("-h", "--help") for a in argv)
+
+
+def destructive_verb(argv: list[str]) -> str | None:
+    """The announcing verb ``wta <argv>`` runs (the first word that is not an option), or None."""
+    words = [a for a in argv if not a.startswith("-")]
+    return words[0] if words and words[0] in ANNOUNCING_VERBS else None
 
 
 def result_problem(verb: str, outcome: str, result: dict) -> str | None:
     """Why ``result`` is not the shape ``verb``'s ``outcome`` gives, or None (R2D-C6).
 
     * an ``announced`` outcome carries a readable announcement (:func:`announcement_of`);
+      so does any other answer that carries a deletion set (WTA-PLAN-CHANGED's new one):
+      skt renders it, so it is read as strictly (R2E-C2, R2E-C4);
     * an ok ``list`` carries ``worktrees``, a list -- a real list always names at
       least the store's own checkout, so a list with none examined nothing.
     """
-    if outcome == "announced":
+    if outcome == "announced" or "delete" in result:
         try:
             announcement_of(result, required=True)
         except _Unreadable as exc:
-            return f"an announced answer {exc}"
+            return f"an {outcome} answer's announcement {exc}"
         return None
     if verb == "list" and outcome == "ok":
         worktrees = result.get("worktrees")
@@ -558,6 +605,8 @@ def decode_answer(stdout: bytes | str | None, stderr: bytes | str | None, return
     problem = document_problem(doc, argv, returncode)
     if problem is None and catalog is not None:
         problem = meaning_problem(doc, catalog)
+    if problem is None:
+        problem = protocol_problem(doc, argv)
     if problem:
         return _failure("SKM-WTA-DISAGREES", f"wta {verb}: {problem}")
     return doc
@@ -588,7 +637,7 @@ def announcement_of(result: object, required: bool = False) -> dict | None:
                     "stores":      [path],
                     "records":     [{"store", "home_id"}],
                     "directories": [path]},
-         "kept": [{"store", "ref", "sha", "why"}], "notes": [text],
+         "kept": [{"store", "ref", "sha", "why", "kind"?}], "notes": [text],
          "warning": "<the owner's warning, verbatim>",
          "information": {"note": "<for information only ...>",
                          "worktrees": [{"path", "status": text, "unpushed": text}]},
@@ -596,6 +645,13 @@ def announcement_of(result: object, required: bool = False) -> dict | None:
 
     ``plan``, ``delete`` and ``warning`` are required; ``information`` must be an
     object. WTA-PLAN-CHANGED carries the NEW announcement in the same keys.
+
+    STRICT (MRC-52): ``delete`` holds only the five kinds above, each a list -- an extra
+    kind is a deletion skt cannot show, so it is :class:`_Unreadable`, never "(nothing)"
+    (R2E-C2). ``information`` is required, an object with a ``worktrees`` list, and each of
+    its entries carries ``status`` and ``unpushed`` as text (a list of text is taken as
+    lines): missing or of another type is :class:`_Unreadable`, never "(clean)" (R2E-C4).
+    A worktree's ``state`` other than present or missing is shown as wta said it.
     ``required`` makes a missing announcement :class:`_Unreadable` (an
     ``announced`` outcome without one is not a complete answer).
     """
@@ -612,6 +668,13 @@ def announcement_of(result: object, required: bool = False) -> dict | None:
     if not isinstance(delete, dict):
         raise _Unreadable("has no deletion set (result.delete)" if delete is None
                           else f"has a deletion set that is {type(delete).__name__}, not an object")
+    unknown = sorted(str(k) for k in delete if k not in DELETE_KINDS)
+    if unknown:
+        raise _Unreadable(f"names a deletion kind skt does not know (result.delete.{', result.delete.'.join(unknown)}); "
+                          "skt cannot show that set, so it cannot be confirmed")
+    for kind in DELETE_KINDS:
+        if kind not in delete:
+            raise _Unreadable(f"has no result.delete.{kind}")
     warning = result.get("warning")
     if not isinstance(warning, str) or not warning.strip():
         raise _Unreadable("has no warning (result.warning)")
@@ -620,7 +683,11 @@ def announcement_of(result: object, required: bool = False) -> dict | None:
         if isinstance(w, str):
             w = {"path": w}
         w = _mapping(w, "a worktree to delete")
-        worktrees.append({"path": _text(w.get("path"), "a worktree's path"), "missing": w.get("state") == "missing",
+        state = w.get("state")
+        if state is not None and not isinstance(state, str):
+            raise _Unreadable(f"has a worktree to delete whose state is {type(state).__name__}, not text")
+        worktrees.append({"path": _text(w.get("path"), "a worktree's path"), "missing": state == "missing",
+                          "state": state if state not in (None, "", "present", "missing") else None,
                           "locked": w.get("locked") if isinstance(w.get("locked"), str) and w.get("locked") else None})
     branches = []
     for b in _items_of(delete.get("branches"), "delete.branches"):
@@ -637,18 +704,26 @@ def announcement_of(result: object, required: bool = False) -> dict | None:
     kept = []
     for k in _items_of(result.get("kept"), "kept"):
         k = _mapping(k, "a kept entry")
-        kept.append({"ref": str(k.get("ref") or ""), "sha": k.get("sha") if isinstance(k.get("sha"), str) else None,
-                     "why": str(k.get("why") or "")})
+        # MRC-51: a kept directory, worktree or home carries `ref` = its path, `sha` null and a
+        # `kind`; a kept branch has no kind. Both are read and shown (never DISAGREES).
+        for key in ("sha", "kind", "why"):
+            if k.get(key) is not None and not isinstance(k.get(key), str):
+                raise _Unreadable(f"has a kept entry whose {key} is {type(k.get(key)).__name__}, not text")
+        kept.append({"ref": _text(k.get("ref"), "a kept entry's ref"), "sha": k.get("sha") or None,
+                     "kind": k.get("kind") or None, "why": k.get("why") or ""})
     info = result.get("information")
-    note = None
+    if info is None:
+        raise _Unreadable("has no information (result.information): git's status lines are not optional")
+    info = _mapping(info, "result.information")
+    note = info.get("note") if isinstance(info.get("note"), str) and info.get("note") else None
+    if not isinstance(info.get("worktrees"), list):
+        raise _Unreadable("has no information.worktrees list")
     information = []
-    if info is not None:
-        info = _mapping(info, "result.information")
-        note = info.get("note") if isinstance(info.get("note"), str) and info.get("note") else None
-        for i in _items_of(info.get("worktrees"), "information.worktrees"):
-            i = _mapping(i, "an information entry")
-            information.append({"path": _text(i.get("path"), "an information entry's path"),
-                                "status": _git_lines(i.get("status")), "unpushed": _git_lines(i.get("unpushed"))})
+    for i in info["worktrees"]:
+        i = _mapping(i, "an information entry")
+        path = _text(i.get("path"), "an information entry's path")
+        information.append({"path": path, "status": _git_lines(i, "status", path),
+                            "unpushed": _git_lines(i, "unpushed", path)})
     return {"plan": plan, "worktrees": worktrees, "branches": branches,
             "stores": _strs(delete.get("stores"), "delete.stores"), "records": records,
             "directories": _strs(delete.get("directories"), "delete.directories"), "kept": kept,
@@ -656,17 +731,28 @@ def announcement_of(result: object, required: bool = False) -> dict | None:
             "information_note": note, "information": information}
 
 
-def _git_lines(value: object) -> list[str]:
-    """git's output as wta passes it: one newline-joined string (a list is taken as lines too)."""
-    if isinstance(value, list):
-        return [str(x) for x in value]
+def _git_lines(entry: dict, key: str, path: str) -> list[str]:
+    """git's output as wta passes it: one newline-joined string (a list of text is taken as lines).
+
+    Missing, or of any other type, is :class:`_Unreadable` -- never ``[]``, which would
+    render as "(clean)" or "(none)" (R2E-C4).
+    """
+    if key not in entry:
+        raise _Unreadable(f"has an information entry for {path} with no {key}")
+    value = entry[key]
+    if isinstance(value, list) and all(isinstance(x, str) for x in value):
+        return [x for x in value if x.strip()]
     if isinstance(value, str):
         return [line for line in value.split("\n") if line.strip()]
-    return []
+    raise _Unreadable(f"has an information entry for {path} whose {key} is {type(value).__name__}, not text")
 
 
 def confirm_command(prefix: list[str], argv: list[str], digest: str) -> str:
-    """The exact next command: ``prefix argv --yes --plan <digest>``, any old ``--yes``/``--plan`` dropped."""
+    """The exact next command: ``prefix argv --yes --plan <digest>``.
+
+    Any old ``--yes``/``--plan`` is dropped, and so is every announce-only flag
+    (:data:`ANNOUNCE_ONLY_FLAGS`): wta refuses ``--check`` beside ``--yes`` (R2E-C1).
+    """
     import shlex
 
     kept: list[str] = []
@@ -675,7 +761,7 @@ def confirm_command(prefix: list[str], argv: list[str], digest: str) -> str:
         if skip:
             skip = False
             continue
-        if a == "--yes" or a.startswith("--plan="):
+        if a == "--yes" or a.startswith("--plan=") or a in ANNOUNCE_ONLY_FLAGS:
             continue
         if a == "--plan":
             skip = True
@@ -709,6 +795,8 @@ def announcement_lines(verb: str, ann: dict, confirm: str, outcome: str = "annou
             f"wta {verb} {outcome}: nothing was deleted. The set is now this (a new plan):")
     out = [head]
     rows = ([("worktree", w["path"] + (" (missing)" if w["missing"] else "")
+              + (" (foreign: no longer this worktree; its directory is kept, only the registration goes)"
+                 if w.get("state") == "foreign" else f" (state: {w['state']})" if w.get("state") else "")
               + (f" (locked: {w['locked']})" if w["locked"] else "")) for w in ann["worktrees"]]
             + [("branch", f"{b['ref']} at {b['sha']}" + (" (with its store)" if b["with_store"] else "")
                 + (f"  [{b['store']}]" if b["store"] else "")) for b in ann["branches"]]
@@ -716,7 +804,8 @@ def announcement_lines(verb: str, ann: dict, confirm: str, outcome: str = "annou
             + [("record", f"home {r['home_id']}" + (f"  [{r['store']}]" if r["store"] else "")) for r in ann["records"]]
             + [("directory", d) for d in ann["directories"]])
     out += [f"  {kind:<9} {what}" for kind, what in rows] or ["  (nothing: the set is empty)"]
-    out += [f"  {'kept':<9} {k['ref']}" + (f" at {k['sha']}" if k["sha"] else "") + (f" — {k['why']}" if k["why"] else "")
+    out += [f"  {'kept':<9} " + (f"{k['kind']} " if k.get("kind") else "") + k["ref"]
+            + (f" at {k['sha']}" if k["sha"] else "") + (f" — {k['why']}" if k["why"] else "")
             for k in ann["kept"]]
     out += [f"  {'note':<9} {n}" for n in ann["notes"]]
     out.append(f"WARNING: {ann['warning']}")
@@ -929,6 +1018,13 @@ def passthrough(argv: list[str], start: str | Path = ".", prefix: tuple[str, ...
     An announcement (outcome ``announced``, or a refusal such as
     WTA-PLAN-CHANGED that carries a new one) is rendered on stderr, ending with
     the exact command that confirms it (:func:`confirm_command` with ``prefix``).
+    Every case wta reported on an ok or announced answer is printed too: a warning
+    such as WTA-PRUNE-SIBLING-KEPT on an announcement reaches stderr (R2E-C5).
+
+    A destructive verb (:data:`ANNOUNCING_VERBS`) is run only on a wta of
+    announce-then-confirm -- its catalog has :data:`ANNOUNCE_MARK`. An older wta
+    deletes on the first run, so skt refuses it before starting it, exactly as
+    ``skt close-out`` does (R2E-C6).
     """
     home = _session_home(start)
     try:
@@ -948,6 +1044,10 @@ def passthrough(argv: list[str], start: str | Path = ".", prefix: tuple[str, ...
         _say_client_case("SKM-WTA-DISAGREES", f"wta catalog unreadable: {exc}", clients)
         return CLIENT_EXIT
     verb = argv[0] if argv else "?"
+    destructive = destructive_verb(argv)
+    if destructive and ANNOUNCE_MARK not in catalog:
+        _say_client_case("SKM-WTA-UNAVAILABLE", _predates(wta, " ".join([*prefix, destructive])), clients)
+        return CLIENT_EXIT
     cmd, env = wta.command(argv)
     try:
         proc = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -972,9 +1072,10 @@ def passthrough(argv: list[str], start: str | Path = ".", prefix: tuple[str, ...
     sys.stdout.flush()
     for case in unknown_cases(doc, catalog):
         _say_unknown(case, clients)
-    if doc["outcome"] == "ok":
+    if doc["outcome"] in ("ok", "announced"):
         # A warning on a completed verb is reported, not a failure: WTA-BRANCH-KEPT (a
-        # branch moved after the announce and was kept) leaves the exit 0 (MRC-50).
+        # branch moved after the announce and was kept) leaves the exit 0 (MRC-50). On an
+        # announcement too: WTA-PRUNE-SIBLING-KEPT is not only in the JSON (R2E-C5).
         for case in doc.get("cases") or []:
             if isinstance(case, dict) and case.get("id") in catalog:
                 subject = f" {case['subject']}" if case.get("subject") else ""
@@ -1015,16 +1116,20 @@ def close_out(argv: list[str], start: str | Path = ".") -> int:
         print(err.message(), file=sys.stderr)
         return CLIENT_EXIT
     try:
-        announces = "WTA-PLAN-REQUIRED" in catalog_meaning(wta.catalog())
+        announces = ANNOUNCE_MARK in catalog_meaning(wta.catalog())
     except Exception:  # noqa: BLE001
         announces = False
     if not announces:
-        _say_client_case("SKM-WTA-UNAVAILABLE",
-                         f"skt close-out: this home's wta ({wta.root}, version {wta.version() or 'unknown'}) "
-                         "predates announce-then-confirm (its catalog has no WTA-PLAN-REQUIRED); its close-out "
-                         "would delete on the first run, so skt does not drive it", _client_catalog(wta))
+        _say_client_case("SKM-WTA-UNAVAILABLE", _predates(wta, "skt close-out"), _client_catalog(wta))
         return CLIENT_EXIT
     return passthrough(["close-out", *argv], start=start, prefix=("skt",))
+
+
+def _predates(wta: Wta, command: str) -> str:
+    """Why skt will not run a destructive verb on ``wta`` (R2E-C6): it would delete on the first run."""
+    return (f"{command}: this home's wta ({wta.root}, version {wta.version() or 'unknown'}) predates "
+            f"announce-then-confirm (its catalog has no {ANNOUNCE_MARK}); it would delete on the first run, "
+            "so skt does not run it")
 
 
 # --------------------------------------------------------------------------- explain
@@ -1185,6 +1290,9 @@ class _Probe:
     error_cases: list[dict]
     client: dict[str, dict] | None = None  # the catalog's client cases, when it has them
     information: list[dict] | None = None  # git's own status lines from announcements (MRC-50)
+    # Every close-out that did not answer `announced` (R2E-C3): its information is not
+    # "nothing to delete", it is unknown.
+    unannounced: list[str] | None = None
 
     def remedy(self, case_id: str, **fill: str) -> str:
         return _fill(self.catalog.get(case_id, ("", "", ""))[1], **fill)
@@ -1196,7 +1304,7 @@ class _Probe:
 
     def shown(self, case_id: str, outcome: object) -> bool:
         """The status filter (:data:`SHOWN_AREAS`): dropped only when the catalog says harmless."""
-        if outcome != "ok":
+        if outcome not in ("ok", "announced"):  # an announcement completed too (MRC-52)
             return True
         known = self.catalog.get(case_id)
         if known is None or _area(case_id) in SHOWN_AREAS:
@@ -1356,11 +1464,19 @@ def risky_worktrees(home: Path, budget: float | None = None) -> dict:
     failures = [e["detail"] for e in probe.error_cases if e["case"].startswith("SKM-WTA-")]
     return {"wta": str(wta.root), "error": "; ".join(failures) or None, "items": unique,
             "error_cases": probe.error_cases, "budget_s": seconds, "announces": True,
-            "information": probe.information or []}
+            "information": probe.information or [], "unannounced": probe.unannounced or []}
 
 
 def _take(probe: _Probe, doc: dict, source: str) -> None:
-    """Fold one close-out answer into the probe: its client failure, or every case it shows."""
+    """Fold one close-out answer into the probe: its client failure, or every case it shows.
+
+    Status sends no ``--yes``, so a close-out that did not answer ``announced`` -- a
+    failure, a refusal, or an ``ok`` (which :func:`document_problem` already makes
+    SKM-WTA-DISAGREES) -- is recorded in ``unannounced``: what it would delete is not
+    known, never "nothing" (R2E-C3).
+    """
+    if "skt_error" in doc or doc.get("outcome") != "announced":
+        probe.unannounced = [*(probe.unannounced or []), source]
     if "skt_error" in doc:
         probe.fail(doc.get("client_case") or "SKM-WTA-CRASHED", doc["skt_error"], source)
         return
@@ -1457,7 +1573,7 @@ def status_lines(block: dict | None) -> list[str]:
     lines: list[str] = []
     # wta judges no work (MRC-49): git's lines are information, and a case it names
     # is a case, never a risk verdict -- status never says "none at risk" (MRC-50).
-    lines += _information_block(block.get("information") or [])
+    lines += _information_block(block.get("information") or [], block.get("unannounced") or [])
     if items:
         lines.append(f"worktrees  {len(items)} case(s) named (wta) — explain any with: skt wta explain <case>")
     for i in items[:MAX_TEXT_RISKY]:
@@ -1487,13 +1603,22 @@ def status_lines(block: dict | None) -> list[str]:
 MAX_INFO_LINES = 4
 
 
-def _information_block(info: list[dict]) -> list[str]:
-    """git's own status lines per worktree, from wta's announcements: information, never a verdict (MRC-50)."""
+def _information_block(info: list[dict], unannounced: list[str] | None = None) -> list[str]:
+    """git's own status lines per worktree, from wta's announcements: information, never a verdict (MRC-50).
+
+    "Nothing a close-out would delete" is said only when every close-out status ran
+    answered ``announced``; otherwise the information is incomplete, and says so (R2E-C3).
+    """
+    missing = list(unannounced or [])
     if not info:
+        if missing:
+            return [f"worktrees  information: not known -- {len(missing)} close-out(s) gave no announcement skt can read "
+                    f"({', '.join(missing)}); see below. This is not \"nothing to delete\"."]
         return ["worktrees  information: no worktree announced (nothing a close-out would delete)"]
     busy = [i for i in info if i.get("status") or i.get("unpushed")]
     head = (f"worktrees  information only, not a guarantee (git's own status; wta judges nothing): "
-            f"{len(info)} worktree(s)")
+            f"{len(info)} worktree(s)"
+            + (f"; incomplete: {len(missing)} close-out(s) gave no announcement skt can read ({', '.join(missing)})" if missing else ""))
     if not busy:
         return [head, "  git reports nothing uncommitted and nothing unpushed in any of them"]
     return [head, *information_lines(busy[:MAX_TEXT_RISKY], limit=MAX_INFO_LINES)] + (

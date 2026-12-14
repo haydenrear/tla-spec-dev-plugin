@@ -92,10 +92,13 @@ def build_parser() -> argparse.ArgumentParser:
             "  skt ticket new OUN-6 --base HEAD --path ../wt-oun-6\n"
             "  skt ticket close OUN-6                   resolves the path by search\n"
             "  skt ticket list --epic one-unit-one-name\n"
+            "  skt ticket closeout apply <id> --accept <digest>   the PR close-out\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    ticket.add_argument("verb", nargs="?", choices=["new", "close", "info", "list", "sweep"])
+    # `closeout` is listed for `--help` only: main() hands `skt ticket closeout ...` to the
+    # close-out plan/apply command (MRC-52, owner Q4) before argparse sees it.
+    ticket.add_argument("verb", nargs="?", choices=["new", "close", "info", "list", "sweep", "closeout"])
     ticket.add_argument("ticket_id", nargs="?")
     # `close` only. wt_close has carried force/dry_run since it was written;
     # the CLI simply never exposed them, so an agent told to retire a verified
@@ -316,7 +319,7 @@ def build_parser() -> argparse.ArgumentParser:
         "close-out",
         help="announce, then confirm: `skt close-out --worktree <path>` (or --home <home>) runs "
         "`wta close-out`, which deletes nothing and prints the set with the exact `--yes --plan "
-        "<digest>` command that confirms it (MRC-50). Not `skt closeout`, which closes a ticket's PR",
+        "<digest>` command that confirms it (MRC-50). Not `skt ticket closeout`, which closes a ticket's PR",
         add_help=False,
     )
     _import_sibling("agents").add_parser(sub, regress)
@@ -470,7 +473,11 @@ def _ticket_verb_help(argv: list[str]) -> str | None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    verb_help = _ticket_verb_help(list(sys.argv[1:] if argv is None else argv))
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if raw[:2] == ["ticket", "closeout"]:
+        # Before the per-verb help: `skt ticket closeout apply --help` is closeout's own.
+        return _import_sibling("closeout").ticket_main(raw[2:])
+    verb_help = _ticket_verb_help(raw)
     if verb_help is not None:
         sys.stdout.write(verb_help)
         return 0
@@ -486,6 +493,9 @@ def main(argv: list[str] | None = None) -> int:
     if raw[:1] == ["close-out"]:
         # wta close-out, announce-then-confirm (MRC-50): never a prompt.
         return _import_sibling("wta").close_out(raw[1:])
+    if raw[:1] == ["closeout"]:
+        # The deprecated spelling: the same command, and a line on stderr that says so.
+        return _import_sibling("closeout").ticket_main(raw[1:], deprecated=True)
     if raw[:1] == ["regress"]:
         return _import_sibling("regress").main(parser.regress_parser.parse_intermixed_args(raw[1:]))
     args = parser.parse_args(argv)
@@ -498,8 +508,6 @@ def main(argv: list[str] | None = None) -> int:
             if err.fix:
                 print(f"fix:   {err.fix}", file=sys.stderr)
             return err.code
-    if args.command == "closeout":
-        return args.closeout_command(args)
     if args.command is None:
         parser.print_help()
         return 0

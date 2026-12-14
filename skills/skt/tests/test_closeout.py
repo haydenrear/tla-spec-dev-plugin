@@ -121,14 +121,14 @@ def _draft(closeout_id, **fields):
 
 
 def _start(capsys, **fields):
-    assert cli.main(["closeout", "new", "--ticket", "x"]) == 0
+    assert cli.main(["ticket", "closeout", "new", "--ticket", "x"]) == 0
     closeout_id = capsys.readouterr().out.split()[0]
     _draft(closeout_id, **fields)
     return closeout_id
 
 
 def _plan(closeout_id, capsys):
-    code = cli.main(["closeout", "plan", closeout_id])
+    code = cli.main(["ticket", "closeout", "plan", closeout_id])
     out = capsys.readouterr().out
     return code, out, json.loads((closeout.state_root() / closeout_id / "plan.json").read_text())
 
@@ -152,9 +152,9 @@ def test_rehearsal_changes_nothing_then_apply_runs_the_plan_exactly(fixture, cap
     assert any(p.startswith("specs/.history/") for p in committed)
     assert [s["id"] for s in plan["steps"]] == [f"spec-close-{TICKET}", "commit", "push", "pr-body", "pr-merge",
                                                  "issue-close"]
-    assert "apply with: skt closeout apply" in out
+    assert "apply with: skt ticket closeout apply" in out
 
-    code = cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]])
+    code = cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", plan["digest"]])
 
     assert code == 0, capsys.readouterr()
     head = _git(repo, "rev-parse", "HEAD")
@@ -164,7 +164,7 @@ def test_rehearsal_changes_nothing_then_apply_runs_the_plan_exactly(fixture, cap
     assert gh["pr"]["state"] == "MERGED" and gh["issue"] == "CLOSED"
     assert "## Goal contribution" in gh["pr_body"]
     assert ["pr", "merge", "7", "--rebase", "--match-head-commit", head] in gh["calls"]
-    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4   # never twice
+    assert cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4   # never twice
 
 
 def test_a_new_commit_after_the_plan_refuses_before_any_step(fixture, capsys):
@@ -176,7 +176,7 @@ def test_a_new_commit_after_the_plan_refuses_before_any_step(fixture, capsys):
     _git(repo, "commit", "-qm", "late")
     head = _git(repo, "rev-parse", "HEAD")
 
-    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4
+    assert cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4
 
     assert "the checkout changed" in capsys.readouterr().err
     assert _git(repo, "rev-parse", "HEAD") == head and not (repo / "specs" / ".history").exists()
@@ -190,7 +190,7 @@ def test_a_moved_pr_refuses_before_any_step(fixture, capsys):
     gh["pr"]["headRefOid"] = "0" * 40      # someone pushed to the PR
     fixture["state"].write_text(json.dumps(gh))
 
-    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4
+    assert cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4
     assert "pr-body" in capsys.readouterr().err and not (fixture["repo"] / "specs" / ".history").exists()
 
 
@@ -203,7 +203,7 @@ def test_a_close_that_would_refuse_blocks_the_plan(fixture, capsys):
 
     assert code == 4 and plan["status"] == "blocked"
     assert any(p.startswith(f"spec-close-{TICKET}: exit") for p in plan["problems"]), plan["problems"]
-    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4
+    assert cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4
 
 
 def test_owner_decisions_are_refused_until_decided(fixture, capsys):
@@ -212,10 +212,10 @@ def test_owner_decisions_are_refused_until_decided(fixture, capsys):
     _, _, plan = _plan(closeout_id, capsys)
     assert plan["status"] == "ready", plan["problems"]
 
-    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4
+    assert cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4
     assert "undecided" in capsys.readouterr().err
 
-    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"], "--decide", "D1=refuted"]) == 0
+    assert cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", plan["digest"], "--decide", "D1=refuted"]) == 0
     ledger = closeout.state_root().parent / "skt-agent" / "ledger.jsonl"
     events = [json.loads(line) for line in ledger.read_text().splitlines()]
     assert {"row": "REVIEW-k3x9-1", "value": "refuted"}.items() <= next(
@@ -225,17 +225,17 @@ def test_owner_decisions_are_refused_until_decided(fixture, capsys):
 def test_wrong_digest_and_edited_plan_are_refused(fixture, capsys):
     closeout_id = _start(capsys, push=False)
     _, _, plan = _plan(closeout_id, capsys)
-    assert cli.main(["closeout", "apply", closeout_id, "--accept", "0" * 16]) == 4
+    assert cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", "0" * 16]) == 4
     path = closeout.state_root() / closeout_id / "plan.json"
     edited = dict(plan, steps=[{"id": "evil", "phase": "local", "cwd": ".", "commands": [["touch", "x"]]}])
     path.write_text(json.dumps(edited))
-    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4
+    assert cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4
     assert not (fixture["repo"] / "x").exists()
 
 
 def test_draft_cannot_ask_for_a_guard_weakening_close(fixture, capsys):
     closeout_id = _start(capsys, spec_tickets=[{"id": TICKET, "summary": "s", "flags": ["--force"]}])
-    assert cli.main(["closeout", "plan", closeout_id]) == 2
+    assert cli.main(["ticket", "closeout", "plan", closeout_id]) == 2
     assert "guard-weakening" in capsys.readouterr().err
 
 
@@ -285,7 +285,7 @@ def test_agent_dry_run_writes_the_request(fixture, capsys):
 
 
 def _start_epic(capsys, **fields):
-    assert cli.main(["closeout", "new", "--epic", "e1"]) == 0
+    assert cli.main(["ticket", "closeout", "new", "--epic", "e1"]) == 0
     closeout_id = capsys.readouterr().out.split()[0]
     _draft(closeout_id, **{"epic": None, **fields})     # no epic slug: no disposition gate in this fixture
     return closeout_id
@@ -333,7 +333,7 @@ def test_finding2_a_rewritten_pr_body_is_refused(fixture, capsys):
     _, _, plan = _plan(closeout_id, capsys)
     (closeout.state_root() / closeout_id / "pr-body.md").write_text("TAMPERED")
 
-    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4
+    assert cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4
 
     assert "not the body the plan rehearsed" in capsys.readouterr().err
     assert "pr_body" not in json.loads(fixture["state"].read_text())
@@ -363,7 +363,7 @@ def test_finding3_apply_does_not_merge_while_checks_run(fixture, capsys):
     closeout_id = _start(capsys, **FULL)
     _, _, plan = _plan(closeout_id, capsys)
 
-    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"], "--checks-timeout", "0"]) == 1
+    assert cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", plan["digest"], "--checks-timeout", "0"]) == 1
 
     assert json.loads(fixture["state"].read_text())["pr"]["state"] == "OPEN"
     # Not skt's defect, and the parent is told exactly what is left (manual test of #302).
@@ -429,7 +429,7 @@ def test_finding6_an_unrehearsed_commit_is_caught(fixture, capsys, monkeypatch):
     # A file that appears between the drift check and the commit.
     monkeypatch.setattr(closeout, "_run_steps", _with_late_file(closeout._run_steps, fixture["repo"]))
 
-    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 1
+    assert cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 1
 
     applied = json.loads((closeout.state_root() / closeout_id / "apply.json").read_text())
     assert applied["failed"]["committed"] == ["late.txt"] and applied["failed"]["rehearsed"] == []
@@ -450,7 +450,7 @@ def test_finding7_decisions_are_ledgered_when_a_later_step_fails(fixture, capsys
     closeout_id = _start(capsys, **dict(FULL, owner_decisions=[decision]))
     _, _, plan = _plan(closeout_id, capsys)
 
-    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"], "--decide", "D1=refuted",
+    assert cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", plan["digest"], "--decide", "D1=refuted",
                      "--checks-timeout", "0"]) == 1
 
     ledger = closeout.state_root().parent / "skt-agent" / "ledger.jsonl"
@@ -492,7 +492,7 @@ def test_finding8_teardown_then_sweep_completes_and_records(ticket_worktree, cap
     assert code == 0, plan["problems"]
     state = closeout.state_root()
 
-    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 0, capsys.readouterr()
+    assert cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 0, capsys.readouterr()
 
     assert not ticket_worktree["wt"].exists()
     calls = ticket_worktree["log"].read_text().splitlines()
@@ -507,7 +507,7 @@ def test_finding8_teardown_rechecked_at_apply(ticket_worktree, capsys):
     _, _, plan = _plan(closeout_id, capsys)
     ticket_worktree["refuse"].write_text("")
 
-    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4
+    assert cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 4
 
     assert "teardown" in capsys.readouterr().err and ticket_worktree["wt"].exists()
 
@@ -517,7 +517,7 @@ def test_finding8_a_sweep_wider_than_rehearsed_stops(ticket_worktree, capsys):
     _, _, plan = _plan(closeout_id, capsys)
     ticket_worktree["extra"].write_text("")
 
-    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 1
+    assert cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", plan["digest"]]) == 1
 
     applied = json.loads((closeout.state_root() / closeout_id / "apply.json").read_text())
     assert applied["failed"]["extra"] == ["would remove [y] /w/y"]
@@ -534,7 +534,7 @@ def test_finding10_an_edited_scope_is_refused(fixture, capsys):
     closeout_id = _start(capsys, push=False, merge=False)
     meta = closeout.state_root() / closeout_id / "closeout.json"
     meta.write_text(json.dumps(dict(json.loads(meta.read_text()), scope="epic")))
-    assert cli.main(["closeout", "plan", closeout_id]) == 4
+    assert cli.main(["ticket", "closeout", "plan", closeout_id]) == 4
     assert "it was edited" in capsys.readouterr().err
 
 
@@ -569,7 +569,7 @@ def test_rereview1_no_baseline_at_all_refuses_the_plan(fixture, capsys):
     closeout_id = _start(capsys, commit_message="close", push=False)
     (closeout.state_root() / closeout_id / "start.json").unlink()
 
-    assert cli.main(["closeout", "plan", closeout_id]) == 4
+    assert cli.main(["ticket", "closeout", "plan", closeout_id]) == 4
     assert "start.json is missing" in capsys.readouterr().err
 
 
@@ -590,7 +590,7 @@ def test_rereview4_a_conflict_after_the_push_is_not_charged_to_checks(fixture, c
     state["pr"]["mergeStateStatus"] = "DIRTY"
     fixture["state"].write_text(json.dumps(state))
 
-    assert cli.main(["closeout", "apply", closeout_id, "--accept", plan["digest"], "--checks-timeout", "0"]) == 1
+    assert cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", plan["digest"], "--checks-timeout", "0"]) == 1
 
     applied = json.loads((closeout.state_root() / closeout_id / "apply.json").read_text())
     assert applied["charge"] == "conflict", applied

@@ -266,12 +266,14 @@ def test_passthrough_returns_wta_exit_code_unchanged(tmp_path, monkeypatch, capf
     monkeypatch.setenv("FAKE_WTA_ANSWERS", str(checkout / "wta" / "answers.json"))
     monkeypatch.setenv("FAKE_WTA_LOG", str(log))
     monkeypatch.chdir(home.parent)
-    rc = cli.main(["wta", "remove", "--checkout", "/x", "--gone"])
+    # --yes --plan: an ok remove is a confirmed one (run without --yes it must announce, MRC-52).
+    argv = ["remove", "--checkout", "/x", "--gone", "--yes", "--plan", "p1"]
+    rc = cli.main(["wta", *argv])
     out = capfd.readouterr().out
     assert rc == exit_code
     assert json.loads(out)["outcome"] == outcome
     # wta's own flags reach wta untouched (argparse never sees them).
-    assert json.loads(log.read_text().splitlines()[0]) == ["remove", "--checkout", "/x", "--gone"]
+    assert json.loads(log.read_text().splitlines()[0]) == argv
 
 
 def test_wta_help_is_skts_and_names_the_catalog_page(capsys):
