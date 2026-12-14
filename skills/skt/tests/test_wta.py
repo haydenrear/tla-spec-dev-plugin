@@ -139,8 +139,8 @@ def doc(verb, outcome="ok", exit_code=0, cases=(), result=None):
             "cases": list(cases), "result": result or {}}
 
 
-def case(cid, subject="", detail="", remedy="do the thing", klass="refusal"):
-    return {"id": cid, "class": klass, "severity": "data-loss", "title": cid.lower(),
+def case(cid, subject="", detail="", remedy="do the thing", klass="refusal", severity="data-loss"):
+    return {"id": cid, "class": klass, "severity": severity, "title": cid.lower(),
             "subject": subject, "detail": detail, "remedy": remedy}
 
 
@@ -251,7 +251,10 @@ def test_the_client_exit_is_wtas_error_code_and_distinct_from_wterror():
 
 @pytest.mark.parametrize("exit_code,outcome", [(0, "ok"), (20, "refused"), (21, "error")])
 def test_passthrough_returns_wta_exit_code_unchanged(tmp_path, monkeypatch, capfd, exit_code, outcome):
-    answer = doc("remove", outcome, exit_code, [case("WTA-WT-LOCKED", "/x")] if exit_code else [])
+    # The case agrees with the outcome (MRC-50: skt checks the meaning, as Java does).
+    cases = {0: [], 20: [case("WTA-WT-LOCKED", "/x")],
+             21: [case("WTA-OP-STEP-FAILED", "/x", klass="error", severity="untrue-record")]}[exit_code]
+    answer = doc("remove", outcome, exit_code, cases)
     checkout, home = fake_checkout(tmp_path, {"*": {"doc": answer, "exit": exit_code}})
     log = tmp_path / "argv.log"
     monkeypatch.setenv("FAKE_WTA_ANSWERS", str(checkout / "wta" / "answers.json"))
@@ -347,7 +350,7 @@ def test_status_without_wta_says_not_checked(tmp_path):
 def test_status_wta_can_be_switched_off(tmp_path, monkeypatch):
     monkeypatch.setenv("SKT_STATUS_WTA", "off")
     _, report = _status_with(tmp_path, monkeypatch, {"*": {"doc": doc("x"), "exit": 0}})
-    assert report["worktrees"] is None
+    assert report["worktrees"]["not_checked"] == "SKT_STATUS_WTA=off"  # said, not dropped (MRC-50)
     assert not (tmp_path / "argv.log").exists()
 
 
@@ -421,7 +424,7 @@ def test_c1_status_survives_a_wta_block_that_raises(tmp_path, monkeypatch):
 def test_c2_reviewer_repro_an_internal_error_is_not_none_at_risk(tmp_path, monkeypatch):
     """Step-2 review C2, the reviewer's FAKE=internal: close-out answers WTA-OP-STEP-FAILED."""
     internal = doc("close-out", "error", 21, [case("WTA-OP-STEP-FAILED", "close-out", "internal: KeyError",
-                                                   "x", klass="error")])
+                                                   "x", klass="error", severity="untrue-record")])
     report, text = _status_text(tmp_path, monkeypatch, {
         "close-out": {"doc": internal, "exit": 21},
         "list": {"doc": doc("list", result={"worktrees": []}), "exit": 0},

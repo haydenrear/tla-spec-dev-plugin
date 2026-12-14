@@ -45,10 +45,11 @@ case on stderr with skt's remedy, exit 21:
 | exit | meaning | from |
 | --- | --- | --- |
 | 0 | ok (warnings and adoptions included) | wta |
+| 0 | announced: nothing deleted; the set and its `--yes --plan <digest>` confirm line are on stderr | wta |
 | 20 | refused: nothing changed; read `cases[0].remedy` | wta |
 | 21 | error: rolled back; the case says what failed | wta |
 | 21 | wta gave no outcome: a client case `SKM-WTA-*` (below) | skt |
-| 2 | `skt wta explain` was given an id that is not a case; `SKT_STATUS_WTA_BUDGET` is not a finite number > 0 | skt |
+| 2 | `skt wta explain` was given an id that is not a case; `SKT_STATUS_WTA_BUDGET` or `SKT_WTA_TIMEOUT` is not a finite number > 0 | skt |
 
 **Client cases.** When wta gives no outcome at all, skt names one of six
 client cases, each class error, exit 21, printed with its remedy. They are the
@@ -62,7 +63,70 @@ and the catalog's `client:` section carries them (MRC-45, DEF-MRC43-002):
 | `SKM-WTA-CRASHED` | it exited non-zero with no JSON document |
 | `SKM-WTA-NOT-JSON` | it exited 0 but stdout is not exactly one JSON document (trailing data included) |
 | `SKM-WTA-DISAGREES` | the document is not complete or contradicts itself: `wta` is not the integer 1; `verb` is not the verb run; `outcome` is not ok/refused/error; `exit_code` is not an integer, not the one the outcome fixes, or not the process's; `cases` is not a list of objects each with `id` and `class`; `result` is not an object; a key appears twice; or a non-ok outcome names no case |
-| `SKM-WTA-UNKNOWN-CASE` | it named a case id this home's catalog lacks (the case is shown with wta's own remedy) |
+| `SKM-WTA-UNKNOWN-CASE` | it named a case id this home's catalog lacks (the case is shown with wta's own remedy, labelled `wta's remedy:`, then skt's re-pin remedy); an ok answer with one exits 21, a refused or error one keeps its 20/21 |
+
+**Meaning, not only shape (MRC-50, R2D-C1/C2/C6).** skt checks what
+skill-manager's `WtaResult.decode` checks, so the two clients agree:
+
+- every case the home's catalog knows carries the catalog's `class` (and
+  `severity`, when given) -- an ok answer calling a refusal a warning is
+  `SKM-WTA-DISAGREES`;
+- the outcome is the one its cases make: any refusal -- `refused`; else any
+  error -- `error`; else `ok` (or `announced`). An ok answer carrying an error
+  case or a refusal is `SKM-WTA-DISAGREES`, never exit 0;
+- a case the catalog lacks may make the outcome stronger, never weaker, and an
+  ok answer with one is never exit 0 (`SKM-WTA-UNKNOWN-CASE`, 21);
+- `result` has the shape its verb gives: an ok `list` carries a `worktrees`
+  list (a list answer with none examined nothing); an `announced` answer
+  carries a plan digest, a deletion set and the warning.
+
+**A deadline (R2D-C3).** `skt wta <verb>` gives wta no stdin, starts it in its
+own process group and waits at most 600 s (`SKT_WTA_TIMEOUT=<seconds>`, a
+finite number > 0, else exit 2). At the deadline the whole group is killed:
+`SKM-WTA-TIMEOUT`, 21. Once wta itself has exited, skt waits at most 2 s more
+for its output pipes: a process wta started outside its group that still holds
+stdout is `SKM-WTA-TIMEOUT` too, not a hang.
+
+## Announce, then confirm: `skt close-out` and every destructive verb
+
+wta deletes nothing it has not announced (design
+`results/epic-monorepo-cache/design/announce-then-delete.md` §2.1, §7, in
+skill-manager). A destructive verb (`close-out`, `release`, `remove`) run
+without `--yes --plan <digest>` deletes nothing and answers outcome
+`announced`, **exit 0**. skt prints wta's document unchanged on stdout and,
+on stderr, a human block that ends with the exact command that confirms:
+
+```
+$ skt close-out --worktree /work/wts/t-12
+{"wta":1,"verb":"close-out","outcome":"announced","exit_code":0,...}
+wta close-out announced: nothing was deleted. Confirming deletes exactly this set:
+  worktree  /work/wts/t-12
+  branch    refs/heads/home/h1/t-12 at 0123456789abcdef...
+WARNING: This will permanently delete everything listed below. Nothing is kept and nothing can be restored. ...
+For information only, not a guarantee -- git's own status, which wta did not judge:
+  /work/wts/t-12
+    git status --short:
+      ?? notes.txt
+    git log --oneline @{u}.. (origin/t-12):
+      abc1234 wip
+To delete exactly this set, run:
+  skt close-out --worktree /work/wts/t-12 --yes --plan sha256:...
+```
+
+- **Nothing prompts, nothing waits.** skt returns at once; the agent reads the
+  set, saves what it wants kept (commit and push, or copy it out), and runs the
+  last line. The digest is the key: it proves the announcement was read.
+- `skt close-out (--worktree <path> | --home <home>) [--yes --plan <digest>]`
+  is `skt wta close-out` with its own name in the confirm line. It drives only
+  a wta of announce-then-confirm (its catalog has `WTA-PLAN-REQUIRED`): an
+  older wta's close-out deletes on the first run, so skt refuses it
+  (`SKM-WTA-UNAVAILABLE`, 21). Not `skt closeout`, which closes a ticket's PR.
+- `--yes` without `--plan` is wta's `WTA-PLAN-REQUIRED`; a set that changed
+  between the two runs (a new worktree, a branch that moved) is
+  `WTA-PLAN-CHANGED`, which deletes nothing and carries the new announcement --
+  skt renders it with the new confirm line. Both map like any case.
+- git's status lines are **information, labelled as not a guarantee**: wta
+  does not judge whether work is saved anywhere.
 
 `skt wta explain SKM-WTA-<...>` explains a client case. Each client case's
 remedy is skt's: the catalog's per-client `skt` remedy where the home's wta
@@ -151,7 +215,18 @@ Shown cases go to one of two lists:
   `-UNAVAILABLE`).
 
 `worktrees  none at risk (wta)` only when every call answered and nothing was
-shown. The text prints six entries per list with their remedies and names the
+shown. `WTA-CACHE-NOT-JUDGED` is an `advisory:` line only on an ok answer that
+gives it the catalog's class (`warning`); on a refused or error answer it is
+reported like any case (R2D-C2).
+
+**An announcing wta (MRC-50).** When the home's catalog has
+`WTA-PLAN-REQUIRED`, wta judges nothing, so status shows no "at risk" verdict.
+It asks wta to announce -- `wta close-out --home <home>` and, for each of the
+project's worktrees but its main checkout, `wta close-out --worktree <path>`
+(without `--yes` both delete nothing) -- and prints git's own status lines per
+worktree as **information, not a guarantee** (`worktrees.information` in
+`--json`). Cases wta still names (a locked or missing worktree, a client case)
+are listed as before. The text prints six entries per list with their remedies and names the
 ids of the rest; `skt status --json` carries every one.
 
 skt asks wta; it does not re-implement a check:
@@ -184,11 +259,13 @@ holding a pipe (R2C-C7). The home's close-out
 and the project's list run concurrently, the detached checks after them with
 what is left; a call that runs out of time is killed with everything it
 started, and the report says the budget ran out. `SKT_STATUS_WTA=off` skips
-the whole block (`worktrees: null` in `--json`). `skt status --json` carries
+the wta calls and says so: `worktrees  not checked (SKT_STATUS_WTA=off)`
+(`worktrees.not_checked` in `--json`). `skt status --json` carries
 every item under `worktrees.items` and every error case under
 `worktrees.error_cases`, each as `{case, subject, detail, remedy, source}`
 (a client case also carries `title` and `exit_code`; an unknown id
 `client_case: SKM-WTA-UNKNOWN-CASE`). `worktrees.error` joins the client
 cases' details, for older readers; `worktrees.advisories` carries the advisory
 cases. A pending journal `wta list` cannot read is shown as unreadable, with
-the reason.
+the reason; a journal is reported whatever the list's outcome, a refused list
+included.

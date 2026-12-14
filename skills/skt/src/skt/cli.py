@@ -312,6 +312,13 @@ def build_parser() -> argparse.ArgumentParser:
         "wta's); `skt wta explain <case>` prints a catalog entry (MRC-33)",
         add_help=False,
     )
+    sub.add_parser(
+        "close-out",
+        help="announce, then confirm: `skt close-out --worktree <path>` (or --home <home>) runs "
+        "`wta close-out`, which deletes nothing and prints the set with the exact `--yes --plan "
+        "<digest>` command that confirms it (MRC-50). Not `skt closeout`, which closes a ticket's PR",
+        add_help=False,
+    )
     _import_sibling("agents").add_parser(sub, regress)
     _import_sibling("closeout").add_parser(sub)
 
@@ -476,6 +483,9 @@ def main(argv: list[str] | None = None) -> int:
         # A pass-through too (MRC-33): wta's flags are wta's, its exit code is
         # returned unchanged. `explain` and `--where` are skt's own.
         return _import_sibling("wta").main(raw[1:])
+    if raw[:1] == ["close-out"]:
+        # wta close-out, announce-then-confirm (MRC-50): never a prompt.
+        return _import_sibling("wta").close_out(raw[1:])
     if raw[:1] == ["regress"]:
         return _import_sibling("regress").main(parser.regress_parser.parse_intermixed_args(raw[1:]))
     args = parser.parse_args(argv)
