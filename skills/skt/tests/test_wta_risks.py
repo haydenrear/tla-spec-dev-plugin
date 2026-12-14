@@ -12,19 +12,24 @@ regression test that fails on plugin e574b17a:
   WT, REPO, REF or REC, is shown with its remedy; only a warning/adopted case
   the catalog rates harmless (severity confusing or refuses-valid-use) in an ok
   outcome is dropped.
-* C3 -- status runs ``close-out --check --offline`` (MRC-45's flag): no
-  ls-remote, no fetch, nothing written.
-* C4 -- a pending journal reported by ``wta list`` reaches status.
-* C5 -- a detached project worktree shows every case its close-out names, and
-  entries are not merged by an empty subject.
+* C3 -- status runs only what deletes and fetches nothing. Since MRC-50 that is
+  ``close-out`` WITHOUT ``--yes`` (it announces); ``--check --offline`` (MRC-45)
+  is a usage error since MRC-49 (DEF-MRC49-003).
+* C4 -- a pending journal reached status. MRC-49 retired the journal; MRC-50
+  removed these tests with it.
+* C5 -- a project worktree shows every case its close-out names, and entries
+  are not merged by an empty subject.
+
+MRC-50: the WORK-* cases these tests used were retired by MRC-49 (wta judges no
+work) and deleted from the catalog; the tests use live refusals instead.
 * C11 -- no wta is exit 21 SKM-WTA-UNAVAILABLE (was 22); a timeout, crash,
   non-JSON or contradicting answer is a typed SKM-WTA-* case, not a string.
 
 Fakes use the REAL catalog (``cases.py`` copied from the skill-manager wta this
 plugin is tested against), as the reviewer's ``repros/clients/fakewta`` does, so
 a case's class and severity are the shipped ones. Tests that need MRC-45's
-engine half (``--offline``, the journal in ``list``, the ``client:`` catalog
-section, all MRC-45) run against the real wta and fail if it lacks them.
+engine half (the ``client:`` catalog section) run against the real wta and fail
+if it lacks it.
 """
 
 from __future__ import annotations
@@ -84,10 +89,11 @@ def main(argv=None):
     answers = json.load(open(os.environ["FAKE_WTA_ANSWERS"]))
     verb = argv[0] if argv else ""
     key = verb
-    if verb == "close-out" and "--home" in argv:
-        home = argv[argv.index("--home") + 1]
-        if ("close-out " + home) in answers:
-            key = "close-out " + home
+    for flag in ("--home", "--worktree"):
+        if verb == "close-out" and flag in argv:
+            target = argv[argv.index(flag) + 1]
+            if ("close-out " + target) in answers:
+                key = "close-out " + target
     a = answers.get(key) or answers["*"]
     if a.get("sleep"):
         time.sleep(a["sleep"])
@@ -176,10 +182,10 @@ def _shown(report):
 @needs_real
 @pytest.mark.parametrize("cid", ["WTA-USAGE-INVALID", "WTA-NOT-INSTALLED", "WTA-NAME-AMBIGUOUS"])
 def test_c1_a_refusal_that_means_the_check_never_ran_is_not_none_at_risk(tmp_path, monkeypatch, cid):
-    """The reviewer's fakewta: close-out --check answers USAGE-INVALID (e.g. an engine without
-    a flag status passes). On e574b17a status printed "none at risk"."""
+    """The reviewer's fakewta: close-out answers USAGE-INVALID (e.g. an engine without a flag
+    status passes). On e574b17a status printed "none at risk"."""
     report, text = _status(tmp_path, monkeypatch, {
-        "*": _answer(doc("close-out", [case(cid, "argv", "unrecognized arguments: --check", "fix the call")]))})
+        "*": _answer(doc("close-out", [case(cid, "argv", "unrecognized arguments: --frobnicate", "fix the call")]))})
     assert "none at risk" not in text, text
     assert cid in _shown(report)
     assert cid in text and "remedy: fix the call" in text, text
@@ -188,9 +194,8 @@ def test_c1_a_refusal_that_means_the_check_never_ran_is_not_none_at_risk(tmp_pat
 # --------------------------------------------------------------------------- C2: work that exists only here
 
 
-C2_CASES = ["WTA-WORK-UNPUSHED-BRANCH", "WTA-WORK-REFLOG-ONLY", "WTA-WORK-STASH", "WTA-WORK-NESTED-REPO",
-            "WTA-WT-SUBMODULE", "WTA-WORK-HIDDEN-BY-INDEX-FLAG", "WTA-PATH-ESCAPES-CHECKOUT",
-            "WTA-WORK-UNCOMMITTED", "WTA-WORK-UNTRACKED-FILE", "WTA-HOME-OPERATOR-FILE"]
+C2_CASES = ["WTA-WT-LOCKED", "WTA-WT-MISSING", "WTA-WT-ORPHANED", "WTA-WT-BRANCH-CHECKED-OUT",
+            "WTA-STORE-HAS-DEPENDENTS", "WTA-PATH-ESCAPES-CHECKOUT", "WTA-REF-UNREADABLE", "WTA-REC-UNREADABLE"]
 
 
 @needs_real
@@ -204,12 +209,13 @@ def test_c2_every_refusal_of_close_out_is_shown_with_its_remedy(tmp_path, monkey
 
 
 @needs_real
-def test_c2_reviewer_repro_an_unpushed_clone_is_at_risk(tmp_path, monkeypatch):
-    """repro1.sh's answer from the real engine: one WORK-UNPUSHED-BRANCH refusal."""
-    unpushed = case("WTA-WORK-UNPUSHED-BRANCH", "refs/heads/main", "1 commit(s) held nowhere else, first 1f3616caf8d6")
-    report, text = _status(tmp_path, monkeypatch, {"*": _answer(doc("close-out", [unpushed]))})
-    assert [i["case"] for i in report["worktrees"]["items"]] == ["WTA-WORK-UNPUSHED-BRANCH"]
-    assert "worktrees  1 at risk (wta)" in text
+def test_c2_one_refusal_is_one_case_named_never_a_risk_verdict(tmp_path, monkeypatch):
+    """One refusal of close-out: named with its remedy. wta judges no work (MRC-49), so status
+    says "case(s) named", never "at risk" (MRC-50)."""
+    locked = case("WTA-WT-LOCKED", "/h/skills/a", "locked: on usb")
+    report, text = _status(tmp_path, monkeypatch, {"*": _answer(doc("close-out", [locked]))})
+    assert [i["case"] for i in report["worktrees"]["items"]] == ["WTA-WT-LOCKED"]
+    assert "worktrees  1 case(s) named (wta)" in text and "at risk" not in text
 
 
 @needs_real
@@ -219,8 +225,7 @@ def test_c2_no_allow_list_of_risky_ids_remains():
 
 @needs_real
 @pytest.mark.parametrize("cid,shown", [
-    ("WTA-OP-INTERRUPTED", True),          # warning, stranded-work: not harmless
-    ("WTA-REC-HOLDING-DISAGREES", True),   # area REC
+    ("WTA-BRANCH-KEPT", True),             # warning, data-loss: not harmless (MRC-49)
     ("WTA-WT-RELATIVE-GITDIR", True),      # area WT, even though adopted/confusing
     ("WTA-PRUNE-SIBLING-KEPT", True),      # warning, data-loss
     ("WTA-PATH-SIBLING-PREFIX", False),    # adopted, refuses-valid-use: harmless
@@ -229,12 +234,12 @@ def test_c2_no_allow_list_of_risky_ids_remains():
 def test_filter_only_harmless_cases_of_an_ok_outcome_are_dropped(tmp_path, monkeypatch, cid, shown):
     report, text = _status(tmp_path, monkeypatch, {"*": _answer(doc("close-out", [case(cid)]))})
     assert (cid in _shown(report)) is shown, report["worktrees"]
-    assert ("none at risk" in text) is (not shown), text
+    assert (cid in text) is shown and "none at risk" not in text, text
 
 
 @needs_real
 def test_more_cases_than_the_text_shows_still_names_every_id(tmp_path, monkeypatch):
-    many = [case("WTA-WORK-STASH", f"/h/units/u{i}") for i in range(9)] + [case("WTA-WT-LOCKED", "/h/units/z")]
+    many = [case("WTA-WT-MISSING", f"/h/units/u{i}") for i in range(9)] + [case("WTA-WT-LOCKED", "/h/units/z")]
     report, text = _status(tmp_path, monkeypatch, {"*": _answer(doc("close-out", many))})
     assert len(report["worktrees"]["items"]) == 10
     assert "WTA-WT-LOCKED" in text, text
@@ -244,67 +249,45 @@ def test_more_cases_than_the_text_shows_still_names_every_id(tmp_path, monkeypat
 
 
 @needs_real
-def test_c3_status_runs_close_out_check_offline(tmp_path, monkeypatch):
+def test_c3_status_runs_close_out_without_yes_and_without_check(tmp_path, monkeypatch):
+    """MRC-50: close-out without --yes announces and deletes nothing; --check/--offline/--fast
+    are a usage error since MRC-49 (DEF-MRC49-003)."""
     report, text = _status(tmp_path, monkeypatch, {"*": _answer(doc("close-out"))})
     calls = [a for a in _argv_log(tmp_path) if a[0] == "close-out"]
     assert calls, _argv_log(tmp_path)
     for argv in calls:
-        assert "--check" in argv and "--offline" in argv, argv
+        assert not {"--check", "--offline", "--fast", "--yes", "--plan"} & set(argv), argv
 
 
 @needs_real
-def test_c3_detached_worktree_checks_are_offline_too(tmp_path, monkeypatch):
+def test_c3_each_project_worktree_is_announced_one_by_one(tmp_path, monkeypatch):
     listing = doc("list", result={"store": "/p/.git", "worktrees": [
         {"path": "/wts/d", "state": "present", "head": {"detached": True, "sha": "abc"}}]})
     _status(tmp_path, monkeypatch, {"list": _answer(listing), "*": _answer(doc("close-out"))}, git_project=True)
     calls = [a for a in _argv_log(tmp_path) if a[0] == "close-out"]
-    assert len(calls) == 2 and all("--offline" in a for a in calls), calls
+    assert len(calls) == 2 and ["close-out", "--worktree", "/wts/d"] in calls, calls
+    assert not any("--yes" in a or "--check" in a for a in calls), calls
 
 
-# --------------------------------------------------------------------------- C4: a pending journal
-
-
-@needs_real
-def test_c4_a_pending_journal_in_list_result_is_shown(tmp_path, monkeypatch):
-    """MRC-45's `list` reports a pending journal as result.journal, not as a case."""
-    listing = doc("list", result={"store": "/p/.git", "worktrees": [], "journal": {
-        "case": "WTA-OP-INTERRUPTED", "op": "remove", "argv": ["remove", "--checkout", "/wts/x"],
-        "since": "2026-12-13T00:00:00Z", "path": "/p/.git/wta/journal.json"}})
-    report, text = _status(tmp_path, monkeypatch, {"list": _answer(listing), "*": _answer(doc("close-out"))},
-                           git_project=True)
-    assert "WTA-OP-INTERRUPTED" in _shown(report)
-    assert "WTA-OP-INTERRUPTED /p/.git/wta/journal.json" in text and "remove --checkout /wts/x" in text
+# --------------------------------------------------------------------------- C5: project worktrees, dedup
 
 
 @needs_real
-def test_c4_a_pending_journal_named_by_list_is_shown(tmp_path, monkeypatch):
-    interrupted = case("WTA-OP-INTERRUPTED", "/p/.git", "`wta remove --checkout /wts/x` was interrupted")
-    listing = doc("list", [interrupted], result={"store": "/p/.git", "worktrees": []})
-    report, text = _status(tmp_path, monkeypatch, {"list": _answer(listing), "*": _answer(doc("close-out"))},
-                           git_project=True)
-    assert "WTA-OP-INTERRUPTED" in _shown(report)
-    assert "none at risk" not in text and "WTA-OP-INTERRUPTED /p/.git" in text
-
-
-# --------------------------------------------------------------------------- C5: detached worktrees, dedup
-
-
-@needs_real
-def test_c5_a_detached_worktree_shows_every_case_not_only_detached_commits(tmp_path, monkeypatch):
+def test_c5_a_project_worktree_shows_every_case_its_close_out_names(tmp_path, monkeypatch):
     listing = doc("list", result={"store": "/p/.git", "worktrees": [
         {"path": "/wts/d", "state": "present", "head": {"detached": True, "sha": "abc"}}]})
-    detached = doc("close-out", [case("WTA-WORK-UNTRACKED-FILE", "/wts/d", "notes.txt"),
-                                 case("WTA-WORK-STASH", "/wts/d", "stash@{0}")])
+    detached = doc("close-out", [case("WTA-WT-LOCKED", "/wts/d", "locked: on usb"),
+                                 case("WTA-WT-BRANCH-CHECKED-OUT", "/wts/d", "refs/heads/t")])
     report, text = _status(tmp_path, monkeypatch, {
         "list": _answer(listing), "close-out /wts/d": _answer(detached), "*": _answer(doc("close-out"))},
         git_project=True)
     shown = _shown(report)
-    assert "WTA-WORK-UNTRACKED-FILE" in shown and "WTA-WORK-STASH" in shown, report["worktrees"]
+    assert "WTA-WT-LOCKED" in shown and "WTA-WT-BRANCH-CHECKED-OUT" in shown, report["worktrees"]
 
 
 @needs_real
 def test_c5_entries_with_an_empty_subject_are_not_merged(tmp_path, monkeypatch):
-    two = [case("WTA-WORK-STASH", "", "stash@{0} in /h/units/a"), case("WTA-WORK-STASH", "", "stash@{0} in /h/units/b")]
+    two = [case("WTA-WT-LOCKED", "", "locked: /h/units/a"), case("WTA-WT-LOCKED", "", "locked: /h/units/b")]
     report, text = _status(tmp_path, monkeypatch, {"*": _answer(doc("close-out", two))})
     assert len(report["worktrees"]["items"]) == 2, report["worktrees"]
     assert "/h/units/a" in text and "/h/units/b" in text
@@ -408,9 +391,10 @@ def _tree(root: Path) -> dict:
 
 
 @needs_real
-def test_real_c2_c3_reviewer_repro1_unpushed_clone_shown_and_nothing_fetched(tmp_path, monkeypatch):
+def test_real_c2_c3_reviewer_repro1_unpushed_clone_nothing_fetched_nothing_deleted(tmp_path, monkeypatch):
     """repro1.sh on the real engine: a unit clone with an unpushed commit, and an upstream that has
-    a commit the clone lacks. Status names WORK-UNPUSHED-BRANCH and writes nothing (no fetch)."""
+    a commit the clone lacks. MRC-49's wta judges no work, so status names no WORK case (retired);
+    it still fetches nothing, writes nothing and deletes nothing (C3), and says no "at risk"."""
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
     monkeypatch.setenv("GIT_AUTHOR_NAME", "t")
     monkeypatch.setenv("GIT_AUTHOR_EMAIL", "t@t")
@@ -431,26 +415,7 @@ def test_real_c2_c3_reviewer_repro1_unpushed_clone_shown_and_nothing_fetched(tmp
     git("add", "l", cwd=foo); git("commit", "-qm", "local", cwd=foo)
     before = _tree(foo / ".git")
     report = status.collect(home.parent)
-    assert "WTA-WORK-UNPUSHED-BRANCH" in _shown(report), report["worktrees"]
-    assert "none at risk" not in status.render_text(report)
+    assert report["worktrees"]["error"] is None and report["worktrees"]["announces"], report["worktrees"]
+    assert "at risk" not in status.render_text(report)
     assert _tree(foo / ".git") == before, "status fetched or wrote into the clone (C3)"
-
-
-@needs_real
-def test_real_c4_a_planted_journal_reaches_status(tmp_path, monkeypatch):
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
-    home = _real_home(tmp_path)
-    project = home.parent
-    git("init", "-q", "-b", "main", cwd=project)
-    (project / ".gitignore").write_text(".skill-manager/\n")
-    git("add", ".gitignore", cwd=project)
-    git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "i", cwd=project)
-    (project / ".git" / "wta").mkdir()
-    (project / ".git" / "wta" / "journal.json").write_text(json.dumps(
-        {"verb": "remove", "argv": ["remove", "--checkout", str(tmp_path / "gone")], "pid": 1, "started": 0}) + "\n")
-    probe = subprocess.run([sys.executable, "-m", "wta", "list", "--store", str(project)], capture_output=True,
-                           text=True, env={**os.environ, "PYTHONPATH": str(REAL / "src")})
-    assert "WTA-OP-INTERRUPTED" in probe.stdout, probe.stdout  # MRC-45: list reports a pending journal
-    report = status.collect(project)
-    assert "WTA-OP-INTERRUPTED" in _shown(report), report["worktrees"]
-    assert (project / ".git" / "wta" / "journal.json").exists(), "status finished or removed the journal"
+    assert (foo / "l").read_text() == "l", "status deleted nothing"

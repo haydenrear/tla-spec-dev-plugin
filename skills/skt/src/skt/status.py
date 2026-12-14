@@ -39,7 +39,12 @@ from . import wta as wta_mod
 # session's home, as skt.wta reports it. MRC-46 widened what it holds (every
 # case the catalog does not rate harmless, and typed SKM-WTA-* client cases in
 # `error_cases`) without changing its keys, so the version stays 6.
-SCHEMA_VERSION = 6
+# 7: MRC-50. wta judges no work since MRC-49: `worktrees` gained `information`
+# (git's own status lines from wta's announcements, never "at risk"),
+# `announces` and `not_checked` (SKT_STATUS_WTA=off, or a wta older than
+# announce-then-confirm), and lost `advisories` and `fast` (MRC-47's
+# `close-out --check --fast`, now a usage error).
+SCHEMA_VERSION = 7
 MAX_TEXT_UNITS = 15
 # `MAX_TEXT_UNITS`' rule applied to the new dimension: the startup report is
 # injected into every session, so the artifact line names a few and counts
@@ -520,16 +525,18 @@ def collect(start: str | Path = ".") -> dict:
 
 
 def _worktrees(home: Path) -> dict | None:
-    """What the home's wta names at risk in the home, asked read-only and offline (MRC-33, MRC-46).
+    """What the home's wta names in the home, and git's lines from its announcements (MRC-33, MRC-46, MRC-50).
 
     Unlike the rest of this report it spawns wta: the checks are the engine's
     and skt does not re-implement them. ``SKT_STATUS_WTA=off`` skips it (the
-    report then carries ``worktrees: null``); every wta call shares one time
+    report then carries ``worktrees: {"not_checked": ...}`` and says so); every wta call shares one time
     budget (``SKT_STATUS_WTA_BUDGET``), and nothing it raises reaches the
     rest of the report (step-2 review C1).
     """
     if os.environ.get("SKT_STATUS_WTA", "").lower() in ("off", "0", "no", "false"):
-        return None
+        # Said, not dropped (step-2d): the line reads "not checked", never silence.
+        return {"wta": None, "not_checked": f"SKT_STATUS_WTA={os.environ['SKT_STATUS_WTA']}", "items": [],
+                "error_cases": []}
     try:
         return wta_mod.risky_worktrees(home)
     except Exception as exc:  # noqa: BLE001 -- status renders whatever the wta block does (C1)
