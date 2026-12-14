@@ -172,8 +172,14 @@ R2E-C2, C3, C4, C7):
   the protocol. In `skt status` such a close-out is a case, and the information
   line says `not known`, never "nothing a close-out would delete".
 
-A worktree whose `state` is neither `present` nor `missing` is shown with the
-state wta gave it.
+A worktree whose `state` is `foreign` (MRC-51: the directory at its path is no
+longer that worktree) is shown as such: its directory is kept and only the
+registration goes. Any other unfamiliar state is shown as wta gave it. A `kept`
+row for a directory, worktree or home (MRC-51) names its kind and path, e.g.
+`kept      home /h/child-home — a nested home, close it out first`; a kept
+branch shows its ref and tip as before. After `--yes --plan`, `WTA-WT-KEPT`
+(warning, exit 0) says a worktree's directory was kept because it was no longer
+that worktree; skt prints it like `WTA-BRANCH-KEPT`.
 
 `skt wta explain SKM-WTA-<...>` explains a client case. Each client case's
 remedy is skt's: the catalog's per-client `skt` remedy where the home's wta

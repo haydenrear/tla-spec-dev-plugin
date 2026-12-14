@@ -637,7 +637,7 @@ def announcement_of(result: object, required: bool = False) -> dict | None:
                     "stores":      [path],
                     "records":     [{"store", "home_id"}],
                     "directories": [path]},
-         "kept": [{"store", "ref", "sha", "why"}], "notes": [text],
+         "kept": [{"store", "ref", "sha", "why", "kind"?}], "notes": [text],
          "warning": "<the owner's warning, verbatim>",
          "information": {"note": "<for information only ...>",
                          "worktrees": [{"path", "status": text, "unpushed": text}]},
@@ -704,8 +704,13 @@ def announcement_of(result: object, required: bool = False) -> dict | None:
     kept = []
     for k in _items_of(result.get("kept"), "kept"):
         k = _mapping(k, "a kept entry")
-        kept.append({"ref": str(k.get("ref") or ""), "sha": k.get("sha") if isinstance(k.get("sha"), str) else None,
-                     "why": str(k.get("why") or "")})
+        # MRC-51: a kept directory, worktree or home carries `ref` = its path, `sha` null and a
+        # `kind`; a kept branch has no kind. Both are read and shown (never DISAGREES).
+        for key in ("sha", "kind", "why"):
+            if k.get(key) is not None and not isinstance(k.get(key), str):
+                raise _Unreadable(f"has a kept entry whose {key} is {type(k.get(key)).__name__}, not text")
+        kept.append({"ref": _text(k.get("ref"), "a kept entry's ref"), "sha": k.get("sha") or None,
+                     "kind": k.get("kind") or None, "why": k.get("why") or ""})
     info = result.get("information")
     if info is None:
         raise _Unreadable("has no information (result.information): git's status lines are not optional")
@@ -790,7 +795,8 @@ def announcement_lines(verb: str, ann: dict, confirm: str, outcome: str = "annou
             f"wta {verb} {outcome}: nothing was deleted. The set is now this (a new plan):")
     out = [head]
     rows = ([("worktree", w["path"] + (" (missing)" if w["missing"] else "")
-              + (f" (state: {w['state']})" if w.get("state") else "")
+              + (" (foreign: no longer this worktree; its directory is kept, only the registration goes)"
+                 if w.get("state") == "foreign" else f" (state: {w['state']})" if w.get("state") else "")
               + (f" (locked: {w['locked']})" if w["locked"] else "")) for w in ann["worktrees"]]
             + [("branch", f"{b['ref']} at {b['sha']}" + (" (with its store)" if b["with_store"] else "")
                 + (f"  [{b['store']}]" if b["store"] else "")) for b in ann["branches"]]
@@ -798,7 +804,8 @@ def announcement_lines(verb: str, ann: dict, confirm: str, outcome: str = "annou
             + [("record", f"home {r['home_id']}" + (f"  [{r['store']}]" if r["store"] else "")) for r in ann["records"]]
             + [("directory", d) for d in ann["directories"]])
     out += [f"  {kind:<9} {what}" for kind, what in rows] or ["  (nothing: the set is empty)"]
-    out += [f"  {'kept':<9} {k['ref']}" + (f" at {k['sha']}" if k["sha"] else "") + (f" — {k['why']}" if k["why"] else "")
+    out += [f"  {'kept':<9} " + (f"{k['kind']} " if k.get("kind") else "") + k["ref"]
+            + (f" at {k['sha']}" if k["sha"] else "") + (f" — {k['why']}" if k["why"] else "")
             for k in ann["kept"]]
     out += [f"  {'note':<9} {n}" for n in ann["notes"]]
     out.append(f"WARNING: {ann['warning']}")

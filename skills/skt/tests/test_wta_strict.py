@@ -334,3 +334,150 @@ def test_q4_skt_help_names_the_alias_deprecated_and_ticket_lists_closeout(capfd)
     with pytest.raises(SystemExit):
         cli.main(["ticket", "--help"])
     assert "closeout" in capfd.readouterr().out
+
+
+# --------------------------------------------------------------------------- MRC-51's engine (real)
+#
+# MRC-51 (#561) added a warning case WTA-WT-KEPT, a worktree state `foreign`, and kept entries
+# for a directory, worktree or home ({"ref": <path>, "sha": null, "kind": ...}). The strict
+# readers accept and render them; these run the REAL engine.
+
+
+class _World:
+    """An upstream, a bare remote, homes under tmp; wta reached only through `skt wta`."""
+
+    def __init__(self, tmp: Path, monkeypatch, capfd, name="w"):
+        self.tmp, self.mp, self.capfd = tmp / name, monkeypatch, capfd
+        up = self.tmp / "upstream"
+        up.mkdir(parents=True)
+        _git("init", "-q", "-b", "main", cwd=up)
+        (up / "README.md").write_text("# repo\n")
+        _git("add", "-A", cwd=up)
+        _git("commit", "-qm", "A", cwd=up)
+        self.remote = self.tmp / "remote.git"
+        _git("clone", "-q", "--bare", str(up), str(self.remote), cwd=self.tmp)
+        self.store = self.tmp / "stores" / "repo.git"
+        self.project = self.tmp / "project"
+        (self.project / ".skill-manager" / "installed").mkdir(parents=True)
+
+    def home(self, hid):
+        return self.tmp / "homes" / hid
+
+    def wta(self, *argv):
+        rc, out, err = _passthrough(self.project, self.mp, self.capfd, [str(a) for a in argv])
+        return rc, (json.loads(out) if out.strip() else None), err
+
+    def add(self, hid, path=None, home=None, store=None):
+        home = home or self.home(hid)
+        path = path or home / "repos" / "repo"
+        rc, doc, err = self.wta("add", "--store", store or self.store, "--url", self.remote, "--home-id", hid,
+                                "--path", path, "--home", home)
+        assert rc == 0, (rc, err)
+        return path
+
+
+@pytest.fixture()
+def real_git(tmp_path, monkeypatch):
+    monkeypatch.setenv("SKT_WTA", str(REAL))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for k, v in (("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"),
+                 ("GIT_COMMITTER_EMAIL", "t@t")):
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("WTA_TEST_KILL_AFTER_RENAME", raising=False)
+
+
+def _run_confirm(w: _World, err: str):
+    argv = shlex.split(_confirm_line(err))
+    assert argv[:2] == ["skt", "wta"], argv
+    return w.wta(*argv[2:])
+
+
+@needs_real
+def test_mrc51_a_nested_child_home_is_kept_and_rendered_by_the_real_engine(tmp_path, monkeypatch, capfd, real_git):
+    w = _World(tmp_path, monkeypatch, capfd)
+    parent = w.home("P")
+    child = parent / "child-home"
+    w.add("P")
+    w.add("C", home=child)
+    (child / "repos" / "repo" / "child-work.txt").write_text("the child's\n")
+    rc, doc, err = w.wta("close-out", "--home", parent)
+    assert rc == 0 and doc["outcome"] == "announced", (rc, err)
+    kept = {k["ref"]: k for k in doc["result"]["kept"]}
+    assert kept[str(child)].get("kind") == "home" and kept[str(child)]["sha"] is None, kept
+    assert f"kept      home {child} — a nested home, close it out first" in err, err
+    assert "SKM-WTA" not in err, err
+    rc2, done, err2 = _run_confirm(w, err)
+    assert rc2 == 0 and done["outcome"] == "ok", (rc2, err2)
+    assert (child / "repos" / "repo" / "child-work.txt").read_text() == "the child's\n"
+
+
+@needs_real
+def test_mrc51_a_leftover_deleting_dir_is_announced_and_removed_through_skt(tmp_path, monkeypatch, capfd, real_git):
+    """R2E-E6: a kill between rename-aside and removal leaves `.<name>.wta-deleting-*`; the next
+    announcement names it and its confirm removes it."""
+    w = _World(tmp_path, monkeypatch, capfd)
+    w.add("A")
+    home = w.home("A")
+    (home / "big").write_bytes(b"0" * 100_000)
+    rc, doc, err = w.wta("close-out", "--home", home)
+    assert rc == 0, err
+    monkeypatch.setenv("WTA_TEST_KILL_AFTER_RENAME", "0")
+    rc_k, _doc, err_k = _run_confirm(w, err)
+    monkeypatch.delenv("WTA_TEST_KILL_AFTER_RENAME")
+    assert rc_k == 21 and "SKM-WTA-CRASHED" in err_k, (rc_k, err_k)
+    left = [p for d in (w.store.parent, home.parent, home / "repos") if d.is_dir() for p in d.iterdir()
+            if ".wta-deleting-" in p.name]
+    assert left, "the kill left nothing aside"
+    rc2, again, err2 = w.wta("close-out", "--home", home)
+    assert rc2 == 0 and again["outcome"] == "announced", (rc2, err2)
+    assert any(".wta-deleting-" in d or any(str(x).startswith(d + "/") for x in left)
+               for d in again["result"]["delete"]["directories"]), again["result"]["delete"]
+    rc3, done, err3 = _run_confirm(w, err2)
+    assert rc3 == 0 and done["outcome"] == "ok", (rc3, err3)
+    assert not [p for d in (w.store.parent, home.parent) if d.is_dir() for p in d.iterdir()
+                if ".wta-deleting-" in p.name]
+
+
+@needs_real
+def test_mrc51_a_foreign_worktree_is_rendered_and_wt_kept_is_reported(tmp_path, monkeypatch, capfd, real_git):
+    """R2E-E1: A's stale path reused by another store's worktree. The new plan (PLAN-CHANGED) shows
+    the state `foreign` and keeps the directory; its confirm completes ok with WTA-WT-KEPT."""
+    import shutil
+
+    w = _World(tmp_path, monkeypatch, capfd)
+    p = w.add("A")
+    shutil.rmtree(p)
+    rc, ann, err = w.wta("remove", "--store", w.store, "--home-id", "A")
+    assert rc == 0 and ann["result"]["delete"]["worktrees"][0]["state"] == "missing", err
+    w2 = _World(tmp_path, monkeypatch, capfd, name="w2")
+    w2.add("B", path=p, home=w.home("B"))
+    (p / "b.txt").write_text("B's work\n")
+    rc2, changed, err2 = _run_confirm(w, err)
+    assert rc2 == 20 and changed["cases"][0]["id"] == "WTA-PLAN-CHANGED", (rc2, err2)
+    assert f"worktree  {p} (foreign: no longer this worktree" in err2, err2
+    assert f"kept      directory {p}" in err2, err2
+    assert "SKM-WTA" not in err2, err2
+    rc3, done, err3 = _run_confirm(w, err2)
+    assert rc3 == 0 and done["outcome"] == "ok", (rc3, err3)
+    assert f"reported WTA-WT-KEPT {p}" in err3, err3
+    assert (p / "b.txt").read_text() == "B's work\n"
+
+
+@needs_real
+def test_mrc51_wt_kept_on_an_announcement_is_printed(tmp_path, monkeypatch, capfd):
+    c = {c.id: c for c in _real_catalog().WtaCase}["WTA-WT-KEPT"]
+    d = _announcement()
+    d["cases"] = [{"id": c.id, "class": c.case_class.label, "severity": c.severity.label, "subject": "/w"}]
+    d["result"]["kept"].append({"store": "/s", "ref": "/w", "sha": None, "kind": "directory", "why": "foreign"})
+    project = _project(tmp_path, monkeypatch, _print(d))
+    rc, _out, err = _passthrough(project, monkeypatch, capfd, ["close-out", "--home", "/x"])
+    assert rc == 0 and "reported WTA-WT-KEPT /w" in err and "kept      directory /w — foreign" in err, (rc, err)
+
+
+@pytest.mark.parametrize("bad", [{"ref": None}, {"kind": 3}, {"sha": 1}])
+def test_mrc51_a_kept_entry_of_the_wrong_type_is_unreadable(bad):
+    result = _announcement()["result"]
+    result["kept"] = [dict({"store": "", "ref": "/h", "sha": None, "kind": "home", "why": "w"}, **bad)]
+    with pytest.raises(wta_mod._Unreadable):
+        wta_mod.announcement_of(result, required=True)
