@@ -16,9 +16,8 @@ fails on plugin 4e703ff7:
 * C7 -- skt's budget ran past its end when a child of wta left its process group.
 * nits -- duplicate keys, a float schema, ``skt wta explain SKM-WTA-*``, an unreadable journal.
 
-Tests marked ``pending_mrc47`` need MRC-47's engine half (``close-out --check --fast``,
-WTA-CACHE-NOT-JUDGED, per-client remedies in the catalog) and are skipped until the real
-catalog has it.
+Three tests use MRC-47's engine half (``close-out --check --fast``, WTA-CACHE-NOT-JUDGED,
+per-client remedies in the catalog); they were skipped until MRC-47 merged and now run.
 """
 
 from __future__ import annotations
@@ -66,15 +65,6 @@ needs_real = pytest.mark.skipif(REAL is None, reason="no skill-manager wta (set 
 
 def _real_catalog():
     return wta_mod.Wta(REAL.resolve(), "test").catalog() if REAL is not None else None
-
-
-def _has_mrc47() -> bool:
-    mod = _real_catalog()
-    return mod is not None and any(c.id == "WTA-CACHE-NOT-JUDGED" for c in mod.WtaCase)
-
-
-pending_mrc47 = pytest.mark.skipif(not _has_mrc47(), reason="pending MRC-47: the real catalog has no "
-                                   "WTA-CACHE-NOT-JUDGED / close-out --fast / per-client remedies yet")
 
 
 # --------------------------------------------------------------------------- a programmable fake wta
@@ -353,7 +343,6 @@ def test_c6_a_legacy_single_remedy_is_the_java_clients_and_not_used():
 
 
 @needs_real
-@pending_mrc47
 def test_c6_the_real_catalog_gives_skt_its_own_remedies():
     gen = wta_mod.catalog_client_cases(_real_catalog())
     assert gen and all(e["remedy"] for e in gen.values()), gen
@@ -434,7 +423,6 @@ def test_an_unreadable_journal_says_unreadable(tmp_path, monkeypatch):
 
 
 @needs_real
-@pending_mrc47
 def test_status_runs_close_out_check_fast(tmp_path, monkeypatch):
     log = tmp_path / "argv.log"
     code = (f"open({str(log)!r}, 'a').write(' '.join(argv) + '\\n')\n" + _print(_doc()))
@@ -445,7 +433,6 @@ def test_status_runs_close_out_check_fast(tmp_path, monkeypatch):
 
 
 @needs_real
-@pending_mrc47
 def test_cache_not_judged_is_an_advisory_line_not_a_risk(tmp_path, monkeypatch):
     c = {c.id: c for c in _real_catalog().WtaCase}["WTA-CACHE-NOT-JUDGED"]
     case = {"id": c.id, "class": c.case_class.label, "severity": c.severity.label, "title": c.title,
@@ -461,3 +448,35 @@ def test_cache_not_judged_is_an_advisory_line_not_a_risk(tmp_path, monkeypatch):
 def test_status_uses_fast_only_when_the_catalog_has_it():
     assert "--fast" not in wta_mod._close_out_check("/h", fast=False)
     assert wta_mod._close_out_check("/h", fast=True)[:3] == ["close-out", "--check", "--fast"]
+
+
+# --------------------------------------------------------------------------- DEF-MRC47-004: STEP-FAILED, INTERRUPTED
+
+
+def _real_case(cid, subject="/h", detail="d"):
+    c = {c.id: c for c in _real_catalog().WtaCase}[cid]
+    return {"id": c.id, "class": c.case_class.label, "severity": c.severity.label, "title": c.title,
+            "subject": subject, "detail": detail, "remedy": c.remedy}
+
+
+@needs_real
+def test_a_failed_step_is_never_a_clean_close_out(tmp_path, monkeypatch, capfd):
+    """DEF-MRC47-004: a journaled close-out whose step failed is WTA-OP-STEP-FAILED (exit 21);
+    status says wta could not answer, and `skt wta` keeps exit 21 and the case."""
+    d = _doc(outcome="error", cases=[_real_case("WTA-OP-STEP-FAILED", detail="the home move failed")])
+    project = _project(tmp_path, monkeypatch, _print(d))
+    report, text = _status_text(project)
+    shown = _worktrees_lines(text)
+    assert "none at risk" not in shown and "WTA-OP-STEP-FAILED" in shown, shown
+    rc, out, err = _passthrough(project, monkeypatch, capfd, ["close-out", "--home", str(project)])
+    assert rc == 21 and json.loads(out)["cases"][0]["id"] == "WTA-OP-STEP-FAILED", (rc, out, err)
+
+
+@needs_real
+def test_an_interrupted_operation_is_shown_as_at_risk(tmp_path, monkeypatch):
+    """DEF-MRC47-004: WTA-OP-INTERRUPTED in an ok close-out is shown, not dropped as harmless."""
+    d = _doc(cases=[_real_case("WTA-OP-INTERRUPTED", detail="a close-out was resumed")])
+    project = _project(tmp_path, monkeypatch, _print(d))
+    report, text = _status_text(project)
+    shown = _worktrees_lines(text)
+    assert "none at risk" not in shown and "WTA-OP-INTERRUPTED" in shown, shown
