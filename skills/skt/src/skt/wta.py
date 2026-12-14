@@ -115,12 +115,12 @@ CLIENT_CASES: dict[str, tuple[str, str]] = {
 # that dropped every case it did not name. Instead, a case is shown unless the
 # catalog itself says it is harmless:
 #   * every case of an outcome that is not ok is shown;
-#   * every case whose area is WORK, WT, REPO, REF or REC is shown;
+#   * every case whose area is WT, REPO, REF or REC is shown;
 #   * an id the catalog lacks is shown (SKM-WTA-UNKNOWN-CASE);
 #   * of the rest, only a warning or adopted case whose severity is
 #     confusing or refuses-valid-use -- the engine completed and nothing is at
 #     risk -- is dropped.
-SHOWN_AREAS = ("WORK", "WT", "REPO", "REF", "REC")
+SHOWN_AREAS = ("WT", "REPO", "REF", "REC")
 HARMLESS_CLASSES = ("warning", "adopted")
 HARMLESS_SEVERITIES = ("confusing", "refuses-valid-use")
 
@@ -141,11 +141,6 @@ OUTCOME_EXIT["announced"] = 0
 # How strong an outcome is: a document's outcome may not be weaker than its known
 # cases make it (an unknown case may make it stronger).
 OUTCOME_RANK = {"ok": 0, "announced": 0, "error": 1, "refused": 2}
-
-# Cases status reports as an advisory line, never as a risk: the engine says
-# what it did NOT judge (MRC-47: `close-out --check --fast` skips the shared
-# cache). Only on an ok outcome, and only as the catalog's warning (R2D-C2).
-ADVISORY_CASES = ("WTA-CACHE-NOT-JUDGED",)
 
 # The passthrough's deadline (R2D-C3): `skt wta <verb>` waits at most this long,
 # then kills wta's whole process group. $SKT_WTA_TIMEOUT overrides it. After wta
@@ -582,62 +577,92 @@ def _strs(value: object, what: str) -> list[str]:
 
 
 def announcement_of(result: object, required: bool = False) -> dict | None:
-    """The announcement a result carries (design §2.1), normalized; None when it carries none.
+    """The announcement a result carries, normalized; None when it carries none.
 
-    Read from ``result`` itself or from ``result.plan`` when it is an object::
+    MRC-49's engine shape (``wta/src/wta/plan.py`` ``announcement``; PR #557), read
+    strictly -- the same reader as Java's ``WtaAnnouncement``::
 
-        {"digest": "<plan digest>",
-         "delete": {"worktrees": [path], "branches": [{"ref", "sha"}], "stores": [path], "files": [path]},
-         "kept": [{"subject", "why"}],                       # optional
+        {"plan": "<digest: the value of --plan>",
+         "delete": {"worktrees":   [{"path", "state", "locked", ...}],
+                    "branches":    [{"store", "ref", "sha", "with_store"}],
+                    "stores":      [path],
+                    "records":     [{"store", "home_id"}],
+                    "directories": [path]},
+         "kept": [{"store", "ref", "sha", "why"}], "notes": [text],
          "warning": "<the owner's warning, verbatim>",
-         "information": [{"worktree", "status": [line], "unpushed": [line] | null, "upstream"}]}  # optional
+         "information": {"note": "<for information only ...>",
+                         "worktrees": [{"path", "status": text, "unpushed": text}]},
+         "confirm": ..., "text": ...}
 
-    ``digest`` may also be given as ``plan: "<digest>"``, and ``delete`` as
-    ``deletion_set``. ``required`` makes a missing announcement :class:`_Unreadable`
-    (an ``announced`` outcome without one is not a complete answer).
+    ``plan``, ``delete`` and ``warning`` are required; ``information`` must be an
+    object. WTA-PLAN-CHANGED carries the NEW announcement in the same keys.
+    ``required`` makes a missing announcement :class:`_Unreadable` (an
+    ``announced`` outcome without one is not a complete answer).
     """
     if not isinstance(result, dict):
         if required:
             raise _Unreadable("has no result object")
         return None
-    plan = result.get("plan")
-    base = {**plan, **{k: v for k, v in result.items() if k != "plan"}} if isinstance(plan, dict) else result
-    digest = base.get("digest") or (plan if isinstance(plan, str) else None)
-    delete = base.get("delete", base.get("deletion_set"))
-    if digest is None and delete is None and not required:
+    delete = result.get("delete")
+    if delete is None and not required:
         return None
-    if not isinstance(digest, str) or not digest:
-        raise _Unreadable("has no plan digest (result.digest)")
+    plan = result.get("plan")
+    if not isinstance(plan, str) or not plan:
+        raise _Unreadable("has no plan digest (result.plan)")
     if not isinstance(delete, dict):
         raise _Unreadable("has no deletion set (result.delete)" if delete is None
                           else f"has a deletion set that is {type(delete).__name__}, not an object")
-    warning = base.get("warning")
+    warning = result.get("warning")
     if not isinstance(warning, str) or not warning.strip():
         raise _Unreadable("has no warning (result.warning)")
+    worktrees = []
+    for w in _items_of(delete.get("worktrees"), "delete.worktrees"):
+        if isinstance(w, str):
+            w = {"path": w}
+        w = _mapping(w, "a worktree to delete")
+        worktrees.append({"path": _text(w.get("path"), "a worktree's path"), "missing": w.get("state") == "missing",
+                          "locked": w.get("locked") if isinstance(w.get("locked"), str) and w.get("locked") else None})
     branches = []
     for b in _items_of(delete.get("branches"), "delete.branches"):
         b = _mapping(b, "a branch to delete")
-        ref = _text(b.get("ref") or b.get("branch") or b.get("name"), "a branch's ref")
-        sha = _text(b.get("sha") or b.get("tip"), f"{ref}: its tip")
-        branches.append((ref, sha))
+        ref = _text(b.get("ref"), "a branch's ref")
+        branches.append({"ref": ref, "sha": _text(b.get("sha"), f"{ref}: its tip"),
+                         "store": b.get("store") if isinstance(b.get("store"), str) else None,
+                         "with_store": bool(b.get("with_store"))})
+    records = []
+    for r in _items_of(delete.get("records"), "delete.records"):
+        r = _mapping(r, "a record to delete")
+        records.append({"home_id": _text(r.get("home_id"), "a record's home_id"),
+                        "store": r.get("store") if isinstance(r.get("store"), str) else None})
     kept = []
-    for k in _items_of(base.get("kept"), "kept"):
+    for k in _items_of(result.get("kept"), "kept"):
         k = _mapping(k, "a kept entry")
-        kept.append((str(k.get("subject") or k.get("ref") or k.get("path") or ""), str(k.get("why") or "")))
+        kept.append({"ref": str(k.get("ref") or ""), "sha": k.get("sha") if isinstance(k.get("sha"), str) else None,
+                     "why": str(k.get("why") or "")})
+    info = result.get("information")
+    note = None
     information = []
-    for i in _items_of(base.get("information"), "information"):
-        i = _mapping(i, "an information entry")
-        unpushed = i.get("unpushed")
-        information.append({
-            "worktree": _text(i.get("worktree") or i.get("path"), "an information entry's worktree"),
-            "status": [str(x) for x in _items_of(i.get("status"), "information.status")],
-            "unpushed": None if unpushed is None else [str(x) for x in _items_of(unpushed, "information.unpushed")],
-            "upstream": i.get("upstream") if isinstance(i.get("upstream"), str) else None,
-        })
-    return {"digest": digest, "worktrees": _strs(delete.get("worktrees"), "delete.worktrees"),
-            "branches": branches, "stores": _strs(delete.get("stores"), "delete.stores"),
-            "files": _strs(delete.get("files"), "delete.files"), "kept": kept, "warning": warning.strip(),
-            "information": information}
+    if info is not None:
+        info = _mapping(info, "result.information")
+        note = info.get("note") if isinstance(info.get("note"), str) and info.get("note") else None
+        for i in _items_of(info.get("worktrees"), "information.worktrees"):
+            i = _mapping(i, "an information entry")
+            information.append({"path": _text(i.get("path"), "an information entry's path"),
+                                "status": _git_lines(i.get("status")), "unpushed": _git_lines(i.get("unpushed"))})
+    return {"plan": plan, "worktrees": worktrees, "branches": branches,
+            "stores": _strs(delete.get("stores"), "delete.stores"), "records": records,
+            "directories": _strs(delete.get("directories"), "delete.directories"), "kept": kept,
+            "notes": [str(n) for n in _items_of(result.get("notes"), "notes")], "warning": warning.strip(),
+            "information_note": note, "information": information}
+
+
+def _git_lines(value: object) -> list[str]:
+    """git's output as wta passes it: one newline-joined string (a list is taken as lines too)."""
+    if isinstance(value, list):
+        return [str(x) for x in value]
+    if isinstance(value, str):
+        return [line for line in value.split("\n") if line.strip()]
+    return []
 
 
 def confirm_command(prefix: list[str], argv: list[str], digest: str) -> str:
@@ -663,31 +688,18 @@ def information_lines(info: list[dict], indent: str = "  ", limit: int | None = 
     """git's own status lines, per worktree, as wta reported them: never judged here."""
     out: list[str] = []
     for i in info:
-        upstream = i.get("upstream")
-        out.append(f"{indent}{i['worktree']}")
-        status_lines_ = i.get("status") or []
-        shown = status_lines_ if limit is None else status_lines_[:limit]
-        if status_lines_:
-            out.append(f"{indent}  git status --short:")
+        out.append(f"{indent}{i['path']}")
+        for label, lines, empty in (("git status --short", i.get("status") or [], "(clean)"),
+                                    ("git log --oneline @{u}..", i.get("unpushed") or [], "(none)")):
+            shown = lines if limit is None else lines[:limit]
+            out.append(f"{indent}  {label}:" + ("" if lines else f" {empty}"))
             out += [f"{indent}    {line}" for line in shown]
-            if len(shown) < len(status_lines_):
-                out.append(f"{indent}    … +{len(status_lines_) - len(shown)} more")
-        else:
-            out.append(f"{indent}  git status --short: (nothing)")
-        if i.get("unpushed") is None:
-            out.append(f"{indent}  git log @{{u}}..: no upstream")
-        else:
-            commits = i["unpushed"]
-            label = f"git log --oneline @{{u}}.. ({upstream})" if upstream else "git log --oneline @{u}.."
-            if not commits:
-                out.append(f"{indent}  {label}: (nothing)")
-            else:
-                out.append(f"{indent}  {label}:")
-                shown_c = commits if limit is None else commits[:limit]
-                out += [f"{indent}    {c}" for c in shown_c]
-                if len(shown_c) < len(commits):
-                    out.append(f"{indent}    … +{len(commits) - len(shown_c)} more")
+            if len(shown) < len(lines):
+                out.append(f"{indent}    … +{len(lines) - len(shown)} more")
     return out
+
+
+INFORMATION_HEAD = "For information only, not a guarantee -- git's own status, which wta did not judge:"
 
 
 def announcement_lines(verb: str, ann: dict, confirm: str, outcome: str = "announced") -> list[str]:
@@ -696,13 +708,20 @@ def announcement_lines(verb: str, ann: dict, confirm: str, outcome: str = "annou
             if outcome == "announced" else
             f"wta {verb} {outcome}: nothing was deleted. The set is now this (a new plan):")
     out = [head]
-    rows = ([("worktree", w) for w in ann["worktrees"]] + [("branch", f"{r} at {sha}") for r, sha in ann["branches"]]
-            + [("store", s) for s in ann["stores"]] + [("file", f) for f in ann["files"]])
+    rows = ([("worktree", w["path"] + (" (missing)" if w["missing"] else "")
+              + (f" (locked: {w['locked']})" if w["locked"] else "")) for w in ann["worktrees"]]
+            + [("branch", f"{b['ref']} at {b['sha']}" + (" (with its store)" if b["with_store"] else "")
+                + (f"  [{b['store']}]" if b["store"] else "")) for b in ann["branches"]]
+            + [("store", s) for s in ann["stores"]]
+            + [("record", f"home {r['home_id']}" + (f"  [{r['store']}]" if r["store"] else "")) for r in ann["records"]]
+            + [("directory", d) for d in ann["directories"]])
     out += [f"  {kind:<9} {what}" for kind, what in rows] or ["  (nothing: the set is empty)"]
-    out += [f"  {'kept':<9} {subject}" + (f" — {why}" if why else "") for subject, why in ann["kept"]]
+    out += [f"  {'kept':<9} {k['ref']}" + (f" at {k['sha']}" if k["sha"] else "") + (f" — {k['why']}" if k["why"] else "")
+            for k in ann["kept"]]
+    out += [f"  {'note':<9} {n}" for n in ann["notes"]]
     out.append(f"WARNING: {ann['warning']}")
     if ann["information"]:
-        out.append("For information only, not a guarantee -- git's own status, which wta did not judge:")
+        out.append(ann.get("information_note") or INFORMATION_HEAD)
         out += information_lines(ann["information"])
     out.append("To delete exactly this set, run:")
     out.append(f"  {confirm}")
@@ -953,13 +972,21 @@ def passthrough(argv: list[str], start: str | Path = ".", prefix: tuple[str, ...
     sys.stdout.flush()
     for case in unknown_cases(doc, catalog):
         _say_unknown(case, clients)
+    if doc["outcome"] == "ok":
+        # A warning on a completed verb is reported, not a failure: WTA-BRANCH-KEPT (a
+        # branch moved after the announce and was kept) leaves the exit 0 (MRC-50).
+        for case in doc.get("cases") or []:
+            if isinstance(case, dict) and case.get("id") in catalog:
+                subject = f" {case['subject']}" if case.get("subject") else ""
+                detail = f" — {case['detail']}" if case.get("detail") else ""
+                print(f"wta {verb} reported {case['id']}{subject}{detail}", file=sys.stderr)
     try:
         ann = announcement_of(doc["result"])
     except _Unreadable as exc:  # only an announced outcome must carry one; decode checked that
         ann = None
         print(f"skt wta: the {doc['outcome']} answer carries an announcement skt cannot read: {exc}", file=sys.stderr)
     if ann is not None:
-        confirm = confirm_command(list(prefix), argv, ann["digest"])
+        confirm = confirm_command(list(prefix), argv, ann["plan"])
         for line in announcement_lines(doc["verb"], ann, confirm, doc["outcome"]):
             print(line, file=sys.stderr)
     return exit_code_for(doc, catalog)
@@ -1144,7 +1171,7 @@ def _text(value: object, what: str) -> str:
 
 
 def _area(case_id: str) -> str:
-    """``WTA-WORK-STASH`` -> ``WORK``: the area a case id names."""
+    """``WTA-WT-LOCKED`` -> ``WT``: the area a case id names."""
     parts = case_id.split("-")
     return parts[1] if len(parts) > 2 and parts[0] == "WTA" else ""
 
@@ -1157,7 +1184,6 @@ class _Probe:
     items: list[dict]
     error_cases: list[dict]
     client: dict[str, dict] | None = None  # the catalog's client cases, when it has them
-    advisories: list[dict] | None = None  # what the engine says it did not judge (MRC-47)
     information: list[dict] | None = None  # git's own status lines from announcements (MRC-50)
 
     def remedy(self, case_id: str, **fill: str) -> str:
@@ -1178,17 +1204,6 @@ class _Probe:
         klass, _remedy, severity = known
         return not (klass in HARMLESS_CLASSES and severity in HARMLESS_SEVERITIES)
 
-    def advisory(self, case_id: str, case: dict, outcome: object) -> bool:
-        """A case that says what the engine did not judge: an advisory line, not a risk.
-
-        Only on an ok outcome, and only as the catalog's warning (R2D-C2): the same
-        id on a refused or error answer -- or one whose class contradicts the
-        catalog, which decode already refused -- is reported like any case.
-        """
-        known = self.catalog.get(case_id)
-        return (outcome == "ok" and case_id in ADVISORY_CASES and known is not None and known[0] == "warning"
-                and case.get("class") == "warning")
-
     def classify(self, doc: dict, source: str) -> None:
         """Sort one document's cases into at-risk items and could-not-answer error cases.
 
@@ -1198,7 +1213,7 @@ class _Probe:
         * an ``error``-class case, or a refusal the catalog rates
           ``refuses-valid-use``/``confusing`` (USAGE-INVALID, NOT-INSTALLED, ...: the
           check did not run) -- an error case: wta could not answer;
-        * every other case -- at risk.
+        * every other case -- a case named (wta judges no work: never a risk verdict, MRC-50).
 
         A non-ok outcome with no case at all is SKM-WTA-DISAGREES.
         """
@@ -1209,12 +1224,6 @@ class _Probe:
             cid = c.get("id")
             if not isinstance(cid, str) or not cid:
                 raise _Unreadable(f"wta {source}: a case has no id")
-            if self.advisory(cid, c, outcome):
-                if self.advisories is None:
-                    self.advisories = []
-                self.advisories.append({"case": cid, "subject": str(c.get("subject") or ""),
-                                        "detail": str(c.get("detail") or ""), "source": source})
-                continue
             if not self.shown(cid, outcome):
                 continue
             known = self.catalog.get(cid)
@@ -1253,42 +1262,34 @@ def status_budget() -> float:
     return _seconds("SKT_STATUS_WTA_BUDGET", STATUS_BUDGET)
 
 
-def _close_out_check(target: str, fast: bool = False) -> list[str]:
-    """The read-only, offline close-out status runs (MRC-46, R2B-C3): no ls-remote, no fetch.
-
-    ``fast`` (MRC-47's ``--fast``, which implies ``--offline``) skips judging the
-    shared cache and says so with WTA-CACHE-NOT-JUDGED; ``--offline`` is kept so
-    the call says what it relies on.
-    """
-    return ["close-out", "--check", *(["--fast"] if fast else []), "--offline", "--home", target]
-
-
 def risky_worktrees(home: Path, budget: float | None = None) -> dict:
-    """Ask the home's wta what in the session's home is at risk, and say all of it.
+    """Ask the home's wta what a close-out would delete, and show git's status lines as information.
 
-    READ-ONLY AND OFFLINE (step-2 review C4; step-2b R2B-C3): only verbs that
-    take no lock, write nothing and reach no network are run --
+    MRC-49's wta judges no work: a destructive verb run without ``--yes --plan``
+    deletes nothing and ANNOUNCES the set, with git's own ``status --short`` and
+    ``log --oneline @{u}..`` per worktree. Status runs only calls that delete
+    nothing and take no lock (design announce-then-delete §3, `skt status` row):
 
-    * ``wta close-out --check --offline --home <home>`` -- every checkout and
-      file inside the home. ``--offline`` (MRC-45) runs no ls-remote and no
-      fetch: a commit local data cannot prove published counts as at risk.
+    * ``wta close-out --home <home>`` -- the session's home, announced;
     * ``wta list --store <project>`` when the home sits in a git checkout
       (``<repo>/.skill-manager``): the project repository's worktrees --
-      missing, locked, unreadable refs and records, and a pending journal
-      (WTA-OP-INTERRUPTED, R2B-C4). For a detached one,
-      ``close-out --check --offline --home <that worktree>``, every case of
-      it (R2B-C5).
+      missing, locked, unreadable refs and records -- then
+      ``close-out --worktree <path>`` for each one but the main checkout,
+      announced.
+
+    git's lines are ``information``, never "at risk". A wta whose catalog lacks
+    WTA-PLAN-REQUIRED predates announce-then-confirm: status does not run its
+    close-out at all (``not_checked``), since without ``--check`` -- which
+    MRC-49 made a usage error (DEF-MRC49-003) -- an older close-out acts.
 
     Every case is filtered by :meth:`_Probe.shown` -- not an allow-list of
     risky ids (R2B-C1/C2) -- and reported with its remedy. ``move-detect`` is
-    NOT run: it takes wta's store lock. A missing registration is reported as
-    WTA-WT-MISSING, whose remedy is move-detect.
+    NOT run: it takes wta's store lock.
 
-    Every call shares ONE budget (:func:`status_budget`): the first two run
-    concurrently, the detached checks after them, each with whatever time is
-    left. A call that gives no outcome -- not started, timed out, crashed,
-    not JSON, a contradicting document -- is a typed client case
-    (``SKM-WTA-*``, R2B-C11) in ``error_cases``; ``error`` joins their details.
+    Every call shares ONE budget (:func:`status_budget`). A call that gives no
+    outcome -- not started, timed out, crashed, not JSON, a contradicting
+    document -- is a typed client case (``SKM-WTA-*``, R2B-C11) in
+    ``error_cases``; ``error`` joins their details.
     """
     try:
         wta = locate(home)
@@ -1310,20 +1311,20 @@ def risky_worktrees(home: Path, budget: float | None = None) -> dict:
         return {"wta": str(wta.root), "error": f"usage: {exc}", "usage_error": str(exc), "items": [],
                 "error_cases": []}
     meaning = {cid: (k[0], k[2]) for cid, k in catalog.items()}
-    # MRC-50: a wta of announce-then-confirm (its catalog has WTA-PLAN-REQUIRED)
-    # judges nothing: status asks it to ANNOUNCE (close-out without --yes deletes
-    # nothing) and shows git's own status lines as information, never "at risk".
-    announces = "WTA-PLAN-REQUIRED" in catalog
-    # MRC-47's fast check, where this home's wta has it (its catalog names the
-    # case the fast check reports); an older wta gets the full offline check.
-    fast = not announces and any(cid in catalog for cid in ADVISORY_CASES)
+    # MRC-50: only a wta of announce-then-confirm (its catalog has WTA-PLAN-REQUIRED)
+    # is asked anything: its close-out without --yes deletes nothing. An older one's
+    # close-out acts, and its read-only --check is gone, so it is not run at all.
+    if "WTA-PLAN-REQUIRED" not in catalog:
+        return {"wta": str(wta.root), "error": None, "items": [], "error_cases": [],
+                "not_checked": "this home's wta predates announce-then-confirm (MRC-49), and status will not run "
+                               "an older close-out; re-pin skill-manager (skill-manager home shims)"}
     end = time.monotonic() + seconds
     probe = _Probe(catalog, [], [], client)
 
     def call(argv: list[str]) -> dict:
         doc = run_json(wta, argv, _deadline_left(end), meaning)
         if doc.get("timed_out") or ("skt_error" in doc and _deadline_left(end) <= 0):
-            what = " ".join(a for a in argv if a not in ("--check", "--offline", "--home", "--store"))
+            what = " ".join(a for a in argv if a not in ("--home", "--store", "--worktree"))
             return _failure("SKM-WTA-TIMEOUT", f"wta {what} not answered within the status budget of "
                             f"{seconds:g}s (SKT_STATUS_WTA_BUDGET)", timed_out=True)
         return doc
@@ -1333,16 +1334,16 @@ def risky_worktrees(home: Path, budget: float | None = None) -> dict:
     # costly one -- it judges every file and checkout of the home) runs while
     # the project's list and then its detached checks run beside it, so it
     # cannot eat the budget the cheap calls need.
-    home_argv = ["close-out", "--home", str(home)] if announces else _close_out_check(str(home), fast)
+    home_argv = ["close-out", "--home", str(home)]
     with ThreadPoolExecutor(max_workers=5) as pool:
         home_co = pool.submit(call, home_argv)
         if (project / ".git").exists():
             try:
-                _read_list(call(["list", "--store", str(project)]), project, probe, call, pool, fast, announces)
+                _read_list(call(["list", "--store", str(project)]), project, probe, call, pool)
             except _Unreadable as exc:
                 probe.fail("SKM-WTA-DISAGREES", f"wta list answered a document skt cannot read: {exc}", "list")
         co = home_co.result()
-    _take(probe, co, "close-out" if announces else "close-out --check")
+    _take(probe, co, "close-out")
 
     seen: set[tuple[str, str, str, str]] = set()
     unique = []
@@ -1354,8 +1355,8 @@ def risky_worktrees(home: Path, budget: float | None = None) -> dict:
             unique.append(i)
     failures = [e["detail"] for e in probe.error_cases if e["case"].startswith("SKM-WTA-")]
     return {"wta": str(wta.root), "error": "; ".join(failures) or None, "items": unique,
-            "error_cases": probe.error_cases, "advisories": probe.advisories or [], "budget_s": seconds,
-            "fast": fast, "announces": announces, "information": probe.information or []}
+            "error_cases": probe.error_cases, "budget_s": seconds, "announces": True,
+            "information": probe.information or []}
 
 
 def _take(probe: _Probe, doc: dict, source: str) -> None:
@@ -1369,8 +1370,7 @@ def _take(probe: _Probe, doc: dict, source: str) -> None:
         probe.fail("SKM-WTA-DISAGREES", f"wta close-out answered a document skt cannot read: {exc}", source)
 
 
-def _read_list(doc: dict, project: Path, probe: _Probe, call, pool: ThreadPoolExecutor, fast: bool = False,
-               announces: bool = False) -> None:
+def _read_list(doc: dict, project: Path, probe: _Probe, call, pool: ThreadPoolExecutor) -> None:
     if "skt_error" in doc:
         probe.fail(doc.get("client_case") or "SKM-WTA-CRASHED", doc["skt_error"], "list")
         return
@@ -1379,12 +1379,8 @@ def _read_list(doc: dict, project: Path, probe: _Probe, call, pool: ThreadPoolEx
         raise _Unreadable("no result")
     result = _mapping(doc["result"], "result")
     store = str(result.get("store") or project)
-    # A pending journal is reported whatever the outcome: a refused list can
-    # carry one too (step-2d lower-severity item).
-    _read_journal(result, store, probe)
     if doc.get("outcome") != "ok":
         return
-    detached: list[str] = []
     others: list[str] = []
     for w in _items_of(result.get("worktrees"), "result.worktrees"):
         w = _mapping(w, "a worktree")
@@ -1400,8 +1396,6 @@ def _read_list(doc: dict, project: Path, probe: _Probe, call, pool: ThreadPoolEx
             probe.items.append({"case": "WTA-WT-MISSING", "subject": path,
                                 "detail": f"no directory at the recorded path (HEAD {name}); moved or deleted",
                                 "remedy": probe.remedy("WTA-WT-MISSING", **fill), "source": "list"})
-        elif head.get("detached"):
-            detached.append(path)
         if w.get("state") != "missing" and Path(path).resolve() != project.resolve():
             others.append(path)
         if head.get("cannot_say"):
@@ -1420,40 +1414,11 @@ def _read_list(doc: dict, project: Path, probe: _Probe, call, pool: ThreadPoolEx
             probe.items.append({"case": "WTA-REC-UNREADABLE", "subject": f"record {r.get('home_id') or '?'}",
                                 "detail": str(r.get("error") or ""),
                                 "remedy": probe.remedy("WTA-REC-UNREADABLE", store=store), "source": "list"})
-    if announces:
-        # Every project worktree but the main checkout, announced (deletes nothing):
-        # its git status lines are information (design §3, `skt status` row).
-        docs = list(pool.map(lambda p: call(["close-out", "--worktree", p]), others))
-        for path, co in zip(others, docs):
-            _take(probe, co, f"close-out --worktree {path}")
-        return
-    if detached:
-        docs = list(pool.map(lambda p: call(_close_out_check(p, fast)), detached))
-        for path, co in zip(detached, docs):
-            # Every case the detached worktree's close-out shows, not only
-            # DETACHED-COMMITS: a stash or an untracked file there is work too (R2B-C5).
-            _take(probe, co, f"close-out --check {path}")
-
-
-def _read_journal(result: dict, store: str, probe: _Probe) -> None:
-    # A pending journal (R2B-C4): MRC-45's `list` reports it as result.journal
-    # ({case: WTA-OP-INTERRUPTED, op, argv, since, path, ...}), not as a case.
-    journal = result.get("journal")
-    if journal is not None:
-        j = _mapping(journal, "result.journal")
-        cid = str(j.get("case") or "WTA-OP-INTERRUPTED")
-        argv = j.get("argv") if isinstance(j.get("argv"), list) else []
-        if j.get("unreadable"):
-            # Nit (step-2c): not "`wta ?` was interrupted" -- the journal cannot be read.
-            detail = f"a pending journal is unreadable: {j['unreadable']}"
-        else:
-            what = f"`wta {' '.join(str(a) for a in argv)}`" if argv else f"a `wta {j.get('op') or '?'}`"
-            since = f" since {j['since']}" if j.get("since") else ""
-            detail = f"{what} was interrupted{since}; its journal is pending"
-        probe.items.append({"case": cid, "subject": str(j.get("path") or store),
-                            "detail": detail,
-                            "remedy": probe.remedy(cid, store=store, checkout=str(j.get("checkout") or store)),
-                            "source": "list"})
+    # Every project worktree but the main checkout, announced (deletes nothing):
+    # its git status lines are information (design §3, `skt status` row).
+    docs = list(pool.map(lambda p: call(["close-out", "--worktree", p]), others))
+    for path, co in zip(others, docs):
+        _take(probe, co, f"close-out --worktree {path}")
 
 
 MAX_TEXT_RISKY = 6
@@ -1471,8 +1436,9 @@ def _more(entries: list[dict]) -> str:
 def status_lines(block: dict | None) -> list[str]:
     """The `skt status` lines for :func:`risky_worktrees`' block.
 
-    "none at risk" is said only when every call answered and nothing was
-    shown; anything else is printed with its case id and remedy.
+    git's lines from wta's announcements are information, never a verdict:
+    status never says "none at risk" (MRC-50). Every case is printed with its
+    id and remedy.
     """
     if block is None:
         return []
@@ -1489,16 +1455,11 @@ def status_lines(block: dict | None) -> list[str]:
     items = block.get("items") or []
     error_cases = block.get("error_cases") or []
     lines: list[str] = []
-    advisories = [f"  advisory: {a['case']} {a['subject']}" + (f" — {a['detail']}" if a.get("detail") else "")
-                  for a in block.get("advisories") or []]
-    if block.get("announces"):
-        lines += _information_block(block.get("information") or [])
-    elif not items and not error_cases and not block.get("error"):
-        return ["worktrees  none at risk (wta)", *[a.rstrip() for a in advisories]]
+    # wta judges no work (MRC-49): git's lines are information, and a case it names
+    # is a case, never a risk verdict -- status never says "none at risk" (MRC-50).
+    lines += _information_block(block.get("information") or [])
     if items:
-        # An announcing wta judges no work: what it names is a case, not a risk verdict (MRC-50).
-        noun = "case(s) named" if block.get("announces") else "at risk"
-        lines.append(f"worktrees  {len(items)} {noun} (wta) — explain any with: skt wta explain <case>")
+        lines.append(f"worktrees  {len(items)} case(s) named (wta) — explain any with: skt wta explain <case>")
     for i in items[:MAX_TEXT_RISKY]:
         detail = f" — {i['detail']}" if i.get("detail") else ""
         lines.append(f"  {i['case']} {i['subject']}{detail}".rstrip())
@@ -1520,7 +1481,6 @@ def status_lines(block: dict | None) -> list[str]:
             lines.append(_more(error_cases[MAX_TEXT_RISKY:]))
     elif block.get("error"):
         lines.append(f"worktrees  wta could not answer: {block['error']}")
-    lines += [a.rstrip() for a in advisories]
     return lines
 
 
@@ -1531,7 +1491,7 @@ def _information_block(info: list[dict]) -> list[str]:
     """git's own status lines per worktree, from wta's announcements: information, never a verdict (MRC-50)."""
     if not info:
         return ["worktrees  information: no worktree announced (nothing a close-out would delete)"]
-    busy = [i for i in info if i.get("status") or i.get("unpushed") or i.get("unpushed") is None]
+    busy = [i for i in info if i.get("status") or i.get("unpushed")]
     head = (f"worktrees  information only, not a guarantee (git's own status; wta judges nothing): "
             f"{len(info)} worktree(s)")
     if not busy:

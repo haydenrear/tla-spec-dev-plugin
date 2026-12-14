@@ -8,20 +8,21 @@ repros/clients/`` in skill-manager), each a regression test that fails on plugin
   catalog: an ok answer carrying an error case, an unknown id or a refusal exited 0.
 * R2D-C2 -- WTA-CACHE-NOT-JUDGED became an advisory by its id before the outcome was read,
   so a refused/error close-out whose only case it was said "none at risk"; an ok answer
-  whose case class contradicts the catalog was dropped as harmless.
+  whose case class contradicts the catalog was dropped as harmless. (MRC-49 retired that
+  case and MRC-50 deleted it with the advisory path; the tests now use a live warning case.)
 * R2D-C3 -- the passthrough had no process group and no deadline: a child of wta holding
   stdout hung skt after wta answered.
 * R2D-C6 -- ``result`` was checked only to be an object: a ``list`` answer with ``result: {}``
   examined no worktree and said "none at risk".
 * Lower severity -- skt printed wta's remedy for SKM-WTA-UNKNOWN-CASE instead of its re-pin
-  remedy; ``SKT_STATUS_WTA=off`` dropped the worktrees line silently; ``_read_list`` ignored
-  ``result.journal`` on a non-ok outcome.
+  remedy; ``SKT_STATUS_WTA=off`` dropped the worktrees line silently. (A third, the
+  journal on a non-ok ``list``, went with the journal: MRC-49 retired it.)
 
 ANNOUNCE (design ``results/epic-monorepo-cache/design/announce-then-delete.md`` §2.1, §7):
 an ``announced`` answer (exit 0) is rendered -- the deletion set, the warning, git's status
-lines as information, and the exact next command with ``--yes --plan <digest>`` -- and skt
-returns at once, never prompting. Tests that need MRC-49's catalog or engine are skipped
-until MRC-49 merges (``needs_mrc49``).
+lines as information, and the exact next command with ``--yes --plan <plan>`` -- and skt
+returns at once, never prompting. The announcement is in MRC-49's keys (PR #557): ``plan``,
+``delete.records`` and ``delete.directories``, and ``information`` as an object.
 """
 
 from __future__ import annotations
@@ -40,14 +41,6 @@ from test_wta_trust import (  # noqa: E402 -- the shared programmable fake wta
 
 from skt import status  # noqa: E402
 from skt import wta as wta_mod  # noqa: E402
-
-
-def _catalog_has(cid: str) -> bool:
-    return REAL is not None and any(c.id == cid for c in _real_catalog().WtaCase)
-
-
-needs_mrc49 = pytest.mark.skipif(not _catalog_has("WTA-PLAN-REQUIRED"),
-                                 reason="pending MRC-49: the catalog has no WTA-PLAN-REQUIRED / WTA-PLAN-CHANGED yet")
 
 
 def _first_of_class(label: str) -> dict:
@@ -122,10 +115,10 @@ def test_c1_decode_answer_applies_the_meaning_checks():
 
 @needs_real
 @pytest.mark.parametrize("outcome", ["error", "refused"])
-def test_c2_a_non_ok_close_out_whose_only_case_is_the_advisory_is_not_none_at_risk(tmp_path, monkeypatch, outcome):
-    """R2D-C2.sh, first two shapes."""
+def test_c2_a_non_ok_close_out_whose_only_case_is_a_warning_is_not_a_clean_bill(tmp_path, monkeypatch, outcome):
+    """R2D-C2.sh, first two shapes, with a live warning case in place of the deleted advisory."""
     klass = {"error": "warning", "refused": "refusal"}[outcome]
-    d = _doc(outcome=outcome, cases=[{"id": "WTA-CACHE-NOT-JUDGED", "class": klass}])
+    d = _doc(outcome=outcome, cases=[{"id": _first_of_class("warning")["id"], "class": klass}])
     project = _project(tmp_path, monkeypatch, _print(d))
     _report, text = _status_text(project)
     lines = _worktrees_lines(text)
@@ -273,43 +266,38 @@ def test_status_wta_off_says_not_checked(tmp_path, monkeypatch):
     assert "not checked" in lines and "SKT_STATUS_WTA" in lines, text
 
 
-@needs_real
-def test_read_list_reports_a_pending_journal_on_a_non_ok_outcome(tmp_path, monkeypatch):
-    refusal = _first_of_class("refusal")
-    code = ("import json\n"
-            "verb = [a for a in argv if not a.startswith('-')][0]\n"
-            "if verb == 'list':\n"
-            f"    print(json.dumps({{'wta':1,'verb':'list','outcome':'refused','exit_code':20,'cases':[{refusal!r}],"
-            "'result':{'store':'/s','journal':{'case':'WTA-OP-INTERRUPTED','op':'remove','argv':['remove','x'],"
-            "'path':'/s/wta-journal.json'}}}))\n"
-            "    rc = 20\n"
-            "else:\n"
-            "    print(json.dumps({'wta':1,'verb':verb,'outcome':'ok','exit_code':0,'cases':[],'result':{}}))\n")
-    project = _project(tmp_path, monkeypatch, code)
-    (project / ".git").mkdir()
-    _report, text = _status_text(project)
-    lines = _worktrees_lines(text)
-    assert "WTA-OP-INTERRUPTED" in lines and "/s/wta-journal.json" in lines, lines
-
-
 # --------------------------------------------------------------------------- announce (design §2.1, §7)
 
-DIGEST = "sha256:7d3c0ffee"
+DIGEST = "7d3c0ffee0123456"
 WARNING = ("This will permanently delete everything listed below. Nothing is kept and nothing can be restored. "
            "Any work you have not committed and pushed, or saved elsewhere, will be lost. wta does not check this "
            "for you.")
 
 
+NOTE = ("For information only, not a guarantee: git's own `status --short` and `log --oneline @{u}..` for each "
+        "worktree, printed for you to read. wta does not judge them.")
+
+
 def _announcement(verb="close-out", **over):
+    """An announcement in MRC-49's keys (wta/src/wta/plan.py ``announcement``)."""
     result = {
-        "digest": DIGEST,
-        "delete": {"worktrees": ["/h/skills/a"],
-                   "branches": [{"ref": "refs/heads/home/h1/main", "sha": "0123456789abcdef"}],
-                   "stores": ["/h/repos/a.git"], "files": ["/h/installed/a.json"]},
-        "kept": [{"subject": "refs/heads/home/h2/main", "why": "in use by /other/skills/a"}],
+        "verb": verb,
+        "plan": DIGEST,
+        "delete": {"worktrees": [{"path": "/h/skills/a", "store": "/h/repos/a.git", "id": "a", "main": False,
+                                  "state": "present", "locked": None, "branch": "refs/heads/home/h1/main"}],
+                   "branches": [{"store": "/h/repos/a.git", "ref": "refs/heads/home/h1/main",
+                                 "sha": "0123456789abcdef", "with_store": True}],
+                   "stores": ["/h/repos/a.git"],
+                   "records": [{"store": "/shared/repos/b.git", "home_id": "h1"}],
+                   "directories": ["/h"]},
+        "kept": [{"store": "/shared/repos/b.git", "ref": "refs/heads/home/h2/main", "sha": "fedcba9876543210",
+                  "why": "in use by /other/skills/a"}],
+        "notes": ["a note from the planner"],
         "warning": WARNING,
-        "information": [{"worktree": "/h/skills/a", "status": [" M SKILL.md", "?? notes.txt"],
-                         "unpushed": ["abc1234 wip"], "upstream": "origin/main"}],
+        "information": {"note": NOTE, "worktrees": [{"path": "/h/skills/a", "status": " M SKILL.md\n?? notes.txt",
+                                                     "unpushed": "abc1234 wip"}]},
+        "confirm": f"pass `--yes --plan {DIGEST}` to confirm you read what will be deleted",
+        "text": "(the engine's own text)",
     }
     result.update(over)
     return {"wta": 1, "verb": verb, "outcome": "announced", "exit_code": 0, "cases": [], "result": result}
@@ -322,8 +310,10 @@ def test_announce_passthrough_renders_and_returns_exit_0(tmp_path, monkeypatch, 
     rc, out, err = _passthrough(project, monkeypatch, capfd, ["close-out", "--home", str(project)])
     assert rc == 0, (rc, err)
     assert json.loads(out) == d, "stdout is wta's document, unchanged"
-    for s in ("/h/skills/a", "refs/heads/home/h1/main", "0123456789abcdef", "/h/repos/a.git", "/h/installed/a.json",
-              "in use by /other/skills/a", WARNING, " M SKILL.md", "?? notes.txt", "abc1234 wip", "not a guarantee"):
+    for s in ("/h/skills/a", "refs/heads/home/h1/main at 0123456789abcdef", "/h/repos/a.git", "record",
+              "home h1", "/shared/repos/b.git", "directory", "refs/heads/home/h2/main at fedcba9876543210",
+              "in use by /other/skills/a", "a note from the planner", WARNING, NOTE, " M SKILL.md", "?? notes.txt",
+              "abc1234 wip"):
         assert s in err, (s, err)
     last = err.strip().splitlines()[-1].strip()
     assert last == f"skt wta close-out --home {project} --yes --plan {DIGEST}", last
@@ -340,13 +330,23 @@ def test_announce_the_confirm_command_replaces_a_stale_yes_and_plan(tmp_path, mo
 
 
 @needs_real
-@pytest.mark.parametrize("drop", ["digest", "delete", "warning"])
-def test_announce_without_its_digest_set_or_warning_is_disagrees(tmp_path, monkeypatch, capfd, drop):
+@pytest.mark.parametrize("drop", ["plan", "delete", "warning"])
+def test_announce_without_its_plan_set_or_warning_is_disagrees(tmp_path, monkeypatch, capfd, drop):
     d = _announcement()
     del d["result"][drop]
     project = _project(tmp_path, monkeypatch, _print(d))
     rc, _out, err = _passthrough(project, monkeypatch, capfd, ["close-out", "--home", str(project)])
     assert rc == 21 and "SKM-WTA-DISAGREES" in err, (rc, err)
+
+
+@needs_real
+def test_announce_with_information_as_a_list_is_disagrees(tmp_path, monkeypatch, capfd):
+    """MRC-49's information is an object (its note travels with it); a list is not its shape."""
+    d = _announcement()
+    d["result"]["information"] = d["result"]["information"]["worktrees"]
+    project = _project(tmp_path, monkeypatch, _print(d))
+    rc, _out, err = _passthrough(project, monkeypatch, capfd, ["close-out", "--home", str(project)])
+    assert rc == 21 and "SKM-WTA-DISAGREES" in err and "information" in err, (rc, err)
 
 
 @needs_real
@@ -372,7 +372,7 @@ def test_announce_confirm_command_is_quoted():
     assert cmd == f"skt wta close-out --home '/a b' --yes --plan {DIGEST}", cmd
 
 
-# --------------------------------------------------------------------------- pending MRC-49
+# --------------------------------------------------------------------------- MRC-49's cases
 
 
 def _doc_for(cid: str, **over):
@@ -385,17 +385,17 @@ def _doc_for(cid: str, **over):
     return d
 
 
-@needs_mrc49
+@needs_real
 def test_mrc49_plan_changed_renders_the_new_announcement_and_keeps_its_code(tmp_path, monkeypatch, capfd):
     d = _doc_for("WTA-PLAN-CHANGED", result=_announcement()["result"])
     project = _project(tmp_path, monkeypatch, _print(d))
     rc, _out, err = _passthrough(project, monkeypatch, capfd,
-                                 ["close-out", "--home", str(project), "--yes", "--plan", "sha256:old"])
+                                 ["close-out", "--home", str(project), "--yes", "--plan", "0ld0ld0ld0ld0ld0"])
     assert rc == d["exit_code"] and rc != 0, (rc, err)
     assert err.strip().splitlines()[-1].strip().endswith(f"--yes --plan {DIGEST}"), err
 
 
-@needs_mrc49
+@needs_real
 def test_mrc49_plan_required_maps_like_any_case(tmp_path, monkeypatch, capfd):
     d = _doc_for("WTA-PLAN-REQUIRED")
     project = _project(tmp_path, monkeypatch, _print(d))
@@ -403,7 +403,45 @@ def test_mrc49_plan_required_maps_like_any_case(tmp_path, monkeypatch, capfd):
     assert rc == d["exit_code"] and rc != 0 and json.loads(out) == d
 
 
-@needs_mrc49
+_DONE = {"verb": "close-out", "plan": DIGEST, "deleted": {"worktrees": ["/h/skills/a"], "branches": [], "stores": [],
+                                                       "records": [], "directories": []},
+         "kept": [], "notes": []}
+
+
+@needs_real
+def test_mrc49_step_failed_is_an_error_exit_21_never_ok(tmp_path, monkeypatch, capfd):
+    """WTA-STEP-FAILED: a confirmed deletion stopped at a step -- error, 21, the case kept."""
+    d = _doc_for("WTA-STEP-FAILED", result=dict(_DONE))
+    assert d["outcome"] == "error" and d["exit_code"] == 21
+    project = _project(tmp_path, monkeypatch, _print(d))
+    rc, out, _err = _passthrough(project, monkeypatch, capfd,
+                                 ["close-out", "--home", str(project), "--yes", "--plan", DIGEST])
+    assert rc == 21 and json.loads(out)["cases"][0]["id"] == "WTA-STEP-FAILED"
+    ok = dict(d, outcome="ok", exit_code=0)  # the same case on an ok answer contradicts the catalog
+    (tmp_path / "2").mkdir()
+    project2 = _project(tmp_path / "2", monkeypatch, _print(ok))
+    rc2, _out2, err2 = _passthrough(project2, monkeypatch, capfd, ["close-out", "--home", str(project2)])
+    assert rc2 == 21 and "SKM-WTA-DISAGREES" in err2, (rc2, err2)
+
+
+@needs_real
+def test_mrc49_branch_kept_on_a_completed_deletion_is_reported_not_a_failure(tmp_path, monkeypatch, capfd):
+    """WTA-BRANCH-KEPT (warning): the branch moved after the announce and was kept. The deletion
+    completed: exit 0, and skt says which branch was kept."""
+    d = _doc_for("WTA-BRANCH-KEPT", result=dict(_DONE, kept=[
+        {"store": "/h/repos/a.git", "ref": "refs/heads/home/h1/main", "sha": "1111", "why": "moved"}]))
+    d["cases"][0]["subject"] = "refs/heads/home/h1/main"
+    assert d["outcome"] == "ok" and d["exit_code"] == 0
+    project = _project(tmp_path, monkeypatch, _print(d))
+    rc, out, err = _passthrough(project, monkeypatch, capfd,
+                                ["close-out", "--home", str(project), "--yes", "--plan", DIGEST])
+    assert rc == 0, (rc, err)
+    assert json.loads(out) == d
+    assert "reported WTA-BRANCH-KEPT refs/heads/home/h1/main" in err, err
+    assert "SKM-WTA" not in err, err
+
+
+@needs_real
 def test_mrc49_skt_close_out_announces_one_worktree_and_names_its_own_confirm_command(tmp_path, monkeypatch, capfd):
     d = _announcement()
     project = _project(tmp_path, monkeypatch, _print(d))
@@ -415,7 +453,7 @@ def test_mrc49_skt_close_out_announces_one_worktree_and_names_its_own_confirm_co
     assert err.strip().splitlines()[-1].strip() == f"skt close-out --worktree /h/skills/a --yes --plan {DIGEST}"
 
 
-@needs_mrc49
+@needs_real
 def test_mrc49_status_shows_git_status_lines_as_information_not_at_risk(tmp_path, monkeypatch):
     code = ("import json\n"
             "verb = [a for a in argv if not a.startswith('-')][0]\n"
@@ -427,7 +465,7 @@ def test_mrc49_status_shows_git_status_lines_as_information_not_at_risk(tmp_path
     assert "information" in lines and "?? notes.txt" in lines and "abc1234 wip" in lines, lines
 
 
-@needs_mrc49
+@needs_real
 def test_mrc49_real_engine_announces_and_deletes_nothing(tmp_path, monkeypatch, capfd):
     monkeypatch.setenv("SKT_WTA", str(REAL))
     project = tmp_path / "project"

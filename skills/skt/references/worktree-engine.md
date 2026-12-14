@@ -78,7 +78,8 @@ skill-manager's `WtaResult.decode` checks, so the two clients agree:
   ok answer with one is never exit 0 (`SKM-WTA-UNKNOWN-CASE`, 21);
 - `result` has the shape its verb gives: an ok `list` carries a `worktrees`
   list (a list answer with none examined nothing); an `announced` answer
-  carries a plan digest, a deletion set and the warning.
+  carries its plan digest (`result.plan`), a deletion set (`result.delete`) and
+  the warning, and its `information` is an object (MRC-49's keys, PR #557).
 
 **A deadline (R2D-C3).** `skt wta <verb>` gives wta no stdin, starts it in its
 own process group and waits at most 600 s (`SKT_WTA_TIMEOUT=<seconds>`, a
@@ -101,17 +102,23 @@ $ skt close-out --worktree /work/wts/t-12
 {"wta":1,"verb":"close-out","outcome":"announced","exit_code":0,...}
 wta close-out announced: nothing was deleted. Confirming deletes exactly this set:
   worktree  /work/wts/t-12
-  branch    refs/heads/home/h1/t-12 at 0123456789abcdef...
+  branch    refs/heads/home/h1/t-12 at 0123456789abcdef...  [/work/project/.git]
 WARNING: This will permanently delete everything listed below. Nothing is kept and nothing can be restored. ...
-For information only, not a guarantee -- git's own status, which wta did not judge:
+For information only, not a guarantee: git's own `status --short` and `log --oneline @{u}..` for each worktree, ...
   /work/wts/t-12
     git status --short:
       ?? notes.txt
-    git log --oneline @{u}.. (origin/t-12):
+    git log --oneline @{u}..:
       abc1234 wip
 To delete exactly this set, run:
-  skt close-out --worktree /work/wts/t-12 --yes --plan sha256:...
+  skt close-out --worktree /work/wts/t-12 --yes --plan 7d3c0ffee0123456
 ```
+
+The set has five kinds, each one row: `worktree` (a missing or locked one
+says so), `branch` (with the tip it will be deleted at, and its store),
+`store`, `record` (a home's record in a shared store) and `directory` (the
+home itself, for `close-out --home`). `kept` rows name a branch wta will not
+delete and why; `note` rows carry the planner's notes.
 
 - **Nothing prompts, nothing waits.** skt returns at once; the agent reads the
   set, saves what it wants kept (commit and push, or copy it out), and runs the
@@ -127,6 +134,15 @@ To delete exactly this set, run:
   skt renders it with the new confirm line. Both map like any case.
 - git's status lines are **information, labelled as not a guarantee**: wta
   does not judge whether work is saved anywhere.
+- After `--yes --plan`, two more cases can come back (MRC-49):
+  - `WTA-STEP-FAILED` (error, 21) means a step of the confirmed deletion
+    failed. It is a failure like any error case. Run the verb again without
+    `--yes` to see what is left.
+  - `WTA-BRANCH-KEPT` (warning) means a branch moved after the announcement,
+    so wta kept it instead of deleting it. The deletion still completed: the
+    exit stays 0, and skt prints
+    `wta close-out reported WTA-BRANCH-KEPT <ref> ...` on stderr. It is
+    reported, not failed.
 
 `skt wta explain SKM-WTA-<...>` explains a client case. Each client case's
 remedy is skt's: the catalog's per-client `skt` remedy where the home's wta
@@ -179,70 +195,68 @@ dependencies, skt runs it with `uv run --project <wta>` instead.
 
 ## What `skt status` shows
 
-A `worktrees` block: **everything wta names in the session's home that is not
-harmless**, each with its case id, what it is about, and the remedy wta
-prints:
+wta judges no work (MRC-49: announce-then-delete). So status gives **no "at
+risk" verdict and never says "none at risk"**. It asks wta to announce, which
+deletes nothing, and shows two things:
+
+- **git's own lines, as information, not a guarantee** (`worktrees.information`
+  in `--json`). For each worktree wta announced, this is `git status --short`
+  and `git log --oneline @{u}..`, printed and never judged.
+- **every case wta names** that the catalog does not rate harmless, each with
+  its id, its subject and the remedy wta prints. Examples are a locked or
+  missing worktree, an unreadable ref or record, and a client case.
 
 ```
-worktrees  3 at risk (wta) — explain any with: skt wta explain <case>
-  WTA-WORK-UNPUSHED-BRANCH refs/heads/main — 1 commit(s) held nowhere else, first 1f3616caf8d6
-    remedy: Push each named branch (`git -C <checkout> push <remote> <branch>`), or merge it ...
+worktrees  information only, not a guarantee (git's own status; wta judges nothing): 2 worktree(s)
+  /work/wts/t-12
+    git status --short:
+       M SKILL.md
+    git log --oneline @{u}..: (none)
+worktrees  2 case(s) named (wta) — explain any with: skt wta explain <case>
   WTA-WT-LOCKED /work/wts/locked — locked: on usb
     remedy: Read the reason; if it no longer applies, `git -C /work/project/.git worktree unlock /work/wts/locked`, then re-run.
   WTA-WT-MISSING /work/wts/moved — no directory at the recorded path (HEAD t/moved); moved or deleted
     remedy: Decide. If it moved, find and repair it (`wta move-detect --store /work/project/.git --search /work/wts --repair`). ...
 ```
 
-**The filter (MRC-46).** There is no allow-list of "risky" ids -- that one
-dropped every case it did not name, so an unpushed clone or a call that never
-ran read "none at risk" (step-2b review R2B-C1/C2). A case is shown when:
+skt asks wta and does not re-implement a check. These are the calls, none of
+which deletes, fetches or locks:
 
-- its outcome is not ok -- **every** case of a refused or error answer; or
-- its area is `WORK`, `WT`, `REPO`, `REF` or `REC` (`WTA-<area>-...`); or
+- `wta close-out --home <home>` announces the session's home.
+- When the home is `<repo>/.skill-manager`, `wta list --store <project>` reads
+  the project repository's worktrees (missing, locked, unreadable refs and
+  records). Then `wta close-out --worktree <path>` announces each one except
+  the main checkout.
+
+No call passes `--yes`, so nothing is deleted. `--check`, `--offline` and
+`--fast` are a usage error since MRC-49 (DEF-MRC49-003), and status no longer
+passes them. A wta whose catalog lacks `WTA-PLAN-REQUIRED` predates
+announce-then-confirm. Its close-out without `--check` would act, so status
+does not run it, and says
+`worktrees  not checked (this home's wta predates announce-then-confirm ...)`.
+
+**The filter (MRC-46).** There is no allow-list of ids. A case is shown when:
+
+- its outcome is not ok (**every** case of a refused or error answer counts);
+- its area is `WT`, `REPO`, `REF` or `REC` (`WTA-<area>-...`); or
 - this home's catalog does not have it (`SKM-WTA-UNKNOWN-CASE`).
 
 The only cases dropped are those the catalog itself rates harmless: a
 `warning` or `adopted` case of severity `confusing` or `refuses-valid-use`, in
-an ok answer (the engine completed and nothing is at risk).
+an ok answer. Shown cases go to one of two lists:
 
-Shown cases go to one of two lists:
+- **case(s) named** (`worktrees.items`): every shown catalog case not in the
+  next list;
+- **wta could not answer** (`worktrees.error_cases`):
+  - an `error`-class case (such as `WTA-STEP-FAILED`);
+  - a refusal rated `refuses-valid-use`/`confusing` (`WTA-USAGE-INVALID`,
+    `WTA-NOT-INSTALLED`, ...), which means the check did not run;
+  - an unknown id;
+  - every client case (`SKM-WTA-TIMEOUT`, `-CRASHED`, `-NOT-JSON`,
+    `-DISAGREES`, `-UNAVAILABLE`).
 
-- **at risk** (`worktrees.items`) -- every shown catalog case not below;
-- **wta could not answer** (`worktrees.error_cases`) -- an `error`-class
-  case, a refusal rated `refuses-valid-use`/`confusing` (`WTA-USAGE-INVALID`,
-  `WTA-NOT-INSTALLED`, ...: the check did not run), an unknown id, and every
-  client case (`SKM-WTA-TIMEOUT`, `-CRASHED`, `-NOT-JSON`, `-DISAGREES`,
-  `-UNAVAILABLE`).
-
-`worktrees  none at risk (wta)` only when every call answered and nothing was
-shown. `WTA-CACHE-NOT-JUDGED` is an `advisory:` line only on an ok answer that
-gives it the catalog's class (`warning`); on a refused or error answer it is
-reported like any case (R2D-C2).
-
-**An announcing wta (MRC-50).** When the home's catalog has
-`WTA-PLAN-REQUIRED`, wta judges nothing, so status shows no "at risk" verdict.
-It asks wta to announce -- `wta close-out --home <home>` and, for each of the
-project's worktrees but its main checkout, `wta close-out --worktree <path>`
-(without `--yes` both delete nothing) -- and prints git's own status lines per
-worktree as **information, not a guarantee** (`worktrees.information` in
-`--json`). Cases wta still names (a locked or missing worktree, a client case)
-are listed as before. The text prints six entries per list with their remedies and names the
-ids of the rest; `skt status --json` carries every one.
-
-skt asks wta; it does not re-implement a check:
-
-- `wta close-out --check --fast --offline --home <home>` — every checkout and
-  file inside the home. `--offline` (MRC-45) runs no `ls-remote` and no fetch: a
-  commit local data cannot prove published is at risk, and nothing is
-  written into any store (R2B-C3). `--fast` (MRC-47) also skips judging the
-  shared cache and says so with `WTA-CACHE-NOT-JUDGED`, shown as an
-  `advisory:` line under the block, not as a risk. It is passed only when the
-  home's catalog has that case; an older wta gets the full offline check.
-- `wta list --store <project>` when the home is `<repo>/.skill-manager` —
-  the project repository's worktrees (missing, locked, unreadable refs and
-  records) and a pending journal (`WTA-OP-INTERRUPTED`). For a detached one,
-  `wta close-out --check --offline --home <worktree>`, every case it shows
-  (detached commits, a stash, untracked files...).
+The text prints six entries per list with their remedies, and names the ids of
+the rest. `skt status --json` carries every one.
 
 **Status is read-only.** It never runs `move-detect`: that verb takes wta's
 store lock and writes `wta.lock`, and a session start must not make another
@@ -256,8 +270,8 @@ greater than 0; anything else (`inf`, `nan`, `0`) is a usage error naming the
 variable and `skt status` exits 2 (R2C-C4). A timeout kills wta's whole
 process group and stops waiting at once, even for a child that left the group
 holding a pipe (R2C-C7). The home's close-out
-and the project's list run concurrently, the detached checks after them with
-what is left; a call that runs out of time is killed with everything it
+and the project's list run concurrently, and the per-worktree announcements
+after them with what is left; a call that runs out of time is killed with everything it
 started, and the report says the budget ran out. `SKT_STATUS_WTA=off` skips
 the wta calls and says so: `worktrees  not checked (SKT_STATUS_WTA=off)`
 (`worktrees.not_checked` in `--json`). `skt status --json` carries
@@ -265,7 +279,7 @@ every item under `worktrees.items` and every error case under
 `worktrees.error_cases`, each as `{case, subject, detail, remedy, source}`
 (a client case also carries `title` and `exit_code`; an unknown id
 `client_case: SKM-WTA-UNKNOWN-CASE`). `worktrees.error` joins the client
-cases' details, for older readers; `worktrees.advisories` carries the advisory
-cases. A pending journal `wta list` cannot read is shown as unreadable, with
-the reason; a journal is reported whatever the list's outcome, a refused list
-included.
+cases' details, for older readers. Schema 7 (MRC-50) removed
+`worktrees.advisories` and `worktrees.fast` along with MRC-47's
+`--check --fast` and its `WTA-CACHE-NOT-JUDGED` advisory, and dropped the
+journal line (MRC-49 retired the journal).

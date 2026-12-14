@@ -39,9 +39,12 @@ from . import wta as wta_mod
 # session's home, as skt.wta reports it. MRC-46 widened what it holds (every
 # case the catalog does not rate harmless, and typed SKM-WTA-* client cases in
 # `error_cases`) without changing its keys, so the version stays 6.
-# MRC-50 added keys, none removed: `not_checked` (SKT_STATUS_WTA=off says so),
-# and `announces` + `information` (git's own status lines from an announcing wta).
-SCHEMA_VERSION = 6
+# 7: MRC-50. wta judges no work since MRC-49: `worktrees` gained `information`
+# (git's own status lines from wta's announcements, never "at risk"),
+# `announces` and `not_checked` (SKT_STATUS_WTA=off, or a wta older than
+# announce-then-confirm), and lost `advisories` and `fast` (MRC-47's
+# `close-out --check --fast`, now a usage error).
+SCHEMA_VERSION = 7
 MAX_TEXT_UNITS = 15
 # `MAX_TEXT_UNITS`' rule applied to the new dimension: the startup report is
 # injected into every session, so the artifact line names a few and counts
@@ -522,7 +525,7 @@ def collect(start: str | Path = ".") -> dict:
 
 
 def _worktrees(home: Path) -> dict | None:
-    """What the home's wta names at risk in the home, asked read-only and offline (MRC-33, MRC-46).
+    """What the home's wta names in the home, and git's lines from its announcements (MRC-33, MRC-46, MRC-50).
 
     Unlike the rest of this report it spawns wta: the checks are the engine's
     and skt does not re-implement them. ``SKT_STATUS_WTA=off`` skips it (the

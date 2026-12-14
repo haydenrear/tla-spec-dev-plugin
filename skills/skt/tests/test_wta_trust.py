@@ -14,10 +14,11 @@ fails on plugin 4e703ff7:
 * C4 -- ``SKT_STATUS_WTA_BUDGET=inf`` passed validation and raised OverflowError.
 * C6 -- skt printed the Java client's remedy (``SKILL_MANAGER_WTA``) for a client case.
 * C7 -- skt's budget ran past its end when a child of wta left its process group.
-* nits -- duplicate keys, a float schema, ``skt wta explain SKM-WTA-*``, an unreadable journal.
+* nits -- duplicate keys, a float schema, ``skt wta explain SKM-WTA-*``.
 
-Three tests use MRC-47's engine half (``close-out --check --fast``, WTA-CACHE-NOT-JUDGED,
-per-client remedies in the catalog); they were skipped until MRC-47 merged and now run.
+MRC-50 removed what MRC-49 retired: the journal nit, ``close-out --check --fast`` and its
+WTA-CACHE-NOT-JUDGED advisory are gone, and the refusal these tests use is WTA-WT-LOCKED
+(WTA-WT-LOCKED was deleted from the catalog).
 """
 
 from __future__ import annotations
@@ -120,10 +121,10 @@ def _doc(verb="close-out", outcome="ok", cases=(), **over):
     return d
 
 
-def _stash(subject="stash@{0}"):
-    c = {c.id: c for c in _real_catalog().WtaCase}["WTA-WORK-STASH"]
+def _locked(subject="/h/skills/a"):
+    c = {c.id: c for c in _real_catalog().WtaCase}["WTA-WT-LOCKED"]
     return {"id": c.id, "class": c.case_class.label, "severity": c.severity.label, "title": c.title,
-            "subject": subject, "detail": "a stash", "remedy": c.remedy}
+            "subject": subject, "detail": "locked: on usb", "remedy": c.remedy}
 
 
 def _status_text(project) -> tuple[dict, str]:
@@ -158,7 +159,7 @@ def _passthrough(project, monkeypatch, capfd, argv):
 @pytest.mark.parametrize("label,code,case", [
     ("not-json", 'print("hello, not json")\n', "SKM-WTA-NOT-JSON"),
     ("partial-json", 'print(\'{"wta":1,"outcome":"ok","exit_code":0,"cases":[\')\n', "SKM-WTA-NOT-JSON"),
-    ("refused-exit0", _print(_doc(outcome="refused", cases=[{"id": "WTA-WORK-STASH", "class": "refusal"}]), rc=0),
+    ("refused-exit0", _print(_doc(outcome="refused", cases=[{"id": "WTA-WT-LOCKED", "class": "refusal"}]), rc=0),
      "SKM-WTA-DISAGREES"),
     ("crash", 'raise RuntimeError("boom")\n', "SKM-WTA-CRASHED"),
     ("no-cases", _print({"wta": 1, "verb": "close-out", "outcome": "ok", "exit_code": 0, "result": {}}),
@@ -168,16 +169,16 @@ def _passthrough(project, monkeypatch, capfd, argv):
 def test_c1_passthrough_classifies_what_wta_answered(tmp_path, monkeypatch, capfd, label, code, case):
     """The reviewer's R2C-C1.sh: on 4e703ff7 every one of these exited 0 (or 1), never 21."""
     project = _project(tmp_path, monkeypatch, code)
-    rc, out, err = _passthrough(project, monkeypatch, capfd, ["close-out", "--check", "--home", str(project)])
+    rc, out, err = _passthrough(project, monkeypatch, capfd, ["close-out", "--home", str(project)])
     assert rc == 21, (label, rc, out, err)
     assert case in err and "remedy:" in err, (label, err)
 
 
 @needs_real
 def test_c1_a_refusal_keeps_wtas_exit_code_case_and_document(tmp_path, monkeypatch, capfd):
-    d = _doc(outcome="refused", cases=[_stash()])
+    d = _doc(outcome="refused", cases=[_locked()])
     project = _project(tmp_path, monkeypatch, _print(d))
-    rc, out, err = _passthrough(project, monkeypatch, capfd, ["close-out", "--check", "--home", str(project)])
+    rc, out, err = _passthrough(project, monkeypatch, capfd, ["close-out", "--home", str(project)])
     assert rc == 20, (rc, err)
     assert json.loads(out) == d, out
     assert "SKM-WTA" not in err, err
@@ -195,7 +196,7 @@ def test_c1_an_ok_answer_is_printed_unchanged_exit_0(tmp_path, monkeypatch, capf
 def test_c1_passthrough_keeps_wtas_stderr(tmp_path, monkeypatch, capfd):
     code = "sys.stderr.write('progress: judging\\n')\n" + _print(_doc())
     project = _project(tmp_path, monkeypatch, code)
-    rc, out, err = _passthrough(project, monkeypatch, capfd, ["close-out", "--check", "--home", str(project)])
+    rc, out, err = _passthrough(project, monkeypatch, capfd, ["close-out", "--home", str(project)])
     assert rc == 0 and "progress: judging" in err, (rc, err)
 
 
@@ -215,8 +216,8 @@ def test_c1_passthrough_keeps_wtas_stderr(tmp_path, monkeypatch, capfd):
     ("schema-string", _doc(wta="1")),
     ("exit-code-string", _doc(exit_code="0")),
     ("exit-code-float", _doc(exit_code=0.0)),
-    ("case-not-object", _doc(cases=["WTA-WORK-STASH"])),
-    ("case-without-class", _doc(outcome="refused", cases=[{"id": "WTA-WORK-STASH"}])),
+    ("case-not-object", _doc(cases=["WTA-WT-LOCKED"])),
+    ("case-without-class", _doc(outcome="refused", cases=[{"id": "WTA-WT-LOCKED"}])),
     ("case-without-id", _doc(outcome="refused", cases=[{"class": "refusal"}])),
 ])
 def test_c2_c5_an_incomplete_document_is_disagrees_never_none_at_risk(tmp_path, monkeypatch, label, doc):
@@ -232,7 +233,7 @@ def test_c2_c5_an_incomplete_document_is_disagrees_never_none_at_risk(tmp_path, 
 @needs_real
 def test_c2_duplicate_keys_are_disagrees(tmp_path, monkeypatch):
     """Nit: a duplicated key took the last value -- a refusal could be overwritten by an ok."""
-    raw = ('{"wta":1,"verb":"close-out","outcome":"refused","exit_code":20,"cases":[{"id":"WTA-WORK-STASH",'
+    raw = ('{"wta":1,"verb":"close-out","outcome":"refused","exit_code":20,"cases":[{"id":"WTA-WT-LOCKED",'
            '"class":"refusal"}],"outcome":"ok","exit_code":0,"cases":[],"result":{}}')
     project = _project(tmp_path, monkeypatch, _print(raw, rc=0))
     report, text = _status_text(project)
@@ -243,7 +244,7 @@ def test_c2_duplicate_keys_are_disagrees(tmp_path, monkeypatch):
 @needs_real
 def test_c2_the_one_check_is_the_same_for_status_and_passthrough():
     ok = _doc()
-    assert wta_mod.document_problem(ok, ["close-out", "--check"], 0) is None
+    assert wta_mod.document_problem(ok, ["close-out"], 0) is None
     assert "verb" in wta_mod.document_problem(_doc(verb="manifest"), ["close-out"], 0)
     assert "cases" in wta_mod.document_problem({k: v for k, v in ok.items() if k != "cases"}, ["close-out"], 0)
     assert "result" in wta_mod.document_problem(_doc(result=None), ["close-out"], 0)
@@ -255,20 +256,20 @@ def test_c2_the_one_check_is_the_same_for_status_and_passthrough():
 
 @needs_real
 def test_c3_a_non_utf8_byte_on_stderr_does_not_lose_a_refusal(tmp_path, monkeypatch):
-    """R2C-C3.sh: on 4e703ff7 status printed an untyped UnicodeDecodeError and dropped WTA-WORK-STASH."""
+    """R2C-C3.sh: on 4e703ff7 status printed an untyped UnicodeDecodeError and dropped WTA-WT-LOCKED."""
     code = 'sys.stderr.buffer.write(b"warning: \\xe9t\\xe9\\n")\nsys.stderr.flush()\n' + _print(
-        _doc(outcome="refused", cases=[_stash()]))
+        _doc(outcome="refused", cases=[_locked()]))
     project = _project(tmp_path, monkeypatch, code)
     report, text = _status_text(project)
     shown = _worktrees_lines(text)
-    assert "WTA-WORK-STASH" in shown and "UnicodeDecodeError" not in text, shown
+    assert "WTA-WT-LOCKED" in shown and "UnicodeDecodeError" not in text, shown
 
 
 @needs_real
 def test_c3_non_utf8_on_stdout_is_not_json_not_a_crash(tmp_path, monkeypatch, capfd):
     code = 'sys.stdout.buffer.write(b"\\xff\\xfe not json\\n")\nrc = 0\n'
     project = _project(tmp_path, monkeypatch, code)
-    rc, out, err = _passthrough(project, monkeypatch, capfd, ["close-out", "--check", "--home", str(project)])
+    rc, out, err = _passthrough(project, monkeypatch, capfd, ["close-out", "--home", str(project)])
     assert rc == 21 and "SKM-WTA-NOT-JSON" in err, (rc, err)
 
 
@@ -279,7 +280,7 @@ def test_c3_non_utf8_on_stdout_is_not_json_not_a_crash(tmp_path, monkeypatch, ca
 @pytest.mark.parametrize("raw", ["inf", "1e400", "-inf", "nan", "0", "-3", "soon"])
 def test_c4_a_budget_that_is_not_finite_and_positive_is_a_usage_error_naming_it(tmp_path, monkeypatch, raw):
     """R2C-C4.sh: on 4e703ff7 `inf` passed the `> 0` check and Popen raised OverflowError."""
-    project = _project(tmp_path, monkeypatch, _print(_doc(outcome="refused", cases=[_stash()])))
+    project = _project(tmp_path, monkeypatch, _print(_doc(outcome="refused", cases=[_locked()])))
     monkeypatch.setenv("SKT_STATUS_WTA_BUDGET", raw)
     report, text = _status_text(project)
     shown = _worktrees_lines(text)
@@ -407,50 +408,19 @@ def test_explain_explains_a_client_case(tmp_path, monkeypatch, capsys, cid):
 
 
 @needs_real
-def test_an_unreadable_journal_says_unreadable(tmp_path, monkeypatch):
-    """Nit: an unreadable journal printed as "`wta ?` was interrupted"."""
-    listing = _doc(verb="list", result={"store": "/p/.git", "worktrees": [], "journal": {
-        "case": "WTA-OP-INTERRUPTED", "unreadable": "JSONDecodeError: Expecting value", "path": "/p/.git/wta/journal.json"}})
-    code = ("import json\n"
-            f"d = {json.dumps(listing)!r} if argv[0] == 'list' else {json.dumps(_doc())!r}\n"
-            "sys.stdout.write(d + '\\n')\n")
-    project = _project(tmp_path, monkeypatch, code)
-    (project / ".git").mkdir()
-    report, text = _status_text(project)
-    shown = _worktrees_lines(text)
-    assert "unreadable" in shown and "JSONDecodeError" in shown, shown
-    assert "`wta ?`" not in shown, shown
-
-
-@needs_real
-def test_status_runs_close_out_check_fast(tmp_path, monkeypatch):
+def test_status_runs_close_out_without_check_fast_offline_or_yes(tmp_path, monkeypatch):
+    """DEF-MRC49-003: MRC-49 made --check/--offline/--fast a usage error; status asks close-out
+    without --yes, which announces and deletes nothing (MRC-50)."""
     log = tmp_path / "argv.log"
     code = (f"open({str(log)!r}, 'a').write(' '.join(argv) + '\\n')\n" + _print(_doc()))
     project = _project(tmp_path, monkeypatch, code)
     _status_text(project)
     calls = [l.split() for l in log.read_text().splitlines() if l.startswith("close-out")]
-    assert calls and all("--check" in c and "--fast" in c for c in calls), calls
+    assert calls and all(c[:2] == ["close-out", "--home"] for c in calls), calls
+    assert not any({"--check", "--fast", "--offline", "--yes"} & set(c) for c in calls), calls
 
 
-@needs_real
-def test_cache_not_judged_is_an_advisory_line_not_a_risk(tmp_path, monkeypatch):
-    c = {c.id: c for c in _real_catalog().WtaCase}["WTA-CACHE-NOT-JUDGED"]
-    case = {"id": c.id, "class": c.case_class.label, "severity": c.severity.label, "title": c.title,
-            "subject": "/h/cache", "detail": "the shared cache was not judged (--fast)", "remedy": c.remedy}
-    project = _project(tmp_path, monkeypatch, _print(_doc(cases=[case])))
-    report, text = _status_text(project)
-    shown = _worktrees_lines(text)
-    assert "none at risk" in shown, shown
-    assert "advisory" in shown and "WTA-CACHE-NOT-JUDGED" in shown, shown
-    assert report["worktrees"]["items"] == [] and report["worktrees"]["error_cases"] == [], report["worktrees"]
-
-
-def test_status_uses_fast_only_when_the_catalog_has_it():
-    assert "--fast" not in wta_mod._close_out_check("/h", fast=False)
-    assert wta_mod._close_out_check("/h", fast=True)[:3] == ["close-out", "--check", "--fast"]
-
-
-# --------------------------------------------------------------------------- DEF-MRC47-004: STEP-FAILED, INTERRUPTED
+# --------------------------------------------------------------------------- MRC-49's STEP-FAILED and BRANCH-KEPT
 
 
 def _real_case(cid, subject="/h", detail="d"):
@@ -461,22 +431,22 @@ def _real_case(cid, subject="/h", detail="d"):
 
 @needs_real
 def test_a_failed_step_is_never_a_clean_close_out(tmp_path, monkeypatch, capfd):
-    """DEF-MRC47-004: a journaled close-out whose step failed is WTA-OP-STEP-FAILED (exit 21);
-    status says wta could not answer, and `skt wta` keeps exit 21 and the case."""
-    d = _doc(outcome="error", cases=[_real_case("WTA-OP-STEP-FAILED", detail="the home move failed")])
+    """A confirmed close-out whose step failed is WTA-STEP-FAILED (MRC-49; exit 21): status says
+    wta could not answer, and `skt wta` keeps exit 21 and the case."""
+    d = _doc(outcome="error", cases=[_real_case("WTA-STEP-FAILED", detail="the home move failed")])
     project = _project(tmp_path, monkeypatch, _print(d))
     report, text = _status_text(project)
     shown = _worktrees_lines(text)
-    assert "none at risk" not in shown and "WTA-OP-STEP-FAILED" in shown, shown
+    assert "none at risk" not in shown and "WTA-STEP-FAILED" in shown, shown
     rc, out, err = _passthrough(project, monkeypatch, capfd, ["close-out", "--home", str(project)])
-    assert rc == 21 and json.loads(out)["cases"][0]["id"] == "WTA-OP-STEP-FAILED", (rc, out, err)
+    assert rc == 21 and json.loads(out)["cases"][0]["id"] == "WTA-STEP-FAILED", (rc, out, err)
 
 
 @needs_real
-def test_an_interrupted_operation_is_shown_as_at_risk(tmp_path, monkeypatch):
-    """DEF-MRC47-004: WTA-OP-INTERRUPTED in an ok close-out is shown, not dropped as harmless."""
-    d = _doc(cases=[_real_case("WTA-OP-INTERRUPTED", detail="a close-out was resumed")])
+def test_a_kept_branch_is_shown_not_dropped_as_harmless(tmp_path, monkeypatch):
+    """WTA-BRANCH-KEPT (MRC-49, a warning) in an ok close-out is shown, not dropped as harmless."""
+    d = _doc(cases=[_real_case("WTA-BRANCH-KEPT", detail="the branch moved after the announce")])
     project = _project(tmp_path, monkeypatch, _print(d))
     report, text = _status_text(project)
     shown = _worktrees_lines(text)
-    assert "none at risk" not in shown and "WTA-OP-INTERRUPTED" in shown, shown
+    assert "none at risk" not in shown and "WTA-BRANCH-KEPT" in shown, shown
