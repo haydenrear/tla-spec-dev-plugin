@@ -12,7 +12,7 @@ not the agent, turns the draft into a plan of commands and rehearses every one:
           from the scratch clone, `skt ticket close --dry-run`, and `gh`
           prechecks whose fields are fingerprinted.
 
-`skt closeout apply <id> --accept <digest>` recomputes every fingerprint and
+`skt ticket closeout apply <id> --accept <digest>` recomputes every fingerprint and
 refuses (exit 4) before running anything if one moved. Otherwise it runs the
 plan exactly. Confirming the plan is meant to be as good as executing it; a
 rehearsed step that fails with nothing drifted is skt's defect (an `instrument`
@@ -95,7 +95,7 @@ def main_worktree(start=".") -> Path:
 def attempt_dir(closeout_id, start=".") -> Path:
     path = state_root(start) / closeout_id
     if not path.is_dir():
-        raise CloseoutError(f"no close-out {closeout_id!r} (skt closeout list)")
+        raise CloseoutError(f"no close-out {closeout_id!r} (skt ticket closeout list)")
     return path
 
 
@@ -670,7 +670,7 @@ def make_plan(closeout_id: str, start=".") -> tuple[dict, int]:
     rehearsal = rehearse(root, steps, gates, draft, meta["scope"])
     problems = list(rehearsal["problems"])
     # Scope is measured from the state the close-out started in, on every plan,
-    # whoever asks for it (finding 1): `skt closeout plan` after the agent, or
+    # whoever asks for it (finding 1): `skt ticket closeout plan` after the agent, or
     # apply's re-plan advice, must not forget what the agent changed.
     agent = json.loads((attempt / "agent.json").read_text()) if (attempt / "agent.json").is_file() else {}
     begun, moved = baseline(attempt, agent)
@@ -733,7 +733,7 @@ def print_plan(plan: dict) -> None:
         print(f"  PROBLEM {problem}")
     if plan["status"] == "ready":
         decide = " --accept-proposals" if any(d["kind"] == "dispose" for d in plan["owner_decisions"]) else ""
-        print(f"\napply with: skt closeout apply {plan['id']} --accept {plan['digest']}{decide}")
+        print(f"\napply with: skt ticket closeout apply {plan['id']} --accept {plan['digest']}{decide}")
 
 
 # ------------------------------------------------------------------ apply
@@ -819,11 +819,11 @@ def apply(closeout_id: str, accept: str, decide: list[str], accept_proposals: bo
     plan = json.loads((attempt / "plan.json").read_text())
     root = Path(plan["root"])
     if plan_digest(plan) != plan["digest"]:
-        raise CloseoutError("plan.json was edited after it was rehearsed; run `skt closeout plan` again",
+        raise CloseoutError("plan.json was edited after it was rehearsed; run `skt ticket closeout plan` again",
                             code=EXIT_BLOCKED)
     if accept != plan["digest"]:
         raise CloseoutError(f"--accept {accept} is not this plan's digest {plan['digest']}: read the plan "
-                            "you are accepting (skt closeout show)", code=EXIT_BLOCKED)
+                            "you are accepting (skt ticket closeout show)", code=EXIT_BLOCKED)
     if plan["status"] != "ready":
         raise CloseoutError(f"the plan is {plan['status']}: " + "; ".join(plan["problems"]), code=EXIT_BLOCKED)
     if (attempt / "apply.json").is_file() and json.loads((attempt / "apply.json").read_text()).get("status") in (
@@ -870,7 +870,7 @@ def apply(closeout_id: str, accept: str, decide: list[str], accept_proposals: bo
     if drift:
         atomic_json(attempt / "apply.json", {"status": "refused", "drift": drift})
         raise CloseoutError("refused, nothing ran; the plan's assumptions moved:\n  " + "\n  ".join(drift)
-                            + f"\nre-plan: skt closeout plan {closeout_id}", code=EXIT_BLOCKED)
+                            + f"\nre-plan: skt ticket closeout plan {closeout_id}", code=EXIT_BLOCKED)
     # The teardown removes the worktree `root` may be; the ledger lives in the
     # common directory and is reached from the main worktree, which survives.
     ledger_start = main_worktree(root)
@@ -1112,7 +1112,7 @@ def build_brief(scope, target, root, attempt, closeout_id, pr, issue, instructio
     # inherits PATH; a resolved path would make the brief differ per machine.
     return BRIEF.format(scope=scope, target=target, root=root, reading="\n".join(reading),
                         allowed="\n".join(f"- {p}" for p in ALLOWED_WRITES), draft=attempt / "draft.json",
-                        plan_cmd=f"skt closeout plan {closeout_id}", caller=_caller(instructions))
+                        plan_cmd=f"skt ticket closeout plan {closeout_id}", caller=_caller(instructions))
 
 
 def final_status(episode: dict) -> str:
@@ -1240,8 +1240,38 @@ def _run_agent(args) -> int:
 
 # ------------------------------------------------------------------ CLI
 
+# MRC-52 (owner Q4, step-2e review): the ticket's PR close-out is `skt ticket closeout`, so it
+# cannot be mistaken for `skt close-out` (wta's announce-then-confirm worktree verb). The old
+# spelling `skt closeout` stays as a deprecated alias that says so on every use.
+COMMAND = "skt ticket closeout"
+DEPRECATED = ("skt: `skt closeout` is deprecated: use `skt ticket closeout` (the same verbs and flags). "
+              "`skt close-out` is a different command: wta's announce-then-confirm worktree close-out.")
+
+
 def add_parser(sub) -> None:
-    closeout = sub.add_parser("closeout", help="rehearse and apply a close-out plan (skt agent run closeout)")
+    """``skt closeout`` in ``skt --help``: listed as the deprecated alias it is."""
+    closeout = sub.add_parser("closeout", help=f"DEPRECATED alias of `{COMMAND}` (rehearse and apply a "
+                              "ticket's or epic's close-out plan)")
+    _add_verbs(closeout)
+
+
+def build_ticket_parser() -> argparse.ArgumentParser:
+    """The parser for ``skt ticket closeout <verb> ...``."""
+    parser = argparse.ArgumentParser(prog=COMMAND, description="rehearse and apply a ticket's or epic's close-out "
+                                     "plan (skt agent run closeout). Not `skt close-out`, wta's worktree verb.")
+    _add_verbs(parser)
+    return parser
+
+
+def ticket_main(argv: list[str], deprecated: bool = False) -> int:
+    """``skt ticket closeout ...``, or the deprecated ``skt closeout ...`` (which says so first)."""
+    if deprecated:
+        print(DEPRECATED, file=sys.stderr)
+    args = build_ticket_parser().parse_args(argv)
+    return command(args)
+
+
+def _add_verbs(closeout) -> None:
     verbs = closeout.add_subparsers(dest="closeout_verb", required=True)
     new = verbs.add_parser("new", help="start a close-out without an agent; fill draft.json yourself")
     scope = new.add_mutually_exclusive_group(required=True)
@@ -1276,7 +1306,7 @@ def command(args) -> int:
             closeout_id, attempt = new_closeout(scope, target, toplevel())
             atomic_json(attempt / "draft.json", dict(DRAFT_TEMPLATE, scope=scope,
                                                      epic=target if scope == "epic" else None))
-            print(f"{closeout_id}\nfill {attempt / 'draft.json'}, then: skt closeout plan {closeout_id}")
+            print(f"{closeout_id}\nfill {attempt / 'draft.json'}, then: skt ticket closeout plan {closeout_id}")
             return EXIT_READY
         if verb == "plan":
             plan, code = make_plan(args.id)

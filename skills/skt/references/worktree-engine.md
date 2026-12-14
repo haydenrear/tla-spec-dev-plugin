@@ -127,7 +127,18 @@ delete and why; `note` rows carry the planner's notes.
   is `skt wta close-out` with its own name in the confirm line. It drives only
   a wta of announce-then-confirm (its catalog has `WTA-PLAN-REQUIRED`): an
   older wta's close-out deletes on the first run, so skt refuses it
-  (`SKM-WTA-UNAVAILABLE`, 21). Not `skt closeout`, which closes a ticket's PR.
+  (`SKM-WTA-UNAVAILABLE`, 21). Not `skt ticket closeout` (formerly `skt
+  closeout`, now a deprecated alias), which closes a ticket's PR.
+- **`skt wta close-out|release|remove` is guarded the same way** (MRC-52,
+  R2E-C6): on a wta whose catalog lacks `WTA-PLAN-REQUIRED` skt does not start
+  it at all, and answers `SKM-WTA-UNAVAILABLE` (21). So "a destructive verb
+  without `--yes --plan` deletes nothing" holds whichever wta the home pins.
+- **The confirm line drops announce-only flags** (R2E-C1): an announcement
+  asked for with `--check` is confirmed by the same command without `--check`,
+  which wta refuses beside `--yes`.
+- **A warning case on an announcement is printed** (R2E-C5), e.g.
+  `wta close-out reported WTA-PRUNE-SIBLING-KEPT <path> -- ...`, not only kept
+  in the JSON.
 - `--yes` without `--plan` is wta's `WTA-PLAN-REQUIRED`; a set that changed
   between the two runs (a new worktree, a branch that moved) is
   `WTA-PLAN-CHANGED`, which deletes nothing and carries the new announcement --
@@ -143,6 +154,26 @@ delete and why; `note` rows carry the planner's notes.
     exit stays 0, and skt prints
     `wta close-out reported WTA-BRANCH-KEPT <ref> ...` on stderr. It is
     reported, not failed.
+
+### Read strictly (MRC-52)
+
+skt renders an announcement only if it can render all of it. Each of these is
+`SKM-WTA-DISAGREES` (21), never an empty or clean rendering (step-2e review
+R2E-C2, C3, C4, C7):
+
+- `result.delete` names a kind other than the five above, or lacks one of them
+  (an unknown kind is a deletion skt cannot show, so it cannot be confirmed);
+- `result.information` is missing, or an entry has no `status` or `unpushed`,
+  or one that is not text (it would have read as "(clean)");
+- `announced` from a verb that cannot announce (`list`, `add`, `prune`,
+  `move-detect`, `manifest`);
+- `ok` from `close-out`, `release` or `remove` run without `--yes` (and not
+  `--help`): that run must announce, so an `ok` means wta acted or contradicts
+  the protocol. In `skt status` such a close-out is a case, and the information
+  line says `not known`, never "nothing a close-out would delete".
+
+A worktree whose `state` is neither `present` nor `missing` is shown with the
+state wta gave it.
 
 `skt wta explain SKM-WTA-<...>` explains a client case. Each client case's
 remedy is skt's: the catalog's per-client `skt` remedy where the home's wta
@@ -228,9 +259,9 @@ which deletes, fetches or locks:
   records). Then `wta close-out --worktree <path>` announces each one except
   the main checkout.
 
-No call passes `--yes`, so nothing is deleted. `--check`, `--offline` and
-`--fast` are a usage error since MRC-49 (DEF-MRC49-003), and status no longer
-passes them. A wta whose catalog lacks `WTA-PLAN-REQUIRED` predates
+No call passes `--yes`, so nothing is deleted. `--offline` and `--fast` are a
+usage error since MRC-49 (DEF-MRC49-003), and status passes none of them
+(`--check` announces only, the default without `--yes`). A wta whose catalog lacks `WTA-PLAN-REQUIRED` predates
 announce-then-confirm. Its close-out without `--check` would act, so status
 does not run it, and says
 `worktrees  not checked (this home's wta predates announce-then-confirm ...)`.

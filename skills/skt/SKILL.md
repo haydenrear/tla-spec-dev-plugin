@@ -48,7 +48,7 @@ skt regress adopt      # hand THIS checkout's test graphs to a small-model agent
 skt regress new <ref> --home                # only when runs must overlap or must not touch this checkout: a worktree with its own home
 skt regress run <id> <graph>... [--fix --isolated "..."] [--instructions "..."]   # that agent, through meta-harness: verdict, small fixes, attribution, escalation
 skt agent run closeout --ticket <T> --pr <n> --issue <n>   # close-out bookkeeping + a rehearsed plan (or --epic <slug>)
-skt closeout apply <id> --accept <digest>                  # run that plan exactly, or refuse before anything if it drifted
+skt ticket closeout apply <id> --accept <digest>           # run that plan exactly, or refuse before anything if it drifted
 skill-manager home drift --ack --home=<home>   # clear the launch gate a sync warns about; the home is a flag, never positional
 ```
 
@@ -237,8 +237,10 @@ Do not run the close-out by hand. `skt agent run closeout --ticket <T>` (or
 `--epic <slug>`) does the bookkeeping, makes a final pass over every bug in the
 record, and leaves a plan that skt has rehearsed step by step: local steps run
 for real in a scratch clone, remote steps get a dry run or a fingerprinted
-precheck. Read it with `skt closeout show <id>`, then run `skt closeout apply
-<id> --accept <digest>`. Apply refuses before running anything if the checkout,
+precheck. Read it with `skt ticket closeout show <id>`, then run `skt ticket
+closeout apply <id> --accept <digest>`. (`skt closeout` is the deprecated
+spelling and says so; `skt close-out` is a different command, wta's
+announce-then-confirm worktree close-out.) Apply refuses before running anything if the checkout,
 the PR or a gate moved. Dispositions stay yours (`--decide` or
 `--accept-proposals`). Steps, write scope, exit codes and limits are in
 `references/closeout-agent.md`.

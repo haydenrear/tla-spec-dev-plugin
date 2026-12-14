@@ -196,7 +196,8 @@ def test_c1_an_ok_answer_is_printed_unchanged_exit_0(tmp_path, monkeypatch, capf
 def test_c1_passthrough_keeps_wtas_stderr(tmp_path, monkeypatch, capfd):
     code = "sys.stderr.write('progress: judging\\n')\n" + _print(_doc())
     project = _project(tmp_path, monkeypatch, code)
-    rc, out, err = _passthrough(project, monkeypatch, capfd, ["close-out", "--home", str(project)])
+    rc, out, err = _passthrough(project, monkeypatch, capfd,
+                                ["close-out", "--home", str(project), "--yes", "--plan", "p1"])
     assert rc == 0 and "progress: judging" in err, (rc, err)
 
 
@@ -444,8 +445,12 @@ def test_a_failed_step_is_never_a_clean_close_out(tmp_path, monkeypatch, capfd):
 
 @needs_real
 def test_a_kept_branch_is_shown_not_dropped_as_harmless(tmp_path, monkeypatch):
-    """WTA-BRANCH-KEPT (MRC-49, a warning) in an ok close-out is shown, not dropped as harmless."""
-    d = _doc(cases=[_real_case("WTA-BRANCH-KEPT", detail="the branch moved after the announce")])
+    """WTA-BRANCH-KEPT (MRC-49, a warning) in a completed close-out is shown, not dropped as harmless.
+
+    Status sends no --yes, so its close-out completes as an announcement (MRC-52, R2E-C3)."""
+    from test_wta_meaning import _announcement
+    d = _announcement()
+    d["cases"] = [_real_case("WTA-BRANCH-KEPT", detail="the branch moved after the announce")]
     project = _project(tmp_path, monkeypatch, _print(d))
     report, text = _status_text(project)
     shown = _worktrees_lines(text)

@@ -127,12 +127,22 @@ def case(cid, subject="/h/units/foo", detail="evidence", remedy=None):
             "subject": subject, "detail": detail, "remedy": remedy if remedy is not None else (c.remedy if c else "r")}
 
 
+# MRC-52 (R2E-C3): run without --yes, a destructive verb answers `announced`, never `ok`.
+# A completed answer of one is therefore an announcement, with the engine's keys.
+ANNOUNCEMENT = {"plan": "0123456789abcdef",
+                "delete": {"worktrees": [], "branches": [], "stores": [], "records": [], "directories": []},
+                "kept": [], "notes": [], "warning": "This will permanently delete everything listed below.",
+                "information": {"note": "For information only", "worktrees": []}}
+
+
 def doc(verb, cases=(), result=None, outcome=None):
     cases = list(cases)
     if outcome is None:
         classes = {c["class"] for c in cases}
         outcome = "refused" if "refusal" in classes else "error" if "error" in classes else "ok"
-    code = {"ok": 0, "refused": 20, "error": 21}[outcome]
+        if outcome == "ok" and verb in ("close-out", "release", "remove") and result is None:
+            outcome, result = "announced", dict(ANNOUNCEMENT, verb=verb)
+    code = {"ok": 0, "announced": 0, "refused": 20, "error": 21}[outcome]
     return {"wta": 1, "verb": verb, "outcome": outcome, "exit_code": code, "cases": cases,
             "result": {} if result is None else result}
 
