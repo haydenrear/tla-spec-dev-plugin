@@ -34,8 +34,13 @@ catalog    docs/wta-cases.md in skill-manager (generated from wta/catalog/cases.
 
 ## Running the engine: `skt wta <verb> ...`
 
-A pass-through. Every argument after `wta` goes to wta unchanged, stdout and
-stderr are wta's, and **the exit code is wta's**:
+Every argument after `wta` goes to wta unchanged and wta's stderr is passed
+through as it is written. Its stdout is **read and checked exactly as `skt
+status` checks it** (MRC-48, R2C-C1): a complete document for the verb run is
+printed unchanged and **its exit code is skt's** -- a refusal keeps 20 and its
+case. Anything else -- not JSON, partial JSON, a crash, a document that is
+incomplete, answers another verb or disagrees with its own exit -- is a client
+case on stderr with skt's remedy, exit 21:
 
 | exit | meaning | from |
 | --- | --- | --- |
@@ -43,7 +48,7 @@ stderr are wta's, and **the exit code is wta's**:
 | 20 | refused: nothing changed; read `cases[0].remedy` | wta |
 | 21 | error: rolled back; the case says what failed | wta |
 | 21 | wta gave no outcome: a client case `SKM-WTA-*` (below) | skt |
-| 2 | `skt wta explain` was given an id that is not a case | skt |
+| 2 | `skt wta explain` was given an id that is not a case; `SKT_STATUS_WTA_BUDGET` is not a finite number > 0 | skt |
 
 **Client cases.** When wta gives no outcome at all, skt names one of six
 client cases, each class error, exit 21, printed with its remedy. They are the
@@ -56,8 +61,15 @@ and the catalog's `client:` section carries them (MRC-45, DEF-MRC43-002):
 | `SKM-WTA-TIMEOUT` | it did not answer in time (for `skt status`: the shared budget ran out) |
 | `SKM-WTA-CRASHED` | it exited non-zero with no JSON document |
 | `SKM-WTA-NOT-JSON` | it exited 0 but stdout is not exactly one JSON document (trailing data included) |
-| `SKM-WTA-DISAGREES` | a document of another schema, an outcome that is not ok/refused/error, an exit code that is not the one the outcome fixes, a non-ok outcome with no case, or a document missing a field |
+| `SKM-WTA-DISAGREES` | the document is not complete or contradicts itself: `wta` is not the integer 1; `verb` is not the verb run; `outcome` is not ok/refused/error; `exit_code` is not an integer, not the one the outcome fixes, or not the process's; `cases` is not a list of objects each with `id` and `class`; `result` is not an object; a key appears twice; or a non-ok outcome names no case |
 | `SKM-WTA-UNKNOWN-CASE` | it named a case id this home's catalog lacks (the case is shown with wta's own remedy) |
+
+`skt wta explain SKM-WTA-<...>` explains a client case. Each client case's
+remedy is skt's: the catalog's per-client `skt` remedy where the home's wta
+carries one (`remedy: {java, skt}`, MRC-47), else skt's own text -- never the
+Java client's, which names `SKILL_MANAGER_WTA` (skt reads `SKT_WTA`, R2C-C6).
+wta's stdout and stderr are decoded with `errors="replace"`, so a non-UTF-8 byte
+never loses a valid document (R2C-C3).
 
 2 is skt's own usage error and does not collide with wta's 20/21 or with
 skt's `WtError` codes (3 BootstrapFailed, 4 CloseRefused, 7 StaleBase).
@@ -144,10 +156,13 @@ ids of the rest; `skt status --json` carries every one.
 
 skt asks wta; it does not re-implement a check:
 
-- `wta close-out --check --offline --home <home>` — every checkout and file
-  inside the home. `--offline` (MRC-45) runs no `ls-remote` and no fetch: a
+- `wta close-out --check --fast --offline --home <home>` — every checkout and
+  file inside the home. `--offline` (MRC-45) runs no `ls-remote` and no fetch: a
   commit local data cannot prove published is at risk, and nothing is
-  written into any store (R2B-C3).
+  written into any store (R2B-C3). `--fast` (MRC-47) also skips judging the
+  shared cache and says so with `WTA-CACHE-NOT-JUDGED`, shown as an
+  `advisory:` line under the block, not as a risk. It is passed only when the
+  home's catalog has that case; an older wta gets the full offline check.
 - `wta list --store <project>` when the home is `<repo>/.skill-manager` —
   the project repository's worktrees (missing, locked, unreadable refs and
   records) and a pending journal (`WTA-OP-INTERRUPTED`). For a detached one,
@@ -161,7 +176,11 @@ shown as `WTA-WT-MISSING`; whether it moved is the agent's question, answered
 by the remedy (`skt wta move-detect ...`).
 
 **One budget.** Every wta call of one status shares one deadline: 8 s by
-default, `SKT_STATUS_WTA_BUDGET=<seconds>` to change it. The home's close-out
+default, `SKT_STATUS_WTA_BUDGET=<seconds>` to change it -- a finite number
+greater than 0; anything else (`inf`, `nan`, `0`) is a usage error naming the
+variable and `skt status` exits 2 (R2C-C4). A timeout kills wta's whole
+process group and stops waiting at once, even for a child that left the group
+holding a pipe (R2C-C7). The home's close-out
 and the project's list run concurrently, the detached checks after them with
 what is left; a call that runs out of time is killed with everything it
 started, and the report says the budget ran out. `SKT_STATUS_WTA=off` skips
@@ -170,4 +189,6 @@ every item under `worktrees.items` and every error case under
 `worktrees.error_cases`, each as `{case, subject, detail, remedy, source}`
 (a client case also carries `title` and `exit_code`; an unknown id
 `client_case: SKM-WTA-UNKNOWN-CASE`). `worktrees.error` joins the client
-cases' details, for older readers.
+cases' details, for older readers; `worktrees.advisories` carries the advisory
+cases. A pending journal `wta list` cannot read is shown as unreadable, with
+the reason.
