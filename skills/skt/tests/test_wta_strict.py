@@ -394,7 +394,9 @@ def _run_confirm(w: _World, err: str):
 
 
 @needs_real
-def test_mrc51_a_nested_child_home_is_kept_and_rendered_by_the_real_engine(tmp_path, monkeypatch, capfd, real_git):
+def test_mrc53_a_nested_child_home_is_refused_and_rendered_by_the_real_engine(tmp_path, monkeypatch, capfd, real_git):
+    """MRC-51 kept a nested home; MRC-53 (step-2f owner Q1) refuses the whole answer instead
+    (WTA-HOME-NESTED, exit 20). skt reads the refusal (no SKM-WTA-*), says each subject, deletes nothing."""
     w = _World(tmp_path, monkeypatch, capfd)
     parent = w.home("P")
     child = parent / "child-home"
@@ -402,13 +404,11 @@ def test_mrc51_a_nested_child_home_is_kept_and_rendered_by_the_real_engine(tmp_p
     w.add("C", home=child)
     (child / "repos" / "repo" / "child-work.txt").write_text("the child's\n")
     rc, doc, err = w.wta("close-out", "--home", parent)
-    assert rc == 0 and doc["outcome"] == "announced", (rc, err)
-    kept = {k["ref"]: k for k in doc["result"]["kept"]}
-    assert kept[str(child)].get("kind") == "home" and kept[str(child)]["sha"] is None, kept
-    assert f"kept      home {child} — a nested home, close it out first" in err, err
-    assert "SKM-WTA" not in err, err
-    rc2, done, err2 = _run_confirm(w, err)
-    assert rc2 == 0 and done["outcome"] == "ok", (rc2, err2)
+    assert rc == 20 and doc["outcome"] == "refused", (rc, err)
+    assert {c["id"] for c in doc["cases"]} == {"WTA-HOME-NESTED"}, doc
+    assert "SKM-WTA" not in err and "--yes --plan" not in err and "kept      home" not in err, err
+    for c in doc["cases"]:
+        assert c["subject"] in err and c["detail"] in err, (c, err)
     assert (child / "repos" / "repo" / "child-work.txt").read_text() == "the child's\n"
 
 
@@ -478,6 +478,6 @@ def test_mrc51_wt_kept_on_an_announcement_is_printed(tmp_path, monkeypatch, capf
 @pytest.mark.parametrize("bad", [{"ref": None}, {"kind": 3}, {"sha": 1}])
 def test_mrc51_a_kept_entry_of_the_wrong_type_is_unreadable(bad):
     result = _announcement()["result"]
-    result["kept"] = [dict({"store": "", "ref": "/h", "sha": None, "kind": "home", "why": "w"}, **bad)]
+    result["kept"] = [dict({"store": "", "ref": "/h", "sha": None, "kind": "directory", "why": "w"}, **bad)]
     with pytest.raises(wta_mod._Unreadable):
         wta_mod.announcement_of(result, required=True)

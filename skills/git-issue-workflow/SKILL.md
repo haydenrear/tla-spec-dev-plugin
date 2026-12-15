@@ -145,7 +145,7 @@ not run this sequence. Each step in full, including the INTEGRATION variant, is
 
 Moves 1–5 of a PLAIN repo can be handed to `skt agent run closeout --ticket
 <T> --pr <n> --issue <n>`. It does the bookkeeping and rehearses every move,
-then `skt closeout apply <id> --accept <digest>` runs them in this order
+then `skt ticket closeout apply <id> --accept <digest>` runs them in this order
 (skt `references/closeout-agent.md`). The moves and their order do not change.
 
 1. **Close every open spec ticket, then the workflow** with the `tla-spec-dev`

@@ -133,9 +133,20 @@ delete and why; `note` rows carry the planner's notes.
   R2E-C6): on a wta whose catalog lacks `WTA-PLAN-REQUIRED` skt does not start
   it at all, and answers `SKM-WTA-UNAVAILABLE` (21). So "a destructive verb
   without `--yes --plan` deletes nothing" holds whichever wta the home pins.
+  Since MRC-54 (R2F-C4) the guard is in `run_json` too, the call every other
+  skt path uses (status included), not only in the two front doors.
 - **The confirm line drops announce-only flags** (R2E-C1): an announcement
   asked for with `--check` is confirmed by the same command without `--check`,
   which wta refuses beside `--yes`.
+- **A flag is read as wta's parser reads it** (MRC-54, R2F-C2/C3): wta has
+  accepted any unambiguous prefix of a long option, so `--ye --pl D` is a
+  confirm and `--chec` is `--check`. skt resolves each token against the verb's
+  own options -- so `--chec` on `remove` stays, since there it is `--checkout`
+  -- both when it decides whether a run confirmed and when it builds the confirm
+  line. Since MRC-53 wta refuses abbreviations (`allow_abbrev=False`): a prefix
+  is `WTA-USAGE-INVALID` (20), which skt reports as wta's refusal, with no
+  confirm line. skt never sends or expands a prefix itself: the resolution only
+  reads an answer a pinned pre-MRC-53 wta already gave.
 - **A warning case on an announcement is printed** (R2E-C5), e.g.
   `wta close-out reported WTA-PRUNE-SIBLING-KEPT <path> -- ...`, not only kept
   in the JSON.
@@ -161,8 +172,9 @@ skt renders an announcement only if it can render all of it. Each of these is
 `SKM-WTA-DISAGREES` (21), never an empty or clean rendering (step-2e review
 R2E-C2, C3, C4, C7):
 
-- `result.delete` names a kind other than the five above, or lacks one of them
-  (an unknown kind is a deletion skt cannot show, so it cannot be confirmed);
+- `result.delete` names a kind other than the five above, or lacks one of them,
+  or holds one that is not a list -- JSON `null` included (R2F-C5) -- (an
+  unknown kind is a deletion skt cannot show, so it cannot be confirmed);
 - `result.information` is missing, or an entry has no `status` or `unpushed`,
   or one that is not text (it would have read as "(clean)");
 - `announced` from a verb that cannot announce (`list`, `add`, `prune`,
@@ -175,11 +187,28 @@ R2E-C2, C3, C4, C7):
 A worktree whose `state` is `foreign` (MRC-51: the directory at its path is no
 longer that worktree) is shown as such: its directory is kept and only the
 registration goes. Any other unfamiliar state is shown as wta gave it. A `kept`
-row for a directory, worktree or home (MRC-51) names its kind and path, e.g.
-`kept      home /h/child-home — a nested home, close it out first`; a kept
+row for a directory (MRC-51) names its kind and path, e.g.
+`kept      directory /h/skills/a — no longer this worktree`; a kept
 branch shows its ref and tip as before. After `--yes --plan`, `WTA-WT-KEPT`
 (warning, exit 0) says a worktree's directory was kept because it was no longer
 that worktree; skt prints it like `WTA-BRANCH-KEPT`.
+
+**A nested home is refused, never kept** (MRC-53, step-2f owner Q1). If a
+directory the verb would delete holds another home, a worktree not in the plan
+or a directory wta cannot read, the whole answer is `WTA-HOME-NESTED` (refusal,
+exit 20), one case per thing found, its path as the subject and the detail
+saying which it is. Nothing is deleted and no confirm line is printed. skt
+prints every case in words on stderr (since MRC-54):
+
+```
+wta close-out refused (exit 20) -- nothing was deleted:
+  WTA-HOME-NESTED: a directory the verb would delete holds another home, ... -- /h/repos/repo/sub/C
+    detail: home C (its record in /s/repo.git) lies inside /h: close it out first
+    remedy: Nothing was deleted. ... Another home: close it out first (`wta close-out --home /h/repos/repo/sub/C`). ...
+```
+
+`skt status` lists each as a case named, and its information line says `not
+known`. Close the child out first, then announce the parent again.
 
 `skt wta explain SKM-WTA-<...>` explains a client case. Each client case's
 remedy is skt's: the catalog's per-client `skt` remedy where the home's wta
@@ -234,8 +263,14 @@ dependencies, skt runs it with `uv run --project <wta>` instead.
 
 wta judges no work (MRC-49: announce-then-delete). So status gives **no "at
 risk" verdict and never says "none at risk"**. It asks wta to announce, which
-deletes nothing, and shows two things:
+deletes nothing, and shows three things:
 
+- **what a close-out would delete** (`worktrees.deletes` in `--json`, MRC-54,
+  R2F-C1): every entry of every announced set -- worktrees (missing ones too),
+  branches, stores, records and directories, the home's own directory
+  included -- counted by kind, the first few listed with the call that
+  announced them. Status says "nothing a close-out would delete" only when every
+  close-out it ran announced and every set was empty.
 - **git's own lines, as information, not a guarantee** (`worktrees.information`
   in `--json`). For each worktree wta announced, this is `git status --short`
   and `git log --oneline @{u}..`, printed and never judged.
@@ -244,6 +279,9 @@ deletes nothing, and shows two things:
   missing worktree, an unreadable ref or record, and a client case.
 
 ```
+worktrees  a close-out would delete 4 item(s), as announced (nothing was deleted): 2 worktrees, 1 branch, 1 directory
+  worktree  /work/wts/t-12  [wta close-out --worktree /work/wts/t-12]
+  ...
 worktrees  information only, not a guarantee (git's own status; wta judges nothing): 2 worktree(s)
   /work/wts/t-12
     git status --short:

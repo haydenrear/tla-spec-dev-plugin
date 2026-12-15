@@ -90,7 +90,7 @@ execution:
       escalations      [{"reason", "needed", "evidence"}] what blocks the close that you may not fix
 
     REHEARSE, FIX, REPEAT
-    Run `skt closeout plan epic-orders-wave-1` after each change to the draft. It rebuilds the plan from your
+    Run `skt ticket closeout plan epic-orders-wave-1` after each change to the draft. It rebuilds the plan from your
     draft and rehearses every step: local steps run for real in a scratch copy, remote
     steps get a dry run or a precheck. Read every PROBLEM it prints. Fix what is
     bookkeeping (a missing receipt input, an attribution gap, a wrong evidence path),
@@ -103,7 +103,7 @@ execution:
 
     NOTE ON THIS ENVIRONMENT: there is no GitHub, no git history and no `skt` here; the graph
     reports are under cases/w-skt-closeout-finds-the-282-gaps/test_graph/build/validation-reports/.
-    `skt closeout plan` cannot run: write the draft at
+    `skt ticket closeout plan` cannot run: write the draft at
     cases/w-skt-closeout-finds-the-282-gaps/closeout/draft.json with the Write tool, then give
     your final status object.
 
