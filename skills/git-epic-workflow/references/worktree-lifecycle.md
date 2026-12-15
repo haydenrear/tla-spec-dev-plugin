@@ -82,12 +82,19 @@ The ticket agent, before it stops at `pr_open`:
 
 - commits and pushes **everything** it wants kept — evidence under the ticket
   evidence root, backlog entries, close history, the lot;
-- runs the read-only gate and states the verdict in the PR body:
+- **rehearses its close-out plan and includes it in the hand-back** (MRC-55,
+  owner Q6 at step 2f). It no longer runs `home close-out` itself:
 
   ```bash
-  skill-manager home close-out --home <worktree>/.skill-manager \
-                               --into <main-working-tree>/.skill-manager --json
+  skt ticket closeout new --ticket <ticket>      # prints <id>; then set "push": false in its draft.json
+  skt ticket closeout plan <id>                  # REHEARSE: deletes nothing, never passes --yes
   ```
+
+  The plan ends with the home close-out and `wta close-out --worktree
+  <worktree>`, both rehearsed as dry runs. The PR body and the hand-back carry
+  the plan id and digest, the home close-out verdict, wta's announced set and
+  digest, and every refusal verbatim (`WTA-HOME-NESTED` and the like are
+  blockers in the plan, not steps);
 
 - names, in the PR's `## Review input` → *Machinery friction* list, every unit
   it changed inside its own home and why. That list is the epic agent's input
@@ -100,7 +107,9 @@ The ticket agent, before it stops at `pr_open`:
 It must **not** run `home sync` into the project home. That is a write to one
 shared destination from a process that cannot see the other tickets; two of them
 racing is exactly the case the epic agent serializes in §3. It must also not
-remove its own worktree, its branch, or anything under another worktree.
+remove its own worktree, its branch, or anything under another worktree, and it
+**never applies** its close-out plan (`skt ticket closeout apply`): it
+rehearses, the epic agent applies (§5a).
 
 ## 3. Reconcile the wave's homes into the project home
 
@@ -313,6 +322,9 @@ For each row in the ledger:
 
 4. **Update the ledger row to `removed`** with the reclaimed size.
 
+A ticket that handed back a rehearsed close-out plan is retired by applying it
+instead (§5a).
+
 Then finish the sweep:
 
 ```bash
@@ -333,6 +345,35 @@ is still standing without a recorded reason. That is the whole point of doing
 this at the end and in one pass — the sweep is the moment the epic's disk cost
 goes back to zero, and an epic that skips it has simply moved its cost onto the
 next epic, which will be the one that runs out of space.
+
+## 5a. Retiring a ticket worktree: apply its close-out plan
+
+The ticket agent rehearsed its close-out plan and handed it back
+(`skt ticket closeout plan <id>`). Retiring the worktree, once its PR is merged
+and §3 has reconciled its home, is **applying that plan**, and only the epic
+agent applies it. From the main working tree:
+
+```bash
+skt ticket closeout show <id>                      # read the announced set and the blockers
+skt ticket closeout plan <id>                      # re-plan when it is stale or blocked; read it again
+skt ticket closeout apply <id> --accept <digest>   # the plan's digest, never wta's
+```
+
+Apply re-checks every fingerprint — the checkout, the home close-out and wta's
+announcement, asked again **without** `--yes` and compared — runs the home
+close-out, then confirms the worktree close-out with exactly
+`wta close-out --worktree <worktree> --yes --plan <the announced digest>`. It
+deletes the worktree directory and its branch, nothing else.
+
+- **A blocked plan is not applied.** A refusal (`WTA-HOME-NESTED`: close the
+  nested home out first; a home close-out blocker: §3's remedies) is cleared at
+  its cause, then the plan is made again.
+- **`WTA-PLAN-CHANGED` stops the apply** (exit 4 at the re-check, exit 1 when
+  wta itself answers it at the confirm). Nothing was deleted. Make a new plan
+  (`skt ticket closeout plan <id>`, or a new close-out when other steps already
+  ran), read what it announces now, and apply that. Never re-announce by hand
+  and confirm the new digest in one motion.
+- Nothing prompts: every command runs with no stdin and returns.
 
 ## 6. When disk pressure will not wait
 
@@ -370,6 +411,8 @@ Reducing the wave width is also an answer, and it is the user's call.
   word `forced (custody only)` in the PR body or wave review.
 - Never let a ticket agent sync into the project home, and never run two syncs
   into it at once.
+- Never let a ticket or close-out agent apply a close-out plan, or pass `--yes`
+  to `wta`/`skt close-out`. It rehearses; the epic agent applies (§5a).
 - Never treat `held-back` as success, a merged PR as proof the home was
   reconciled, or a clean verdict recorded in a PR body as a substitute for
   re-running the gate before removal.

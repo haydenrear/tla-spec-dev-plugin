@@ -128,7 +128,11 @@ delete and why; `note` rows carry the planner's notes.
   a wta of announce-then-confirm (its catalog has `WTA-PLAN-REQUIRED`): an
   older wta's close-out deletes on the first run, so skt refuses it
   (`SKM-WTA-UNAVAILABLE`, 21). Not `skt ticket closeout` (formerly `skt
-  closeout`, now a deprecated alias), which closes a ticket's PR.
+  closeout`, now a deprecated alias), which closes a ticket's PR — and whose
+  ticket plan ends with this very worktree close-out (MRC-55): `plan` records
+  the announcement, `apply` (the epic agent's only) confirms its digest
+  (`references/closeout-agent.md`). An epic ticket's agent rehearses that plan;
+  it does not confirm `skt close-out` on its own worktree.
 - **`skt wta close-out|release|remove` is guarded the same way** (MRC-52,
   R2E-C6): on a wta whose catalog lacks `WTA-PLAN-REQUIRED` skt does not start
   it at all, and answers `SKM-WTA-UNAVAILABLE` (21). So "a destructive verb

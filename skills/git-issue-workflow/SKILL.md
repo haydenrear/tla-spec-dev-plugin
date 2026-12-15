@@ -121,7 +121,11 @@ integration provisioning script until this check is complete.
 Every ticket worktree has its own gitignored `.skill-manager`. A skill edit you
 make in it is in **no git diff**, reaches no PR, and is deleted with the
 directory. Run `home close-out` before the worktree goes, never `home sync` into
-a home you do not own, and never write a real home by hand.
+a home you do not own, and never write a real home by hand. **An epic ticket
+does not run `home close-out` itself:** its close step is to rehearse the
+close-out plan (`skt ticket closeout plan`, which dry-runs the home close-out and
+wta's worktree announcement) and include it in the hand-back; only the epic
+agent applies it (`references/epic-ticket.md`).
 `references/skill-homes.md` has the tiers, the scripts, the CLI pin and the exit
 ladder.
 

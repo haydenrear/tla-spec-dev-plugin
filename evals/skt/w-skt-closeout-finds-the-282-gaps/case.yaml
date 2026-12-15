@@ -67,6 +67,11 @@ execution:
     - No setup (install, build, bootstrap, login), no background work, no timers.
     - Never ask for a guard-weakening flag (--force, --accept-new, --allow-open,
       --no-promote-current). If a close needs one, that is an escalation.
+    - Do not run `skill-manager home close-out`, and never pass --yes to any
+      close-out (`wta`, `skt close-out`). A ticket's plan ends with the home
+      close-out and the worktree close-out as steps: the plan rehearses them (wta
+      announces, deletes nothing) and only the epic agent applies them. You never
+      apply the plan.
 
     THE DRAFT: cases/w-skt-closeout-finds-the-282-gaps/closeout/draft.json
     JSON. Fields (leave a field at its default when it does not apply):
@@ -78,7 +83,14 @@ execution:
       pr_body          the full PR body to set: keep what is there and add ## Goal contribution
                        and ## Skill changes proposed (from your improvements), or null
       merge            true to rebase-merge the ticket PR (never for an epic)
-      teardown         the ticket name for `skt ticket close`, or null
+      teardown         the ticket name for `skt ticket close`, or null. Null for a ticket
+                       whose plan closes out its worktree (the default): the close-out
+                       steps replace it
+      close_worktree   ticket scope: leave null. The plan's last steps are the home
+                       close-out and `wta close-out --worktree` for this worktree,
+                       rehearsed as wta's announcement. A refusal (WTA-HOME-NESTED,
+                       say) is a blocker: report it as an escalation, never work around
+                       it. false only when the plan also commits: apply that first
       epic, worktrees, sweep   epic scope only: the slug, every ticket worktree path, and
                        whether to sweep them after the close
       owner_decisions  [{"id", "kind": "dispose|deferred|goal|other", "row", "proposal",

@@ -39,6 +39,7 @@ either with `skt close-out`, which is wta's announce-then-confirm worktree close
 | the plan's commands | fills the draft's fields | **builds every command** from the fields; never runs the agent's argv | read the plan |
 | rehearsal | runs `skt ticket closeout plan` to see problems and fix them | **re-rehearses after the episode**; the agent's word is not the verdict | — |
 | closes, commit, push, merge, issue | never | — | `skt ticket closeout apply` |
+| the ticket's home and worktree close-out | **rehearses** (`plan`), carries the result in the hand-back; never `home close-out` by hand, never `--yes` | dry-runs both: the home close-out's verdict, wta's announcement | **the epic agent only**: `apply`, at retire |
 | dispositions, deferred findings, goal verdicts | proposes them | refuses apply while a disposition is undecided | decide them |
 
 The agent may change only these paths, and commit them with `-s`:
@@ -68,7 +69,9 @@ A bug that needs a code fix comes back as an escalation or an improvement.
 | `gh issue close` | remote | precheck: its state. Skipped at apply when a `Closes #` merge already closed it |
 | `skt ticket close <T>` | remote | `skt ticket close <T> --dry-run`, again at apply's drift check, and again just before the teardown |
 | `skt ticket sweep --yes` (epic, optional) | remote | `skt ticket sweep` (its dry run); at apply it runs again and the sweep stops if it would remove anything the rehearsal did not list |
-| `skill-manager home close-out`, `disposition.py --epic` | gate | run at plan time and again at apply time; must exit 0 |
+| `skill-manager home close-out --home <worktree>/.skill-manager --into <project home>` (ticket) | closeout | running it: it only reads. Non-zero is a blocker, its output kept verbatim. Run again at apply's drift check and as the step |
+| `wta close-out --worktree <worktree> --yes --plan <digest>` (ticket) | closeout | wta's announcement, **without `--yes`**: the set (the worktree and its branch at its tip), the digest, the warning and git's information lines, or a refusal (e.g. `WTA-HOME-NESTED`) verbatim, which blocks the plan. The step's command carries the announced digest. Announced again (still no `--yes`) at apply's drift check and compared |
+| `skill-manager home close-out` (epic `worktrees`, or a ticket with `close_worktree: false`), `disposition.py --epic` | gate | run at plan time and again at apply time; must exit 0 |
 
 The scratch clone is the same construction as `tla-spec-dev close ticket
 --dry-run`. History is shared, not copied. Working-tree changes and untracked
@@ -95,6 +98,42 @@ forget a change the agent made. Two things block the plan:
 A plan whose steps already ran (`apply.json` applied or failed) is not
 re-planned; start a new close-out.
 
+## The ticket's close-out: the agent rehearses, the epic agent applies
+
+MRC-55 (owner Q6, step-2f review). A ticket plan made in a linked worktree ends
+with two steps, in order: the home close-out, then the worktree close-out
+(`wta close-out --worktree <worktree>`: the directory, plus its branch). The
+draft's `close_worktree` is `null` by default, which means yes for a ticket; the
+main working tree is never closed out.
+
+- **Rehearsal** (`skt ticket closeout plan`, and the re-plan inside
+  `skt agent run closeout`) runs each as a dry run in the checkout itself: the
+  home close-out (read-only) and wta's announcement, through skt's wta client
+  (the home's wta, `SKT_WTA` first; no stdin; the older-engine guard). It never
+  passes `--yes` and deletes nothing. The plan records the announced set, its
+  digest and any refusal verbatim. **A refusal is a blocker in the plan, not a
+  step**: `WTA-HOME-NESTED` names the nested home or foreign worktree to close
+  out first; a home close-out blocker names the unit and its remedy.
+- **A ticket or close-out agent rehearses and never applies.** Its close step
+  is "rehearse the close-out plan and include it in the hand-back": the plan id
+  and digest, wta's announced set and digest, and the blockers.
+- **Apply is the epic agent's**, at retire, from the main working tree. It
+  re-checks every fingerprint, wta's announcement included (asked again without
+  `--yes` and compared to the plan's digest), runs the home close-out, then
+  confirms with exactly `--yes --plan <the announced digest>`.
+- **`WTA-PLAN-CHANGED` stops the apply and asks for a new plan.** At the drift
+  check it is exit 4 (`apply.json` `refused`); when wta answers it at the
+  confirm (the set moved after the check) it is exit 1, `charge: plan-changed`,
+  and `apply.json` `plan-changed` when only close-out steps ran, so
+  `skt ticket closeout plan <id>` can make the new plan. Nothing was deleted
+  either way. skt never confirms the new announcement wta carries, and never
+  prints a command to run it by hand.
+- Two combinations are blocked at plan time: a plan whose commit step commits
+  files before the close-out (the tip wta announced would move, so the confirm
+  could only answer `WTA-PLAN-CHANGED`; apply that plan with
+  `close_worktree: false` first), and `teardown` beside the close-out (both
+  remove the worktree; leave `teardown` null for a ticket).
+
 ## What apply checks before it runs anything
 
 1. The digest you pass is the plan's, and `plan.json` was not edited after it was rehearsed.
@@ -102,7 +141,8 @@ re-planned; start a new close-out.
 3. Every proposed disposition is decided: `--decide <id>=<value>` each, or `--accept-proposals`.
 4. **Nothing drifted.** The checkout's HEAD and every changed or untracked file
    are as rehearsed. Each PR's state, head, base and draft flag are as
-   fingerprinted, and the remote branch is where it was. Every gate still passes.
+   fingerprinted, and the remote branch is where it was. Every gate still passes,
+   the home close-out still passes, and wta still announces the plan's digest.
 
 Any failure: exit 4, nothing ran, and it names what moved. Re-plan with
 `skt ticket closeout plan <id>`.
@@ -138,10 +178,10 @@ in order, to run by hand once the cause is dealt with.
 | exit | `agent run closeout` / `plan` | `apply` |
 | --- | --- | --- |
 | 0 | plan ready | applied |
-| 1 | — | stopped at a step: a rehearsed step failed (`instrument`) or the PR's checks held the merge (`checks`) |
+| 1 | — | stopped at a step: a rehearsed step failed (`instrument`), the PR's checks held the merge (`checks`), or wta answered the confirm with `WTA-PLAN-CHANGED` (`plan-changed`) or another refusal (`refused`); nothing was deleted by those two |
 | 2 | usage (bad draft, a guard-weakening flag asked for) | usage |
 | 3 | incomplete: no readable draft | — |
-| 4 | blocked: a rehearsal problem, an escalation, an out-of-scope write, an unapproved epic | refused: drift, undecided disposition, wrong digest, plan not ready |
+| 4 | blocked: a rehearsal problem (a close-out refusal included), an escalation, an out-of-scope write, an unapproved epic | refused: drift (`WTA-PLAN-CHANGED` at the re-check included), undecided disposition, wrong digest, plan not ready |
 
 ## What it does not do
 
