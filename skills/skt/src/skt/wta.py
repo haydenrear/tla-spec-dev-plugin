@@ -164,8 +164,22 @@ ANNOUNCING_VERBS = ("close-out", "release", "remove")
 # cannot show, so it is not an announcement skt can let anyone confirm (R2E-C2).
 DELETE_KINDS = ("worktrees", "branches", "stores", "records", "directories")
 # Flags that only announce: the confirm command drops them, since wta refuses them beside
-# ``--yes`` (``--check announces; --yes --plan acts: give one``, R2E-C1).
+# ``--yes`` (``--check announces; --yes --plan acts: give one``, R2E-C1). Per verb: only
+# close-out has ``--check`` (on remove/release ``--chec`` abbreviates ``--checkout``, R2F-C3).
 ANNOUNCE_ONLY_FLAGS = ("--check",)
+ANNOUNCE_ONLY_BY_VERB = {"close-out": ("--check",), "remove": (), "release": ()}
+# Every long option wta's parsers know (wta/src/wta/cli.py ``_parser``), by verb; ``None`` is
+# the top-level parser. wta's argparse has accepted any unambiguous prefix of one (allow_abbrev),
+# so ``--ye --pl D`` IS ``--yes --plan D`` (R2F-C2) and ``--chec`` IS ``--check`` (R2F-C3).
+# skt resolves a token as argparse does -- an exact name, else the one option it is a prefix
+# of -- so it reads the command the engine reads. Kept after MRC-53's ``allow_abbrev=False``
+# as belt and braces: then a prefix is a usage refusal, which nothing here mistakes for a confirm.
+WTA_OPTIONS: dict[str | None, tuple[str, ...]] = {
+    None: ("--pretty", "--help"),
+    "close-out": ("--home", "--home-id", "--worktree", "--check", "--yes", "--plan", "--help"),
+    "remove": ("--checkout", "--store", "--worktree", "--home-id", "--yes", "--plan", "--help"),
+    "release": ("--checkout", "--store", "--worktree", "--home-id", "--yes", "--plan", "--help"),
+}
 # The catalog case whose presence says a wta announces before it deletes (MRC-49): a wta
 # without it deletes on a destructive verb's first run (R2E-C6).
 ANNOUNCE_MARK = "WTA-PLAN-REQUIRED"
@@ -470,9 +484,46 @@ def protocol_problem(doc: dict, argv: list[str]) -> str | None:
     return None
 
 
+def resolve_option(verb: str | None, token: str) -> str | None:
+    """The wta option ``token`` names for ``verb`` (None: before the verb), as wta's argparse reads it.
+
+    ``-h`` is ``--help``. A long token (``--name`` or ``--name=value``) is its exact option, else
+    the ONE option of that parser it is a prefix of (R2F-C2/C3); ambiguous, unknown, or of a verb
+    skt has no table for (exact names only) is None.
+    """
+    if token == "-h":
+        return "--help"
+    if not token.startswith("--") or len(token) < 3:
+        return None
+    name = token.split("=", 1)[0]
+    options = WTA_OPTIONS.get(verb)
+    if options is None:
+        return name if verb not in WTA_OPTIONS and name in ("--yes", "--plan", "--check", "--help") else None
+    if name in options:
+        return name
+    hits = [o for o in options if o.startswith(name)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def _resolved(argv: list[str]) -> list[tuple[str | None, str, str | None]]:
+    """``(verb, token, option)`` for each token of ``wta <argv>``: the verb is its first word that
+    is not an option (the top-level parser takes no valued option), and each token is resolved
+    against the parser that reads it."""
+    verb: str | None = None
+    out = []
+    for a in argv:
+        if verb is None and not a.startswith("-"):
+            verb = a
+            out.append((None, a, None))
+            continue
+        out.append((verb, a, resolve_option(verb, a)))
+    return out
+
+
 def _confirms(argv: list[str]) -> bool:
-    """Whether ``wta <argv>`` may complete a destructive verb: it passes ``--yes``, or only asks for help."""
-    return "--yes" in argv or any(a in ("-h", "--help") for a in argv)
+    """Whether ``wta <argv>`` may complete a destructive verb: it passes ``--yes`` (any prefix wta
+    accepts for it, R2F-C2), or only asks for help."""
+    return any(opt in ("--yes", "--help") for _verb, _a, opt in _resolved(argv))
 
 
 def destructive_verb(argv: list[str]) -> str | None:
@@ -675,6 +726,10 @@ def announcement_of(result: object, required: bool = False) -> dict | None:
     for kind in DELETE_KINDS:
         if kind not in delete:
             raise _Unreadable(f"has no result.delete.{kind}")
+        if not isinstance(delete[kind], list):
+            # R2F-C5: JSON null is not "nothing to delete" -- it is a set skt cannot show.
+            raise _Unreadable(f"has result.delete.{kind} that is "
+                              f"{'null' if delete[kind] is None else type(delete[kind]).__name__}, not a list")
     warning = result.get("warning")
     if not isinstance(warning, str) or not warning.strip():
         raise _Unreadable("has no warning (result.warning)")
@@ -750,21 +805,22 @@ def _git_lines(entry: dict, key: str, path: str) -> list[str]:
 def confirm_command(prefix: list[str], argv: list[str], digest: str) -> str:
     """The exact next command: ``prefix argv --yes --plan <digest>``.
 
-    Any old ``--yes``/``--plan`` is dropped, and so is every announce-only flag
-    (:data:`ANNOUNCE_ONLY_FLAGS`): wta refuses ``--check`` beside ``--yes`` (R2E-C1).
+    Any old ``--yes``/``--plan`` is dropped, and so is every announce-only flag of the verb
+    (:data:`ANNOUNCE_ONLY_BY_VERB`): wta refuses ``--check`` beside ``--yes`` (R2E-C1). Each is
+    recognised by any prefix wta accepts for it (``--ye``, ``--pl D``, ``--chec``: R2F-C3).
     """
     import shlex
 
     kept: list[str] = []
     skip = False
-    for a in argv:
+    for verb, a, opt in _resolved(argv):
         if skip:
             skip = False
             continue
-        if a == "--yes" or a.startswith("--plan=") or a in ANNOUNCE_ONLY_FLAGS:
+        if opt == "--yes" or opt in ANNOUNCE_ONLY_BY_VERB.get(verb or "", ANNOUNCE_ONLY_FLAGS if verb else ()):
             continue
-        if a == "--plan":
-            skip = True
+        if opt == "--plan":
+            skip = "=" not in a
             continue
         kept.append(a)
     return shlex.join([*prefix, *kept, "--yes", "--plan", digest])
@@ -931,11 +987,16 @@ def run_json(wta: Wta, argv: list[str], timeout: float | None = None,
     whole process group: wta (or the uv in front of it) and anything it started,
     so nothing outlives the answer skt stopped waiting for (step-2 review C3).
     A ``timeout`` of zero or less means the caller's budget is already spent:
-    wta is not started at all.
+    wta is not started at all. Nor is a destructive verb on a wta that predates
+    announce-then-confirm (:func:`older_engine`, R2F-C4): it would delete on the first run.
     """
     verb = argv[0] if argv else "?"
     if timeout is not None and timeout <= 0:
         return _failure("SKM-WTA-TIMEOUT", f"wta {verb} not run: no time left in the budget", timed_out=True)
+    older = older_engine(wta, argv, catalog)
+    if older:
+        # R2F-C4: the older-engine guard is here, under every caller, not only in the front doors.
+        return _failure("SKM-WTA-UNAVAILABLE", older)
     cmd, env = wta.command(argv)
     try:
         proc = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -1044,9 +1105,9 @@ def passthrough(argv: list[str], start: str | Path = ".", prefix: tuple[str, ...
         _say_client_case("SKM-WTA-DISAGREES", f"wta catalog unreadable: {exc}", clients)
         return CLIENT_EXIT
     verb = argv[0] if argv else "?"
-    destructive = destructive_verb(argv)
-    if destructive and ANNOUNCE_MARK not in catalog:
-        _say_client_case("SKM-WTA-UNAVAILABLE", _predates(wta, " ".join([*prefix, destructive])), clients)
+    older = older_engine(wta, argv, catalog, " ".join(prefix))
+    if older:
+        _say_client_case("SKM-WTA-UNAVAILABLE", older, clients)
         return CLIENT_EXIT
     cmd, env = wta.command(argv)
     try:
@@ -1123,6 +1184,25 @@ def close_out(argv: list[str], start: str | Path = ".") -> int:
         _say_client_case("SKM-WTA-UNAVAILABLE", _predates(wta, "skt close-out"), _client_catalog(wta))
         return CLIENT_EXIT
     return passthrough(["close-out", *argv], start=start, prefix=("skt",))
+
+
+def older_engine(wta: Wta, argv: list[str], catalog: dict | None = None, prefix: str = "wta") -> str | None:
+    """Why ``wta <argv>`` must not be started, or None: it runs a destructive verb on a wta whose
+    catalog lacks :data:`ANNOUNCE_MARK` (or cannot be read) -- an older wta that deletes on the
+    first run (R2E-C6). Every path that starts wta asks this (R2F-C4): :func:`run_json` (status,
+    and any later caller) as well as the passthrough and ``skt close-out``.
+    """
+    destructive = destructive_verb(argv)
+    if not destructive:
+        return None
+    if catalog is None:
+        try:
+            catalog = catalog_meaning(wta.catalog())
+        except Exception:  # noqa: BLE001 -- a catalog nobody can read is not trusted to announce
+            catalog = {}
+    if ANNOUNCE_MARK in catalog:
+        return None
+    return _predates(wta, f"{prefix} {destructive}")
 
 
 def _predates(wta: Wta, command: str) -> str:
@@ -1293,6 +1373,9 @@ class _Probe:
     # Every close-out that did not answer `announced` (R2E-C3): its information is not
     # "nothing to delete", it is unknown.
     unannounced: list[str] | None = None
+    # R2F-C1: every entry of every announced deletion set -- worktrees, branches, stores,
+    # records, directories (the home itself) -- so status never calls a non-empty set "nothing".
+    deletes: list[dict] | None = None
 
     def remedy(self, case_id: str, **fill: str) -> str:
         return _fill(self.catalog.get(case_id, ("", "", ""))[1], **fill)
@@ -1354,6 +1437,9 @@ class _Probe:
             if self.information is None:
                 self.information = []
             self.information += [{**i, "source": source} for i in ann["information"]]
+            if self.deletes is None:
+                self.deletes = []
+            self.deletes += [{**d, "source": source} for d in deletion_rows(ann)]
 
 
 def _deadline_left(end: float) -> float:
@@ -1464,7 +1550,8 @@ def risky_worktrees(home: Path, budget: float | None = None) -> dict:
     failures = [e["detail"] for e in probe.error_cases if e["case"].startswith("SKM-WTA-")]
     return {"wta": str(wta.root), "error": "; ".join(failures) or None, "items": unique,
             "error_cases": probe.error_cases, "budget_s": seconds, "announces": True,
-            "information": probe.information or [], "unannounced": probe.unannounced or []}
+            "information": probe.information or [], "unannounced": probe.unannounced or [],
+            "deletes": probe.deletes or []}
 
 
 def _take(probe: _Probe, doc: dict, source: str) -> None:
@@ -1573,7 +1660,9 @@ def status_lines(block: dict | None) -> list[str]:
     lines: list[str] = []
     # wta judges no work (MRC-49): git's lines are information, and a case it names
     # is a case, never a risk verdict -- status never says "none at risk" (MRC-50).
-    lines += _information_block(block.get("information") or [], block.get("unannounced") or [])
+    lines += _deletion_block(block.get("deletes") or [])
+    lines += _information_block(block.get("information") or [], block.get("unannounced") or [],
+                                bool(block.get("deletes")))
     if items:
         lines.append(f"worktrees  {len(items)} case(s) named (wta) — explain any with: skt wta explain <case>")
     for i in items[:MAX_TEXT_RISKY]:
@@ -1603,17 +1692,50 @@ def status_lines(block: dict | None) -> list[str]:
 MAX_INFO_LINES = 4
 
 
-def _information_block(info: list[dict], unannounced: list[str] | None = None) -> list[str]:
+def _deletion_block(deletes: list[dict]) -> list[str]:
+    """What the announced close-outs would delete, every kind (R2F-C1): read from the deletion
+    set, not from the information block, which lists only present worktrees."""
+    if not deletes:
+        return []
+    counts: dict[str, int] = {}
+    for d in deletes:
+        counts[d["kind"]] = counts.get(d["kind"], 0) + 1
+    plural = {"directory": "directories", "branch": "branches"}
+    summary = ", ".join(f"{n} {k if n == 1 else plural.get(k, k + 's')}" for k, n in counts.items())
+    out = [f"worktrees  a close-out would delete {len(deletes)} item(s), as announced (nothing was deleted): "
+           f"{summary}"]
+    out += [f"  {d['kind']:<9} {d['what']}  [wta {d['source']}]" for d in deletes[:MAX_TEXT_RISKY]]
+    if len(deletes) > MAX_TEXT_RISKY:
+        out.append(f"  … +{len(deletes) - MAX_TEXT_RISKY} more (skt status --json for every one)")
+    return out
+
+
+def deletion_rows(ann: dict) -> list[dict]:
+    """Every entry of an announcement's deletion set as ``{"kind", "what"}``, in the announcement's order."""
+    return ([{"kind": "worktree", "what": w["path"] + (" (missing)" if w["missing"] else "")} for w in ann["worktrees"]]
+            + [{"kind": "branch", "what": f"{b['ref']} at {b['sha']}"} for b in ann["branches"]]
+            + [{"kind": "store", "what": st} for st in ann["stores"]]
+            + [{"kind": "record", "what": f"home {r['home_id']}"} for r in ann["records"]]
+            + [{"kind": "directory", "what": d} for d in ann["directories"]])
+
+
+def _information_block(info: list[dict], unannounced: list[str] | None = None,
+                       deletes: bool = False) -> list[str]:
     """git's own status lines per worktree, from wta's announcements: information, never a verdict (MRC-50).
 
     "Nothing a close-out would delete" is said only when every close-out status ran
-    answered ``announced``; otherwise the information is incomplete, and says so (R2E-C3).
+    answered ``announced`` (R2E-C3) AND every announced deletion set is empty (R2F-C1):
+    information lists only present worktrees, while the set also holds the home's
+    directory, missing worktrees, branches, stores and records.
     """
     missing = list(unannounced or [])
     if not info:
         if missing:
             return [f"worktrees  information: not known -- {len(missing)} close-out(s) gave no announcement skt can read "
                     f"({', '.join(missing)}); see below. This is not \"nothing to delete\"."]
+        if deletes:
+            return ["worktrees  information: no present worktree, so no git status to show (the set above is "
+                    "still deleted on confirm)"]
         return ["worktrees  information: no worktree announced (nothing a close-out would delete)"]
     busy = [i for i in info if i.get("status") or i.get("unpushed")]
     head = (f"worktrees  information only, not a guarantee (git's own status; wta judges nothing): "
