@@ -172,8 +172,11 @@ ANNOUNCE_ONLY_BY_VERB = {"close-out": ("--check",), "remove": (), "release": ()}
 # the top-level parser. wta's argparse has accepted any unambiguous prefix of one (allow_abbrev),
 # so ``--ye --pl D`` IS ``--yes --plan D`` (R2F-C2) and ``--chec`` IS ``--check`` (R2F-C3).
 # skt resolves a token as argparse does -- an exact name, else the one option it is a prefix
-# of -- so it reads the command the engine reads. Kept after MRC-53's ``allow_abbrev=False``
-# as belt and braces: then a prefix is a usage refusal, which nothing here mistakes for a confirm.
+# of -- so it reads the command the engine reads. Since MRC-53 wta's parsers have
+# ``allow_abbrev=False``: a prefix is WTA-USAGE-INVALID (20), so this never meets an ok or an
+# announcement from the bundled engine. skt never sends or expands a prefix (the confirm line
+# always spells ``--yes --plan``); the resolution only READS an answer, kept as belt and braces
+# for a home pinned to a pre-MRC-53 wta that still accepts abbreviations.
 WTA_OPTIONS: dict[str | None, tuple[str, ...]] = {
     None: ("--pretty", "--help"),
     "close-out": ("--home", "--home-id", "--worktree", "--check", "--yes", "--plan", "--help"),
@@ -1049,6 +1052,25 @@ def _say_client_case(case_id: str, detail: str, catalog: dict[str, dict] | None)
     print(f"  remedy: {entry['remedy']}", file=sys.stderr)
 
 
+def refusal_lines(doc: dict, catalog: dict[str, tuple[str, str]]) -> list[str]:
+    """The human lines for a refused or error answer: a headline, then per case its id, title,
+    subject, detail and remedy. Nothing was deleted on a refusal (WTA-HOME-NESTED, MRC-53)."""
+    verb, outcome = doc.get("verb"), doc.get("outcome")
+    nothing = " -- nothing was deleted" if outcome == "refused" else ""
+    out = [f"wta {verb} {outcome} (exit {doc.get('exit_code')}){nothing}:"]
+    for case in doc.get("cases") or []:
+        if not isinstance(case, dict) or case.get("id") not in catalog:
+            continue  # an unknown case was already said, with skt's remedy
+        title = case.get("title") or ""
+        out.append(f"  {case['id']}" + (f": {title}" if title else "")
+                   + (f" -- {case['subject']}" if case.get("subject") else ""))
+        if case.get("detail"):
+            out.append(f"    detail: {case['detail']}")
+        if case.get("remedy"):
+            out.append(f"    remedy: {case['remedy']}")
+    return out
+
+
 def _say_unknown(case: dict, catalog: dict[str, dict] | None) -> None:
     """A case this home's catalog lacks: what wta said, ITS remedy labelled as wta's, then skt's re-pin remedy."""
     entry = client_case("SKM-WTA-UNKNOWN-CASE", "", catalog=catalog)
@@ -1142,6 +1164,12 @@ def passthrough(argv: list[str], start: str | Path = ".", prefix: tuple[str, ...
                 subject = f" {case['subject']}" if case.get("subject") else ""
                 detail = f" — {case['detail']}" if case.get("detail") else ""
                 print(f"wta {verb} reported {case['id']}{subject}{detail}", file=sys.stderr)
+    else:
+        # MRC-54: a refusal or error is said in words too, one block per case -- WTA-HOME-NESTED
+        # names each nested home, unplanned worktree or unreadable directory, so every subject
+        # and detail is printed, never only the JSON on stdout.
+        for line in refusal_lines(doc, catalog):
+            print(line, file=sys.stderr)
     try:
         ann = announcement_of(doc["result"])
     except _Unreadable as exc:  # only an announced outcome must carry one; decode checked that

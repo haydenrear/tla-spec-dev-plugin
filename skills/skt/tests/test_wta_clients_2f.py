@@ -290,3 +290,84 @@ def test_r2f_c5_status_says_not_known_for_null_kinds(tmp_path, monkeypatch):
     _report, text = _status_text(project)
     shown = _worktrees_lines(text)
     assert "nothing a close-out would delete" not in shown and "SKM-WTA-DISAGREES" in shown, shown
+
+
+# --------------------------------------------------------------------------- MRC-53: WTA-HOME-NESTED
+
+
+def _nested(tmp_path, monkeypatch) -> tuple[Path, Path, Path]:
+    """The session's home P (``project/.skill-manager``) with a checkout, and another home C nested
+    INSIDE P's checkout (R2F-E1's layout) with its own checkout holding uncommitted work. Real engine."""
+    project = _real_project(tmp_path, monkeypatch)
+    parent = project / ".skill-manager"
+    child = parent / "repos" / "repo" / "sub" / "C"
+    up = _upstream(tmp_path)
+    for hid, home in (("P", parent), ("C", child)):
+        added = _wta("add", "--store-root", str(tmp_path / "stores"), "--url", str(up), "--home-id", hid,
+                     "--path", str(home / "repos" / "repo"), "--home", str(home))
+        assert added["outcome"] == "ok", added
+    (child / "repos" / "repo" / "child-work.txt").write_text("the child's\n")
+    return project, parent, child
+
+
+def _intact(parent: Path, child: Path) -> None:
+    assert (child / "repos" / "repo" / "child-work.txt").read_text() == "the child's\n"
+    assert (parent / "repos" / "repo" / ".git").exists()
+
+
+@needs_real
+def test_mrc53_nested_status_names_each_refusal_and_never_says_nothing(tmp_path, monkeypatch):
+    project, parent, child = _nested(tmp_path, monkeypatch)
+    report, text = _status_text(project)
+    shown = _worktrees_lines(text)
+    block = report["worktrees"]
+    nested = [i for i in block["items"] if i["case"] == "WTA-HOME-NESTED"]
+    assert nested, block
+    assert "SKM-WTA" not in shown and not block["error_cases"], shown
+    assert "nothing a close-out would delete" not in shown and "not known" in shown, shown
+    assert block["deletes"] == [], "a refusal announces no set"
+    for i in nested:
+        assert i["subject"] in shown and i["detail"] in shown and i["remedy"], (i, shown)
+    assert any(str(child.resolve()) in i["subject"] for i in nested), nested
+    _intact(parent, child)
+
+
+@needs_real
+@pytest.mark.parametrize("front", ["skt close-out --home", "skt wta close-out --home", "skt wta close-out --worktree",
+                                   "skt wta remove --checkout"])
+def test_mrc53_nested_close_out_and_announce_refuse_with_every_subject_and_delete_nothing(tmp_path, monkeypatch,
+                                                                                         capfd, front):
+    project, parent, child = _nested(tmp_path, monkeypatch)
+    argv = {"skt close-out --home": ["close-out", "--home", str(parent)],
+            "skt wta close-out --home": ["wta", "close-out", "--home", str(parent)],
+            "skt wta close-out --worktree": ["wta", "close-out", "--worktree", str(parent / "repos" / "repo")],
+            "skt wta remove --checkout": ["wta", "remove", "--checkout", str(parent / "repos" / "repo")]}[front]
+    monkeypatch.chdir(project)
+    rc = cli.main(argv)
+    out, err = capfd.readouterr()
+    doc = json.loads(out)
+    assert rc == 20 and doc["outcome"] == "refused", (rc, err)
+    assert doc["cases"] and {c["id"] for c in doc["cases"]} == {"WTA-HOME-NESTED"}, doc
+    assert "SKM-WTA" not in err and "--yes --plan" not in err, err
+    assert "nothing was deleted" in err, err
+    for c in doc["cases"]:
+        assert f"WTA-HOME-NESTED: {c['title']} -- {c['subject']}" in err and f"detail: {c['detail']}" in err, (c, err)
+    _intact(parent, child)
+
+
+@needs_real
+def test_mrc53_the_engine_refuses_an_abbreviation_and_no_client_expands_it(tmp_path, monkeypatch, capfd):
+    """allow_abbrev=False (MRC-53): `--ye --pl D` and `--chec` are WTA-USAGE-INVALID. skt reports the
+    refusal (20) as wta's, deletes nothing and prints no confirm command for it."""
+    project = _real_project(tmp_path, monkeypatch)
+    up = _upstream(tmp_path)
+    wt = tmp_path / "wt1"
+    assert _wta("add", "--store-root", str(tmp_path / "stores"), "--url", str(up), "--home-id", "A",
+                "--path", str(wt))["outcome"] == "ok"
+    digest = _wta("close-out", "--worktree", str(wt))["result"]["plan"]
+    for argv in (["close-out", "--worktree", str(wt), "--ye", "--pl", digest],
+                 ["close-out", "--worktree", str(wt), "--chec"]):
+        rc, out, err = _passthrough(project, monkeypatch, capfd, argv)
+        doc = json.loads(out)
+        assert rc == 20 and [c["id"] for c in doc["cases"]] == ["WTA-USAGE-INVALID"], (argv, rc, err)
+        assert "SKM-WTA" not in err and _confirm_line(err) is None and wt.is_dir(), (argv, err)

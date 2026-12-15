@@ -143,8 +143,10 @@ delete and why; `note` rows carry the planner's notes.
   confirm and `--chec` is `--check`. skt resolves each token against the verb's
   own options -- so `--chec` on `remove` stays, since there it is `--checkout`
   -- both when it decides whether a run confirmed and when it builds the confirm
-  line. Once wta refuses abbreviations (MRC-53) a prefix is a usage refusal,
-  which skt reports as one.
+  line. Since MRC-53 wta refuses abbreviations (`allow_abbrev=False`): a prefix
+  is `WTA-USAGE-INVALID` (20), which skt reports as wta's refusal, with no
+  confirm line. skt never sends or expands a prefix itself: the resolution only
+  reads an answer a pinned pre-MRC-53 wta already gave.
 - **A warning case on an announcement is printed** (R2E-C5), e.g.
   `wta close-out reported WTA-PRUNE-SIBLING-KEPT <path> -- ...`, not only kept
   in the JSON.
@@ -185,11 +187,28 @@ R2E-C2, C3, C4, C7):
 A worktree whose `state` is `foreign` (MRC-51: the directory at its path is no
 longer that worktree) is shown as such: its directory is kept and only the
 registration goes. Any other unfamiliar state is shown as wta gave it. A `kept`
-row for a directory, worktree or home (MRC-51) names its kind and path, e.g.
-`kept      home /h/child-home — a nested home, close it out first`; a kept
+row for a directory (MRC-51) names its kind and path, e.g.
+`kept      directory /h/skills/a — no longer this worktree`; a kept
 branch shows its ref and tip as before. After `--yes --plan`, `WTA-WT-KEPT`
 (warning, exit 0) says a worktree's directory was kept because it was no longer
 that worktree; skt prints it like `WTA-BRANCH-KEPT`.
+
+**A nested home is refused, never kept** (MRC-53, step-2f owner Q1). If a
+directory the verb would delete holds another home, a worktree not in the plan
+or a directory wta cannot read, the whole answer is `WTA-HOME-NESTED` (refusal,
+exit 20), one case per thing found, its path as the subject and the detail
+saying which it is. Nothing is deleted and no confirm line is printed. skt
+prints every case in words on stderr (since MRC-54):
+
+```
+wta close-out refused (exit 20) -- nothing was deleted:
+  WTA-HOME-NESTED: a directory the verb would delete holds another home, ... -- /h/repos/repo/sub/C
+    detail: home C (its record in /s/repo.git) lies inside /h: close it out first
+    remedy: Nothing was deleted. ... Another home: close it out first (`wta close-out --home /h/repos/repo/sub/C`). ...
+```
+
+`skt status` lists each as a case named, and its information line says `not
+known`. Close the child out first, then announce the parent again.
 
 `skt wta explain SKM-WTA-<...>` explains a client case. Each client case's
 remedy is skt's: the catalog's per-client `skt` remedy where the home's wta
