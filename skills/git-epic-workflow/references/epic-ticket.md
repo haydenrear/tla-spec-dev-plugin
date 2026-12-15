@@ -113,14 +113,22 @@ result. Do not encode the cadence in `mode`.
   out-of-scope findings instead of widening scope.
 - Your worktree has its own Skill Manager home
   (`<worktree>/.skill-manager`, gitignored, a real copy of the project home), and
-  **nothing you change inside it is in this PR**. Before stopping, run
-  `skill-manager home close-out --home <worktree>/.skill-manager --into <main-working-tree>/.skill-manager`
-  (the **main working tree's** home, not `$PWD`'s nearest git toplevel, which
-  from inside your worktree names your own home)
-  and state the verdict in the PR body. `home close-out` only reads; always run
-  it. A refusal whose only blockers are custody (a unit materialized as a git
-  checkout) is expected and is not yours to clear — record it as
-  `custody only` and continue. Then list every unit you changed and why
+  **nothing you change inside it is in this PR**. **Your close step is to
+  rehearse the close-out plan and include it in the hand-back** (MRC-55, owner
+  Q6 at step 2f). Do **not** run `skill-manager home close-out` yourself, and
+  never pass `--yes` to any close-out:
+  `skt ticket closeout new --ticket <ticket>` (set `"push": false` in its
+  `draft.json`), then `skt ticket closeout plan <id>`. Its last two steps are
+  the home close-out (`--into` the main working tree's home, resolved for you)
+  and `wta close-out --worktree <worktree>`, each rehearsed as a dry run: the
+  home close-out's verdict and wta's announcement. Copy into the PR body and
+  your hand-back the plan id and digest, the announced set (worktree, branch
+  and tip) with wta's digest, and every blocker **verbatim** — a refusal such
+  as `WTA-HOME-NESTED` is a blocker in the plan, not a step for you to work
+  around. A home close-out refusal whose only blockers are custody (a unit
+  materialized as a git checkout) is expected and is not yours to clear —
+  record it as `custody only` and continue. Only the epic agent applies the
+  plan, at retire (`worktree-lifecycle.md` §5a). Then list every unit you changed and why
   under `## Review input` → *Machinery friction*. You may
   `skill-manager unit publish <unit> --ticket <ticket>` your own edits — that
   reaches the unit's own repository and contends with nothing. Do **not** run
@@ -585,8 +593,11 @@ The PR body contains:
   and the evaluation ticket that decides it;
 - a `## Deferred findings` section listing each backlog ID filed by this ticket
   with its severity and one-line summary, or `None`;
-- the `home close-out` verdict for this ticket's worktree, naming every blocking
-  unit and any you published with `unit publish`. The epic agent reconciles this
+- the **rehearsed close-out plan** for this ticket's worktree (`skt ticket
+  closeout plan <id>`): its id and digest, the home close-out verdict naming
+  every blocking unit and any you published with `unit publish`, and wta's
+  announced set and digest, or its refusal verbatim. The epic agent applies it
+  at retire and reconciles this
   home into the project home and later deletes the worktree without being able
   to see inside it; this line and the *Machinery friction* list below are the
   only places that fact survives;

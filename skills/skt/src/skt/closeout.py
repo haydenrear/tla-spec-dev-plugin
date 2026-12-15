@@ -18,6 +18,23 @@ plan exactly. Confirming the plan is meant to be as good as executing it; a
 rehearsed step that fails with nothing drifted is skt's defect (an `instrument`
 error in the ledger), never the agent's.
 
+A ticket's plan ends with its close-out (MRC-55, owner Q6 at step 2f), in order:
+
+  closeout  the home close-out (`skill-manager home close-out --home
+          <worktree>/.skill-manager --into <project home>`, which only reads) and
+          the worktree close-out (`wta close-out --worktree <worktree>`: the
+          directory, plus its branch). REHEARSED as a dry run: the home
+          close-out's own verdict, and wta's announcement without --yes. The
+          plan records the announced set, its digest and any refusal verbatim; a
+          refusal (WTA-HOME-NESTED, say) is a blocker, never a step. APPLY, the
+          epic agent's only, re-announces as part of the drift check, runs the
+          home close-out, then confirms with exactly `--yes --plan <the announced
+          digest>`. WTA-PLAN-CHANGED stops it and asks for a new plan: apply never
+          re-announces and then acts. A ticket or close-out agent rehearses; it
+          never applies.
+
+Nothing here waits on a prompt: every command runs with no stdin.
+
 Owner decisions (`skt agent dispose`, deferred findings, goal verdicts) are
 never steps. The agent proposes them; apply executes a disposition only when
 the owner passes `--decide <id>=<value>` or `--accept-proposals`.
@@ -69,7 +86,9 @@ class CloseoutError(AgentError):
 # ----------------------------------------------------------------- git and state
 
 def _run(argv, cwd, *, env=None, timeout=None) -> subprocess.CompletedProcess:
-    return subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True, env=env, timeout=timeout)
+    # No stdin: a command that would prompt gets EOF and answers, never waits (design §7, Q2).
+    return subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True, env=env, timeout=timeout,
+                          stdin=subprocess.DEVNULL)
 
 
 def _git(args, cwd=".", check=True) -> str:
@@ -402,7 +421,109 @@ def build_steps(root: Path, draft: dict, scope: str, attempt: Path) -> list[dict
     if draft.get("sweep") and scope == "epic":
         steps.append({"id": "sweep", "phase": "remote", "cwd": str(main_worktree(root)),
                       "commands": [["skt", "ticket", "sweep", "--yes"]]})
+    steps += closeout_steps(root, draft, scope)
     return steps
+
+
+# ------------------------------------------------------- the ticket's close-out (MRC-55)
+
+def closes_worktree(root: Path, draft: dict, scope: str) -> bool:
+    """A ticket's plan closes out its worktree unless the draft says ``close_worktree: false``.
+
+    Only a linked worktree: the main working tree is the repository, never closed out here.
+    """
+    if scope != "ticket" or draft.get("close_worktree") is False:
+        return False
+    return root.resolve() != main_worktree(root).resolve()
+
+
+def closeout_steps(root: Path, draft: dict, scope: str) -> list[dict]:
+    """The home close-out, then the worktree close-out (owner Q6, step 2f), in that order.
+
+    The worktree step's command is completed by the rehearsal, which knows the digest wta
+    announced: ``wta close-out --worktree <root> --yes --plan <digest>``. Until then it is the
+    announcement alone, and a plan without a digest is never ready.
+    """
+    if not closes_worktree(root, draft, scope):
+        return []
+    main = main_worktree(root)
+    steps = []
+    home, into = root / ".skill-manager", main / ".skill-manager"
+    if home.is_dir():
+        steps.append({"id": "home-close-out", "phase": "closeout", "cwd": ".", "home": str(home), "into": str(into),
+                      "commands": [["skill-manager", "home", "close-out", f"--home={home}", f"--into={into}",
+                                    "--json"]]})
+    steps.append({"id": "worktree-close-out", "phase": "closeout", "cwd": str(main), "worktree": str(root),
+                  "wta_plan": None, "commands": [list(WTA_ANNOUNCE) + [str(root)]]})
+    return steps
+
+
+WTA_ANNOUNCE = ("wta", "close-out", "--worktree")
+CLOSEOUT_ROLE = ("this plan closes out the worktree: a ticket or close-out agent rehearses it and includes it in "
+                 "the hand-back; it never applies it. Only the epic agent applies, at retire.")
+
+
+def _wta_answer(argv: list[str], root: Path) -> dict:
+    """wta's decoded answer to ``wta <argv>``, through skt's client (MRC-54): the home's wta,
+    no stdin, one deadline, the older-engine guard and the catalog's meaning. A client failure
+    comes back as ``{"skt_error", "client_case"}``, never as an empty ok."""
+    from . import wta as wta_client
+    try:
+        engine = wta_client.locate(wta_client._session_home(root))
+    except wta_client.WtaNotFound as err:
+        return {"skt_error": err.message(), "client_case": "SKM-WTA-UNAVAILABLE"}
+    try:
+        catalog = wta_client.catalog_meaning(engine.catalog())
+    except Exception as exc:  # noqa: BLE001 -- a catalog that will not load is said, not guessed past
+        return {"skt_error": f"wta catalog unreadable: {exc}", "client_case": "SKM-WTA-DISAGREES"}
+    doc = wta_client.run_json(engine, argv, wta_client.passthrough_deadline(), catalog)
+    if "skt_error" not in doc:
+        doc["_lines"] = wta_client.refusal_lines(doc, catalog) if doc.get("outcome") not in ("ok", "announced") else []
+    return doc
+
+
+def _case_ids(doc: dict) -> list[str]:
+    return [c.get("id") for c in doc.get("cases") or [] if isinstance(c, dict) and c.get("id")]
+
+
+def announce_worktree(step: dict, root: Path) -> dict:
+    """Rehearse the worktree close-out: wta's announcement, never ``--yes``. Deletes nothing.
+
+    Returns the rehearsal entry: the argv run, wta's outcome, the announced set and digest, and a
+    refusal's lines verbatim. ``problems`` is non-empty for anything but an announcement.
+    """
+    from . import wta as wta_client
+    argv = ["close-out", "--worktree", step["worktree"]]
+    doc = _wta_answer(argv, root)
+    entry: dict = {"argv": ["wta", *argv], "problems": []}
+    if "skt_error" in doc:
+        entry.update(outcome="client-error", client_case=doc["client_case"], output=doc["skt_error"])
+        entry["problems"].append(f"{doc['client_case']}: {doc['skt_error']}")
+        return entry
+    entry.update(outcome=doc.get("outcome"), cases=_case_ids(doc), exit=doc.get("exit_code"))
+    if doc.get("outcome") != "announced":
+        entry["refusal"] = doc.get("_lines") or [f"wta close-out {doc.get('outcome')}"]
+        entry["problems"].append(f"wta {doc.get('outcome')} ({', '.join(entry['cases']) or 'no case'}): "
+                                 "a blocker, not a step; nothing was deleted")
+        return entry
+    result = doc.get("result") or {}
+    try:
+        ann = wta_client.announcement_of(result, required=True)
+    except wta_client._Unreadable as exc:
+        entry["problems"].append(f"SKM-WTA-DISAGREES: the announcement {exc}")
+        return entry
+    entry["plan"] = ann["plan"]
+    entry["announced"] = {kind: result["delete"][kind] for kind in wta_client.DELETE_KINDS}
+    entry["kept"] = result.get("kept") or []
+    entry["warning"] = ann["warning"]
+    confirm = f"wta close-out --worktree {step['worktree']} --yes --plan {ann['plan']}  (skt ticket closeout apply)"
+    entry["lines"] = wta_client.announcement_lines("close-out", ann, confirm)
+    return entry
+
+
+def confirm_argv(step: dict) -> list[str]:
+    """The one confirm apply sends: exactly ``--yes --plan <the announced digest>``."""
+    return ["close-out", "--worktree", step["worktree"], "--yes", "--plan", step["wta_plan"]]
 
 
 def audit_gates(root: Path, draft: dict, scope: str) -> list[dict]:
@@ -417,7 +538,9 @@ def audit_gates(root: Path, draft: dict, scope: str) -> list[dict]:
             pass
     home = root / ".skill-manager"
     into = main_worktree(root) / ".skill-manager"
-    if scope == "ticket" and home.is_dir() and into.is_dir() and home.resolve() != into.resolve():
+    # A ticket that closes out its worktree has the home close-out as a STEP (MRC-55), not a gate.
+    if scope == "ticket" and home.is_dir() and into.is_dir() and home.resolve() != into.resolve() \
+            and not closes_worktree(root, draft, scope):
         gates.append({"id": "home-close-out", "cwd": ".",
                       "command": ["skill-manager", "home", "close-out", f"--home={home}", f"--into={into}", "--json"]})
     for path in draft.get("worktrees", []) if scope == "epic" else []:
@@ -557,6 +680,35 @@ def rehearse(root: Path, steps: list[dict], gates: list[dict], draft: dict, scop
             problems += [f"{step['id']}: {p}" for p in issues]
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
+    # The close-out steps are rehearsed in the checkout itself: each is a dry run that deletes
+    # nothing -- the home close-out only reads, and wta is asked without --yes (MRC-55).
+    for step in steps:
+        if step["phase"] != "closeout":
+            continue
+        if step["id"] == "home-close-out":
+            done = _run(step["commands"][0], root)
+            entry = {"exit": done.returncode, "output": _output(done)}
+            if done.returncode:
+                entry["refusal"] = _output(done)
+                problems.append(f"home-close-out: refused (exit {done.returncode}): a blocker, not a step; "
+                                "its output is in the rehearsal")
+        else:
+            entry = announce_worktree(step, root)
+            if entry.get("plan"):
+                step["wta_plan"] = entry["plan"]
+                step["commands"] = [["wta", *confirm_argv(step)]]
+            problems += [f"{step['id']}: {p}" for p in entry["problems"]]
+            committed = (results.get("commit") or {}).get("committed")
+            if committed:
+                problems.append(f"{step['id']}: the plan commits {len(committed)} file(s) before it, so the "
+                                "branch tip wta announced moves and the confirm could only answer "
+                                "WTA-PLAN-CHANGED. Apply the plan with close_worktree false, then plan the "
+                                "close-out on its own")
+        results[step["id"]] = entry
+    if any(s["id"] == "worktree-close-out" for s in steps) and isinstance(draft.get("teardown"), str) \
+            and draft["teardown"].strip():
+        problems.append("teardown: `skt ticket close` and the worktree close-out both remove this worktree; "
+                        "set teardown null (the close-out steps replace it for a ticket)")
     gate_results = {}
     for gate in gates:
         done = _run(gate["command"], root)
@@ -723,6 +875,11 @@ def print_plan(plan: dict) -> None:
         for note in [r.get("blocked"), r.get("note"), *(r.get("problems") or [])]:
             if note:
                 print(f"           {note}")
+        if step["phase"] == "closeout":
+            # What the rehearsal saw, verbatim: wta's announced set and digest, or the refusal.
+            shown = r.get("lines") or ([r["refusal"]] if isinstance(r.get("refusal"), str) else r.get("refusal")) or []
+            for line in "\n".join(shown).splitlines():
+                print(f"           | {line}")
     for gate_id, g in plan["rehearsal"]["gates"].items():
         print(f"  [{'ok' if g['exit'] == 0 else '!!'}] gate   {gate_id}")
     for item in plan["owner_decisions"]:
@@ -731,9 +888,12 @@ def print_plan(plan: dict) -> None:
         print(f"  improve [{item.get('target', '?')}] {item.get('finding', '')} -> {item.get('proposed_change', '')}")
     for problem in plan["problems"]:
         print(f"  PROBLEM {problem}")
+    closes = any(step["phase"] == "closeout" for step in plan["steps"])
     if plan["status"] == "ready":
         decide = " --accept-proposals" if any(d["kind"] == "dispose" for d in plan["owner_decisions"]) else ""
         print(f"\napply with: skt ticket closeout apply {plan['id']} --accept {plan['digest']}{decide}")
+    if closes:
+        print(CLOSEOUT_ROLE)
 
 
 # ------------------------------------------------------------------ apply
@@ -861,6 +1021,18 @@ def apply(closeout_id: str, accept: str, decide: list[str], accept_proposals: bo
             drift += [f"{step['id']}: {p}" for p in problems]
         if step["id"] == "teardown" and _teardown_dry(step).returncode:
             drift.append("teardown: `skt ticket close --dry-run` no longer passes")
+        if step["id"] == "home-close-out" and _run(step["commands"][0], root).returncode:
+            drift.append("home-close-out: `skill-manager home close-out` no longer passes")
+        if step["id"] == "worktree-close-out":
+            # A fingerprint like any other: wta asked again WITHOUT --yes. It is compared, never
+            # confirmed: apply confirms only the digest the plan announced (MRC-55).
+            again = announce_worktree(step, root)
+            if again["problems"]:
+                drift += [f"worktree-close-out: {p}" for p in again["problems"]]
+                drift += [f"  {line}" for line in again.get("refusal") or []]
+            elif again.get("plan") != step.get("wta_plan"):
+                drift.append(f"worktree-close-out: WTA-PLAN-CHANGED: the plan announced {step.get('wta_plan')}; wta "
+                             f"now announces {again.get('plan')}. Nothing was deleted; make a new plan")
     for gate in plan["gates"]:
         if _run(gate["command"], root).returncode:
             drift.append(f"gate {gate['id']} no longer passes")
@@ -888,9 +1060,13 @@ def apply(closeout_id: str, accept: str, decide: list[str], accept_proposals: bo
         failed = {"step": log[-1]["step"] if log else None, "reason": f"{type(err).__name__}: {err}"}
     status = "applied" if not failed else "failed"
     # A rehearsed step failing with nothing drifted is skt's defect (#301 Goal 1);
-    # a merge held back by the PR's checks is not.
+    # a merge held back by the PR's checks is not, and nor is WTA-PLAN-CHANGED.
     charge = (failed.get("charge") or "instrument") if failed else None
-    remaining = remaining_commands(plan, failed) if failed else []
+    phases = {step["id"]: step["phase"] for step in plan["steps"]}
+    if charge == "plan-changed" and all(phases.get(e["step"]) == "closeout" for e in log):
+        # Only read-only close-out steps ran: the same close-out may be planned again.
+        status = "plan-changed"
+    remaining = remaining_commands(plan, failed) if failed and charge != "plan-changed" else []
     atomic_json(attempt / "apply.json", {"status": status, "log": log, "failed": failed, "remaining": remaining, "charge": charge,
                                          "decisions": [[i["id"], v] for i, v in decisions]})
     agent_ledger.append({"event": "closeout-apply", "attempt": closeout_id, "status": status,
@@ -903,7 +1079,19 @@ def apply(closeout_id: str, accept: str, decide: list[str], accept_proposals: bo
         print(f"{entry['step']}: {'skipped — ' + entry['skipped'] if 'skipped' in entry else 'exit ' + str(entry.get('exit'))}")
     if failed:
         print(f"STOPPED at {failed['step']}: {failed['reason']}", file=sys.stderr)
-        if charge in ("checks", "conflict"):
+        if charge == "plan-changed":
+            print("WTA-PLAN-CHANGED: what the worktree close-out would delete is no longer what the plan "
+                  "announced. Nothing was deleted. Make a new plan and read it: "
+                  + (f"skt ticket closeout plan {closeout_id}" if status == "plan-changed" else
+                     "the steps before it ran, so start a new close-out (skt ticket closeout new --ticket ...)")
+                  + ". Never re-announce and confirm by hand.", file=sys.stderr)
+            for line in failed.get("lines") or []:
+                print(f"  {line}", file=sys.stderr)
+        elif charge == "refused":
+            print("wta refused the worktree close-out: nothing was deleted.", file=sys.stderr)
+            for line in failed.get("lines") or []:
+                print(f"  {line}", file=sys.stderr)
+        elif charge in ("checks", "conflict"):
             print(f"Stopped by the PR's {'checks' if charge == 'checks' else 'merge conflict'}, not by skt: "
                   "the steps before the merge ran.", file=sys.stderr)
         else:
@@ -969,6 +1157,11 @@ def _run_steps(plan: dict, root: Path, log: list, checks_timeout: int, allow_uns
             if dry.returncode or extra:
                 return {"step": step["id"], "reason": "the sweep would remove what its rehearsal did not show; "
                         "nothing was swept", "extra": extra, "output": _output(dry)}
+        if step["id"] == "worktree-close-out":
+            stopped = _confirm_worktree(step, root, log)
+            if stopped:
+                return stopped
+            continue
         head_before = _git(["rev-parse", "HEAD"], root) if step.get("commit") else None
         for argv in step["commands"]:
             if "{HEAD}" in argv:
@@ -994,12 +1187,41 @@ def _run_steps(plan: dict, root: Path, log: list, checks_timeout: int, allow_uns
     return None
 
 
+def _confirm_worktree(step: dict, root: Path, log: list) -> dict | None:
+    """Confirm the announced worktree close-out with exactly ``--yes --plan <digest>``; the stop, or None.
+
+    WTA-PLAN-CHANGED (wta recomputed the set under its lock and it differs) stops the apply: it
+    deleted nothing, and skt never confirms the new announcement it carries.
+    """
+    if not step.get("wta_plan"):
+        return {"step": step["id"], "reason": "no announced digest in the plan; nothing was deleted",
+                "charge": "instrument"}
+    argv = confirm_argv(step)
+    doc = _wta_answer(argv, root)
+    entry = {"step": step["id"], "argv": ["wta", *argv]}
+    if "skt_error" in doc:
+        log.append({**entry, "exit": None, "output": doc["skt_error"]})
+        return {"step": step["id"], "reason": f"{doc['client_case']}: {doc['skt_error']}"}
+    log.append({**entry, "exit": doc.get("exit_code"), "outcome": doc.get("outcome"), "cases": _case_ids(doc),
+                "result": {k: v for k, v in (doc.get("result") or {}).items() if k in ("plan", "deleted", "kept")}})
+    if doc.get("outcome") == "ok":
+        return None
+    cases = _case_ids(doc)
+    if "WTA-PLAN-CHANGED" in cases:
+        return {"step": step["id"], "charge": "plan-changed", "cases": cases, "lines": doc.get("_lines") or [],
+                "reason": f"WTA-PLAN-CHANGED: wta refused --plan {step['wta_plan']}; the set is now plan "
+                          f"{(doc.get('result') or {}).get('plan')}. Nothing was deleted"}
+    return {"step": step["id"], "charge": "refused", "cases": cases, "lines": doc.get("_lines") or [],
+            "reason": f"wta {doc.get('outcome')} ({', '.join(cases) or 'no case'}); nothing was deleted"}
+
+
 # ------------------------------------------------------------------ the agent
 
 DRAFT_TEMPLATE = {
     "scope": None, "spec_tickets": [], "workflow_close": None, "commit_message": None, "push": True,
     "pr": None, "pr_body": None, "merge": False, "issue": None, "teardown": None, "epic": None,
-    "worktrees": [], "sweep": False, "owner_decisions": [], "improvements": [], "rows": [], "escalations": [],
+    "worktrees": [], "sweep": False, "close_worktree": None, "owner_decisions": [], "improvements": [], "rows": [],
+    "escalations": [],
 }
 
 BRIEF = """You are the CLOSE-OUT agent for {scope} {target} in {root}.
@@ -1044,6 +1266,11 @@ WHAT YOU MUST NOT DO
 - No setup (install, build, bootstrap, login), no background work, no timers.
 - Never ask for a guard-weakening flag (--force, --accept-new, --allow-open,
   --no-promote-current). If a close needs one, that is an escalation.
+- Do not run `skill-manager home close-out`, and never pass --yes to any
+  close-out (`wta`, `skt close-out`). A ticket's plan ends with the home
+  close-out and the worktree close-out as steps: the plan rehearses them (wta
+  announces, deletes nothing) and only the epic agent applies them. You never
+  apply the plan.
 
 THE DRAFT: {draft}
 JSON. Fields (leave a field at its default when it does not apply):
@@ -1055,7 +1282,14 @@ JSON. Fields (leave a field at its default when it does not apply):
   pr_body          the full PR body to set: keep what is there and add ## Goal contribution
                    and ## Skill changes proposed (from your improvements), or null
   merge            true to rebase-merge the ticket PR (never for an epic)
-  teardown         the ticket name for `skt ticket close`, or null
+  teardown         the ticket name for `skt ticket close`, or null. Null for a ticket
+                   whose plan closes out its worktree (the default): the close-out
+                   steps replace it
+  close_worktree   ticket scope: leave null. The plan's last steps are the home
+                   close-out and `wta close-out --worktree` for this worktree,
+                   rehearsed as wta's announcement. A refusal (WTA-HOME-NESTED,
+                   say) is a blocker: report it as an escalation, never work around
+                   it. false only when the plan also commits: apply that first
   epic, worktrees, sweep   epic scope only: the slug, every ticket worktree path, and
                    whether to sweep them after the close
   owner_decisions  [{{"id", "kind": "dispose|deferred|goal|other", "row", "proposal",
