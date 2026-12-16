@@ -27,6 +27,7 @@ def isolate_root_home(tmp_path, monkeypatch):
 
 def run_post_tool(home: Path, cwd: Path, *, with_home_env: bool = True, payload: str | None = None) -> subprocess.CompletedProcess:
     env = {
+        "HOME": str(home.parent.parent),  # no lookup of the operator account in a minimal environment
         "PATH": "/usr/bin:/bin",
         "SKT_PYTHON": sys.executable,
         "CLAUDE_PLUGIN_ROOT": str(Path(__file__).resolve().parents[3]),
@@ -156,6 +157,7 @@ def test_post_tool_drains_large_stdin_payload_within_timeout(tmp_path):
 
 def _post_tool_process(home: Path, cwd: Path, tmp_path: Path) -> subprocess.Popen:
     env = {
+        "HOME": str(home.parent.parent),  # no lookup of the operator account in a minimal environment
         "PATH": "/usr/bin:/bin",
         "SKT_PYTHON": sys.executable,
         "CLAUDE_PLUGIN_ROOT": str(Path(__file__).resolve().parents[3]),

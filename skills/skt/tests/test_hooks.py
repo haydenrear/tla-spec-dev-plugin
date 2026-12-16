@@ -21,6 +21,7 @@ HOOKS = PLUGIN_ROOT / "hooks"
 
 def run_hook(script: str, home: Path, cwd: Path) -> subprocess.CompletedProcess:
     env = {
+        "HOME": str(home.parent.parent),  # no lookup of the operator account in a minimal environment
         "PATH": "/usr/bin:/bin",  # deliberately minimal: macOS python3 is 3.9
         "SKT_PYTHON": sys.executable,  # the override the probe honors
         "SKILL_MANAGER_HOME": str(home),
@@ -41,7 +42,7 @@ def seed_cache(home: Path, cwd: Path) -> None:
     subprocess.run(
         [sys.executable, str(SKT_ROOT / "src" / "skt" / "cli.py"), "check"],
         capture_output=True, text=True, cwd=cwd,
-        env={"PATH": "/usr/bin:/bin", "SKILL_MANAGER_HOME": str(home)},
+        env={"HOME": str(home.parent.parent), "PATH": "/usr/bin:/bin", "SKILL_MANAGER_HOME": str(home)},
         check=False,
     )
 
@@ -76,7 +77,7 @@ def test_session_start_injects_report_and_logs(tmp_path):
 def test_session_start_never_fails_without_skt(tmp_path):
     repo = make_repo(tmp_path / "repo")
     home = tmp_path / "not-a-home"
-    env = {"PATH": "/usr/bin:/bin", "SKILL_MANAGER_HOME": str(home)}
+    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "SKILL_MANAGER_HOME": str(home)}
     proc = subprocess.run(
         ["bash", str(HOOKS / "skt-session-start.sh")],
         capture_output=True, text=True, cwd=repo, env=env,
@@ -155,7 +156,7 @@ def two_homes(tmp_path):
     pin_skt(inner, trace)
     path = f"{outer / 'bin' / 'cli'}:/usr/bin:/bin"
     return {"trace": trace, "outer": outer, "inner": inner, "repo": repo, "path": path,
-            "env": {"SKT_ROOT_HOME": str(outer), "TMPDIR": str(tmp_path / "tmp")}}
+            "env": {"HOME": str(tmp_path), "SKT_ROOT_HOME": str(outer), "TMPDIR": str(tmp_path / "tmp")}}
 
 
 def ran_from(trace: Path) -> set[str]:
