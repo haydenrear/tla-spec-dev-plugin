@@ -3245,7 +3245,7 @@ tickets:
   - id: MRC-60
     title: "Cover every destructive step with the full deletion state and exercise shared home ancestry"
     status: merged
-    merged: "local integration only (2dfa8457, 578c7292, 57dbdcae), no remote PR"
+    merged: "local integration only (2dfa8457, 578c7292, 57dbdcae, 3f6e890e), no remote PR"
     role: implementation
     schedule_revision: 18
     wave: 27

@@ -79,7 +79,25 @@ agentic-cache measurement and keep old private homes intact during migration.
 holding a reflog-only commit. Default migration still needs the legacy
 lifecycle and cache measurements in the ticket plan.
 
-## 5. Next milestone
+## 5. Follow-up review of wave 27
+
+The [follow-up evidence](deep-review.txt) supersedes the three-node graph
+verdict above. The first integration at `f43c891b` missed eight cases,
+[R2J-8 through R2J-15](../../attribution/step-2j.yaml). The original
+ignored-file check allowed a failed command and covered only fast-forward.
+The new graph expects an explicit hold in preview and execution for both
+fast-forward and divergent merge. The deletion node now removes the earlier
+reflog row so Git retains the commit only on the old side of the reset.
+Both checks failed on the original integration and passed on `3f6e890e`.
+
+The four-node graph runs in fresh temporary homes. It passed along with
+254 WTA tests and 84 plugin client tests. Ten opt-in WTA tests were skipped.
+The Java CLI ran through the graph. The broad Java and plugin results above
+belong to the earlier review. The new submodule index details were verified
+in WTA text and JSON. Separate rendering of those details by Java and skt
+remains unverified. The model abstracts away these Git storage details.
+
+## 6. Next milestone
 
 The owner review before MRC-34 remains in effect. The proposed migration
 starts by measuring a Git-backed root installation, then routes its complete

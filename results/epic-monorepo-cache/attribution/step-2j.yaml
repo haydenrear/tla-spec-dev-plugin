@@ -337,3 +337,62 @@ integration_findings:
   effect: A chmod-only hook update could leave the Codex copy non-executable.
   pinned_by: CodexPluginCopyTest
   fix: a9d818ce
+deep_review:
+  base: f43c891b
+  fix: 3f6e890e
+  ticket: MRC-60
+  evidence: ../review/step-2j/deep-review.txt
+  findings:
+  - id: R2J-8
+    anchor: UNMODELED
+    introduced_by: MRC-60
+    introduced_evidence: 2dfa8457 _shared_layout checked registrations in one store only
+    effect: A second store could displace or nest inside a checkout or reuse a home under a different identity.
+    pinned_by: test_shared_add_respects_other_stores
+  - id: R2J-9
+    anchor: SharedHomeAncestry!Retire
+    introduced_by: MRC-60
+    introduced_evidence: 2dfa8457 shared retirement inherited selection by explicit home ID
+    effect: An unrelated home ID could select a shared sibling record for deletion.
+    pinned_by: test_shared_close_out_cannot_strip_a_sibling_record
+  - id: R2J-10
+    anchor: UNMODELED
+    related: R2J-2
+    introduced_by: MRC-60
+    introduced_evidence: 2dfa8457 do_sync and incomplete protection in 57dbdcae
+    effect: Preview missed ignored-file collisions and a divergent merge could still overwrite local bytes.
+    pinned_by: [worktree.homes.collision, test_sync_does_not_overwrite_ignored_local_data]
+  - id: R2J-11
+    anchor: AnnounceThenDelete!Announce
+    introduced_by: MRC-58
+    introduced_evidence: d1747a65 _reflogs_in used only the new side of each entry
+    effect: Reflog expiry could hide the last reference to a local commit from release.
+    pinned_by: worktree.homes.deletion
+  - id: R2J-12
+    anchor: AnnounceThenDelete!Announce
+    introduced_by: MRC-60
+    introduced_evidence: 2dfa8457 _survivors counted symbolic aliases as independent references
+    effect: An alias to a deleted branch suppressed the loss warning.
+    pinned_by: test_symbolic_alias_does_not_save_released_commit
+  - id: R2J-13
+    anchor: AnnounceThenDelete!Announce
+    introduced_by: MRC-49
+    introduced_evidence: 3351fe8f plan_close_out_home treated the walk root as a home
+    effect: Passing a main or bare repository as the home bypassed nested repository inventory.
+    pinned_by: test_close_out_rejects_repository_as_home
+  - id: R2J-14
+    anchor: AnnounceThenDelete!ActRewalks
+    introduced_by: MRC-60
+    introduced_evidence: 2dfa8457 remnant coverage missed the retry root and missing worktree registrations from MRC-51
+    effect: A retry could delete bytes changed after re-announcement.
+    pinned_by: [test_interrupted_root_rechecks_remaining_bytes, test_orphan_gitfile_binds_remaining_files]
+  - id: R2J-15
+    anchor: AnnounceThenDelete!ActRewalks
+    introduced_by: MRC-60
+    introduced_evidence: 2dfa8457 added linked indexes but retained commit-only traversal of submodule admin directories from d1747a65
+    effect: A parent removal could silently destroy a changed submodule index with no visible checkout change.
+    pinned_by: test_submodule_index_survives_stale_confirmation
+  coverage:
+    REACH: Four graph nodes, default WTA collection, isolated CLI replays and two plugin client modules.
+    BLIND: Server freshness, opt-in property campaigns and separate client display of module_indexes were not tested.
+    PRICE: The four-node worktree-homes sweep took 44.935 seconds on this host.
