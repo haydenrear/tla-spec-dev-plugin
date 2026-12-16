@@ -1,0 +1,75 @@
+Java RunTests.java, integration before final review changes (a7ac7e7e)
+ALL PASSED
+
+Final affected Java suites (b2f4484d), guarded runner from RunTests.java
+== CodexPluginCopyTest (7 cases)
+   → 7 passed, 0 failed
+== WtaR2hTest (9 cases)
+   → 9 passed, 0 failed
+== ProjectChildHomeMaterializationTest (24 cases)
+   → 24 passed, 0 failed
+== HomeCloneTest (38 cases)
+   → 38 passed, 0 failed
+== CacheDescriptionTest (15 cases)
+   → 15 passed, 0 failed
+== CacheCommandTest (20 cases)
+   → 20 passed, 0 failed
+== HomeSyncTest (24 cases)
+   → 24 passed, 0 failed
+== HomeSyncPartialFailureTest (3 cases)
+   → 3 passed, 0 failed
+== HomeSyncRecordVersionTest (3 cases)
+   → 3 passed, 0 failed
+== HomeCloseOutTenseTest (3 cases)
+   → 3 passed, 0 failed
+== CloneCacheProfileTest (17 cases)
+   → 17 passed, 0 failed
+== HomeSyncMergeTest (17 cases)
+   → 17 passed, 0 failed
+== HomeSyncGitUnitTest (10 cases)
+   → 10 passed, 0 failed
+== HomeCloseOutPublishedRefsTest (4 cases)
+   → 4 passed, 0 failed
+== HomeCloseOutCleanCommitTest (11 cases)
+   → 11 passed, 0 failed
+== HomeCloseOutCacheTreeTest (5 cases)
+   → 5 passed, 0 failed
+== HomeCloseOutDamagedUnitTest (5 cases)
+   → 5 passed, 0 failed
+== HomeSyncUnitFilterTest (7 cases)
+   → 7 passed, 0 failed
+== HomeSyncStaleBaselineTest (6 cases)
+   → 6 passed, 0 failed
+== HomeSyncUnitCliTest (7 cases)
+   → 7 passed, 0 failed
+Final failures: 0
+
+Broad skt before test isolation and assignment follow-up
+FAILED skills/skt/tests/test_hook_hardening.py::test_post_tool_dedups_without_home_env
+FAILED skills/skt/tests/test_hook_hardening.py::test_post_tool_notifies_once_per_check_result
+FAILED skills/skt/tests/test_hooks.py::test_session_start_injects_report_and_logs
+FAILED skills/skt/tests/test_hooks.py::test_post_tool_notifies_on_stale_unit
+FAILED skills/skt/tests/test_hooks.py::test_a_second_load_in_one_session_prints_nothing
+FAILED skills/skt/tests/test_hooks.py::test_two_loads_started_together_report_once
+FAILED skills/skt/tests/test_hooks.py::test_post_tool_runs_the_owning_home_s_skt_and_keys_on_the_input_session
+7 failed, 1043 passed, 3 skipped in 682.98s (0:11:22)
+
+Unchanged plugin hook modules (7aaeea31)
+FAILED skills/skt/tests/test_hooks.py::test_session_start_injects_report_and_logs
+FAILED skills/skt/tests/test_hooks.py::test_post_tool_notifies_on_stale_unit
+FAILED skills/skt/tests/test_hooks.py::test_post_tool_runs_the_owning_home_s_skt_and_keys_on_the_input_session
+FAILED skills/skt/tests/test_hook_hardening.py::test_post_tool_dedups_without_home_env
+FAILED skills/skt/tests/test_hook_hardening.py::test_post_tool_notifies_once_per_check_result
+5 failed, 17 passed in 29.38s
+
+Hook modules after isolating HOME (2993668a)
+
+22 passed in 34.13s
+
+Strict reading and close-out with updated WTA
+
+84 passed in 46.71s
+
+Final assignment follow-up (04c3bcd6)
+
+3 passed, 41 deselected in 18.53s

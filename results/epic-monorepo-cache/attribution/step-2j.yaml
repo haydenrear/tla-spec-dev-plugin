@@ -10,11 +10,15 @@ findings:
   origin: engine
   anchor: AnnounceThenDelete!Announce
   effect: confirmed deletion with changed history beyond the display limit
-  introduced_by: unresolved
+  introduced_by: MRC-58
   evidence: ../review/step-2i/repros/engine/R2I-E1.sh
   ticket: MRC-60
   fix: hash every inside commit
   pinned_by: test_nested_history_beyond_display_cap_changes_the_plan
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, _oh_fields
+  earliest_catch: step-2i review fixture for R2I-E1
+  fix_commits:
+  - 2dfa8457
 - id: R2I-E2
   repo: skill-manager
   kind: product
@@ -22,11 +26,15 @@ findings:
   origin: engine
   anchor: AnnounceThenDelete!Announce
   effect: grafted parents hide commits
-  introduced_by: unresolved
+  introduced_by: MRC-58
   evidence: ../review/step-2i/repros/engine/R2I-E2.sh
   ticket: MRC-60
   fix: disable legacy grafts during history traversal
   pinned_by: test_grafts_and_unconfigured_tracking_refs_cannot_hide_commits
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, _rev_list
+  earliest_catch: step-2i review fixture for R2I-E2
+  fix_commits:
+  - 2dfa8457
 - id: R2I-E3
   repo: skill-manager
   kind: product
@@ -34,11 +42,15 @@ findings:
   origin: engine
   anchor: AnnounceThenDelete!Announce
   effect: an unconfigured remote hides local work
-  introduced_by: unresolved
+  introduced_by: MRC-58
   evidence: ../review/step-2i/repros/engine/R2I-E3.sh
   ticket: MRC-60
   fix: count local tracking refs for configured remotes only
   pinned_by: test_grafts_and_unconfigured_tracking_refs_cannot_hide_commits
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, refs/remotes exclusion
+  earliest_catch: step-2i review fixture for R2I-E3
+  fix_commits:
+  - 2dfa8457
 - id: R2I-E4
   repo: skill-manager
   kind: product
@@ -46,11 +58,15 @@ findings:
   origin: engine
   anchor: AnnounceThenDelete!Step
   effect: index-only edit lost during apply
-  introduced_by: unresolved
+  introduced_by: MRC-58
   evidence: ../review/step-2i/repros/engine/R2I-E4.sh
   ticket: MRC-60
   fix: recheck staged object identities before removal
   pinned_by: test_directory_removal_detects_a_late_index_only_change
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, _work_sig
+  earliest_catch: step-2i review fixture for R2I-E4
+  fix_commits:
+  - 2dfa8457
 - id: R2I-E5
   repo: skill-manager
   kind: product
@@ -58,11 +74,16 @@ findings:
   origin: engine
   anchor: AnnounceThenDelete!Announce
   effect: branch-only release drops unnamed reflog commits
-  introduced_by: unresolved
+  introduced_by: MRC-58
   evidence: ../review/step-2i/repros/engine/R2I-E5.sh
   ticket: MRC-60
   fix: include deleted branch history even without a checkout
   pinned_by: worktree.homes.deletion
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, only_here_worktree omitted the branch-only path that already
+    existed in 8964fee4
+  earliest_catch: step-2i review fixture for R2I-E5
+  fix_commits:
+  - 2dfa8457
 - id: R2I-E6
   repo: skill-manager
   kind: product
@@ -70,11 +91,16 @@ findings:
   origin: engine
   anchor: AnnounceThenDelete!Announce
   effect: missing gitlink target blocks retirement
-  introduced_by: unresolved
+  introduced_by: MRC-58
   evidence: ../review/step-2i/repros/engine/R2I-E6.sh
   ticket: MRC-60
   fix: describe dangling gitfiles and preserve unknown states
   pinned_by: test_missing_gitlink_is_announced_and_rechecked
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, gitfile inventory refused a missing target in the path from
+    3cf3d95e
+  earliest_catch: step-2i review fixture for R2I-E6
+  fix_commits:
+  - 2dfa8457
 - id: R2I-E7
   repo: skill-manager
   kind: product
@@ -87,6 +113,10 @@ findings:
   ticket: MRC-60
   fix: inventory incomplete leftovers on retry
   pinned_by: test_killed_partial_removal_announces_remaining_state_and_retries
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, new refusal on partial .git, compared to db312e60
+  earliest_catch: step-2i review fixture for R2I-E7
+  fix_commits:
+  - 2dfa8457
 - id: R2I-E8
   repo: skill-manager
   kind: product
@@ -94,11 +124,15 @@ findings:
   origin: engine
   anchor: AnnounceThenDelete!Announce
   effect: a user file named wta.lock vanishes from the plan
-  introduced_by: unresolved
+  introduced_by: MRC-58
   evidence: ../review/step-2i/repros/engine/R2I-E8.sh
   ticket: MRC-60
   fix: exclude only newly created engine locks
   pinned_by: test_user_wta_lock_changes_the_plan
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, _NOT_THE_LOCK
+  earliest_catch: step-2i review fixture for R2I-E8
+  fix_commits:
+  - 2dfa8457
 - id: R2I-E9
   repo: skill-manager
   kind: product
@@ -106,11 +140,15 @@ findings:
   origin: engine
   anchor: AnnounceThenDelete!Act
   effect: outside worktree loses staged contents
-  introduced_by: unresolved
+  introduced_by: MRC-58
   evidence: ../review/step-2i/repros/engine/R2I-E9.sh
   ticket: MRC-60
   fix: bind each affected user index to confirmation
   pinned_by: worktree.homes.deletion
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, store_state user listing
+  earliest_catch: step-2i review fixture for R2I-E9
+  fix_commits:
+  - 2dfa8457
 - id: R2I-E10
   repo: skill-manager
   kind: product
@@ -118,11 +156,15 @@ findings:
   origin: engine
   anchor: AnnounceThenDelete!Announce
   effect: unreadable reflog silently skipped
-  introduced_by: unresolved
+  introduced_by: MRC-58
   evidence: ../review/step-2i/repros/engine/R2I-E10.sh
   ticket: MRC-60
   fix: refuse incomplete inventories
   pinned_by: test_unreadable_reflog_refuses_even_if_git_silently_skips_it
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, _reflogs_in
+  earliest_catch: step-2i review fixture for R2I-E10
+  fix_commits:
+  - 2dfa8457
 - id: R2I-C1
   repo: tla-spec-dev-plugin
   kind: product
@@ -130,11 +172,16 @@ findings:
   origin: client
   anchor: UNMODELED
   effect: branch with no upstream shown as published
-  introduced_by: unresolved
+  introduced_by: MRC-59
   evidence: ../review/step-2i/repros/clients/R2I-C1.sh
   ticket: MRC-61
   fix: explicitly report missing upstream
   pinned_by: test_r2i_missing_upstream_is_never_claimed_current
+  introduced_evidence: 14c1bf7d wta.py:1085
+  earliest_catch: step-2i review fixture for R2I-C1
+  fix_commits:
+  - 00f7675a
+  - 04c3bcd6
 - id: R2I-C2
   repo: skill-manager
   kind: product
@@ -142,11 +189,16 @@ findings:
   origin: client
   anchor: UNMODELED
   effect: integer overflow silences alarm
-  introduced_by: unresolved
+  introduced_by: MRC-59
   evidence: ../review/step-2i/repros/clients/R2I-C2.sh
   ticket: MRC-61
   fix: reject unrepresentable counts
   pinned_by: WtaR2hTest
+  introduced_evidence: 772ee200 WtaAnnouncement.java:470
+  earliest_catch: step-2i review fixture for R2I-C2
+  fix_commits:
+  - 673b4466
+  - a9d818ce
 - id: R2I-C3
   repo: both
   kind: product
@@ -154,11 +206,16 @@ findings:
   origin: client
   anchor: UNMODELED
   effect: truncation directs readers to missing JSON entries
-  introduced_by: unresolved
+  introduced_by: MRC-59
   evidence: ../review/step-2i/repros/clients/R2I-C3.sh
   ticket: MRC-61
   fix: state display limit accurately
   pinned_by: WtaR2hTest
+  introduced_evidence: 14c1bf7d wta.py:837 and 772ee200 WtaAnnouncement.java
+  earliest_catch: step-2i review fixture for R2I-C3
+  fix_commits:
+  - 673b4466
+  - 00f7675a
 - id: R2I-C4
   repo: tla-spec-dev-plugin
   kind: product
@@ -171,6 +228,11 @@ findings:
   ticket: MRC-61
   fix: read assignment for this issue
   pinned_by: test_r2i_assignment_matches_only_the_current_ticket
+  introduced_evidence: e17b9c89 closeout.py:553
+  earliest_catch: step-2i review fixture for R2I-C4
+  fix_commits:
+  - 00f7675a
+  - 04c3bcd6
 - id: R2I-C5
   repo: skill-manager
   kind: product
@@ -183,6 +245,11 @@ findings:
   ticket: MRC-61
   fix: compare numeric version components
   pinned_by: CodexPluginCopyTest
+  introduced_evidence: 4158bec3 CodexPluginCopy.java:47
+  earliest_catch: step-2i review fixture for R2I-C5
+  fix_commits:
+  - 673b4466
+  - a9d818ce
 - id: R2I-C6
   repo: skill-manager
   kind: product
@@ -195,6 +262,11 @@ findings:
   ticket: MRC-61
   fix: check ancestor containment
   pinned_by: CodexPluginCopyTest
+  introduced_evidence: 4158bec3 CodexPluginCopy.java:85
+  earliest_catch: step-2i review fixture for R2I-C6
+  fix_commits:
+  - 673b4466
+  - a9d818ce
 - id: R2I-C7
   repo: skill-manager
   kind: product
@@ -207,6 +279,11 @@ findings:
   ticket: MRC-61
   fix: compare copy content independently of shared HEAD
   pinned_by: CodexPluginCopyTest
+  introduced_evidence: 4158bec3 CodexPluginCopy.java:102
+  earliest_catch: step-2i review fixture for R2I-C7
+  fix_commits:
+  - 673b4466
+  - a9d818ce
 - id: R2I-C8
   repo: both
   kind: product
@@ -214,8 +291,49 @@ findings:
   origin: client
   anchor: UNMODELED
   effect: clean wording obscures an alarm
-  introduced_by: unresolved
+  introduced_by: MRC-50
   evidence: ../review/step-2i/repros/clients/R2I-C8.sh
   ticket: MRC-61
   fix: qualify working tree and upstream state
   pinned_by: test_r2i_unknown_state_and_staged_changes_are_alarms
+  introduced_evidence: ef410c61 wta.py:1197 and b08a554f WtaCaseRendering.java:162
+  earliest_catch: step-2i review fixture for R2I-C8
+  fix_commits:
+  - 673b4466
+  - 00f7675a
+integration_findings:
+- id: R2J-1
+  anchor: SharedHomeAncestry!Retire
+  effect: An alternate selector or enclosing directory could bypass the leaf guard.
+  pinned_by: test_home_ancestry.py
+  fix: 2dfa8457
+- id: R2J-2
+  anchor: UNMODELED
+  effect: A merge could overwrite an ignored local file.
+  pinned_by: test_sync_does_not_overwrite_ignored_local_data
+  fix: 57dbdcae
+- id: R2J-3
+  anchor: UNMODELED
+  effect: A private clone could share a registration, and failure before marker creation could strand a checkout.
+  pinned_by: worktree.homes.cli (private clone), rollback protection reviewed in code
+  fix: 57dbdcae
+- id: R2J-4
+  anchor: UNMODELED
+  effect: Gitfile clients could block clean close-out or overlook reflog-only history.
+  pinned_by: worktree.homes.cli
+  fix: 57dbdcae
+- id: R2J-5
+  anchor: UNMODELED
+  effect: A merge preview could write objects into the source store.
+  pinned_by: test_divergence_requires_merge_and_preserves_both_histories
+  fix: 57dbdcae
+- id: R2J-6
+  anchor: UNMODELED
+  effect: A known epic branch without an issue URL could receive ordinary retirement instructions.
+  pinned_by: test_closeout_r2h.py
+  fix: 04c3bcd6
+- id: R2J-7
+  anchor: UNMODELED
+  effect: A chmod-only hook update could leave the Codex copy non-executable.
+  pinned_by: CodexPluginCopyTest
+  fix: a9d818ce

@@ -1,0 +1,87 @@
+# Step 2j review · worktree state and shared homes
+
+The integration starts at skill-manager `0cf8a04b` and plugin `7aaeea31`. The
+reviewed product changes are on skill-manager `b2f4484d` and tla-spec-dev-plugin
+`04c3bcd6`. Both are local. No live home was migrated.
+
+## 1. Deletion and recovery
+
+A release that removes only a branch now includes the commits its reflog kept.
+When a store goes away, the announcement covers each linked index, including
+missing checkouts. The full history participates in confirmation even when the
+display stops at 100 entries. A stale confirmation cannot authorize an index
+change. If a write races an act after it has begun, the affected step stops.
+Earlier steps may already have completed. Rehearse again before confirming.
+
+A tracking ref only counts for a configured remote. The check is local, so a
+recent server-side branch deletion can still be invisible. Unreadable metadata
+refuses deletion. A killed directory removal can be resumed from an inventory
+of its leftovers. See [engine reproductions](deletion-repros.txt) and
+[recovery controls](recovery.txt), including the E10 script limitation.
+
+## 2. Home behavior
+
+The four-tier test starts with WTA-managed units and a retained bare store per
+repository. A new child starts at the immediate parent's commit. Each checkout
+has its own branch and index. Sync moves commits one hop at a time. Dirty
+checkouts hold back, divergent histories require an explicit merge and ignored
+destination files are protected. Private clones hold a separate Git directory.
+The [manual walk](manual.txt) used the Java CLI, Git and both client renderers.
+
+Release refuses a live parent. A WTA reparent operates on one repository.
+It cannot change Skill Manager provenance, project registrations or other
+repositories in the home. Retire leaves first unless every relationship has
+been reconciled. Ordinary install, upgrade and removal of existing private
+units have not been converted. The old direct store removal and replacement
+effects refuse managed checkouts. A retained store is not garbage-collected
+by the last release.
+
+## 3. Validation and attribution
+
+- [Worktree graph](worktree-homes.txt) drives actual Git, WTA and Java commands in
+  temporary directories. Run `python3 test_graph/run-graphs.py --only worktree-homes`
+  and inspect the sweep verdict. A zero shell exit alone is insufficient.
+- [WTA suite](wta-tests.txt) includes the engine's default tests. The final
+  targeted rerun covers sync, ignored-file collisions, dry-run object isolation,
+  ancestry and retirement. The large opt-in property campaign was not run.
+- [Client runs](clients.txt) distinguish broad runs from reruns of affected cases.
+  The test graph used the plugin SDK from the reviewed checkout and cached
+  dependencies offline. No installed agent was refreshed.
+- [TLC](ancestry-tlc.txt) enumerated four home identities. Both disabled-guard
+  variants violated the intended invariant. The prior AnnounceThenDelete model
+  is unchanged and its full state space was not rerun.
+- [Attribution](../../attribution/step-2j.yaml) records all 18 boundary
+  findings, plus seven integration findings. The two implementation reviews
+  caught ignored-file overwrite, early clone cleanup, private mode, executable
+  bits, assignment handling, preview writes and close-out mistakes. The
+  destructive checks used only disposable repositories.
+
+## 4. Boundary assessment
+
+**Model divergence.** SharedHomeAncestry models one store under its lock.
+Cross-store reparenting and Java home provenance remain outside that model.
+
+**Deferred findings.** Server freshness remains a local approximation. Shared
+store collection, conversion of pre-existing roots, and a coordinated home-wide
+reparent are outstanding. The interruption tests cover WTA retirement. A
+failed Java clone with a possible live registration preserves the partial home
+for explicit inspection.
+
+**Goal movement.** The two major step-2i reproductions now pass and are graph
+assertions. The four-level test covers shared Git objects and returning the
+same ticket commit to root. It does not measure Moon build-cache savings.
+
+**Step size.** Keep root installation and its rollback, sync, publish and
+uninstall paths together in MRC-34. Preserve the existing before/after
+agentic-cache measurement and keep old private homes intact during migration.
+
+**Convergence.** The regression checks distinguish a clean leaf from one
+holding a reflog-only commit. Default migration still needs the legacy
+lifecycle and cache measurements in the ticket plan.
+
+## 5. Next milestone
+
+The owner review before MRC-34 remains in effect. The proposed migration
+starts by measuring a Git-backed root installation, then routes its complete
+lifecycle through WTA. A checkout created with `wta add --shared` does not
+itself constitute a Skill Manager installation.

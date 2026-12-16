@@ -124,6 +124,11 @@ def skill_manager(remote):
     units = [layer / "skills/example" for layer in layers]
     wta("add", "--shared", "--store", store, "--home-id", "root", "--url", remote,
         "--home", layers[0], "--path", units[0])
+    second = home / "second.git"
+    git(home, "clone", "--bare", "-q", remote, "second-remote.git")
+    wta("add", "--shared", "--store", second, "--home-id", "root", "--url", home / "second-remote.git",
+        "--home", layers[0], "--path", layers[0] / "skills/second")
+
     def cli(verb, source, dest, *args):
         run("jbang", str(ROOT / "SkillManager.java"), "home", verb, "--from", source, "--to", dest, *args,
             cwd=ROOT)
@@ -132,6 +137,10 @@ def skill_manager(remote):
         check(Path(git(units[i], "rev-parse", "--git-common-dir")).samefile(store)
               and git(units[i], "branch", "--show-current") != git(units[i-1], "branch", "--show-current"),
               "home clone creates an independent shared checkout")
+        other = layers[i] / "skills/second"
+        check(Path(git(other, "rev-parse", "--git-common-dir")).samefile(second)
+              and git(other, "branch", "--show-current") == git(units[i], "branch", "--show-current"),
+              "two repositories share a home id but keep distinct object stores")
     private = home / "private" / ".skill-manager"
     cli("clone", layers[0], private, "--cache", "units=private")
     check((private / "skills/example/.git").is_dir() and not (private / ".wta-home.json").exists(),

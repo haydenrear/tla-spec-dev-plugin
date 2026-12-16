@@ -478,6 +478,11 @@ validation:
 # and _probe_debt, which reaches each new refusal.
 # ---------------------------------------------------------------------------
 slice_models:
+# Retained stores have a separate home relationship per repository.
+  - {module: SharedHomeAncestry, cfg: SharedHomeAncestry.cfg, expectation: pass}
+  - {module: SharedHomeAncestry, cfg: SharedHomeAncestry_regression_leaf.cfg, expectation: "regression-fails:ParentPresent"}
+  - {module: SharedHomeAncestry, cfg: SharedHomeAncestry_regression_cycle.cfg, expectation: "regression-fails:Acyclic"}
+
 # AnnounceThenDelete (step 2e, #463; design results/epic-monorepo-cache/design/
 # announce-then-delete.md). wta judges no work: a destructive verb announces the
 # exact deletion set, the agent confirms with its digest, and wta deletes that

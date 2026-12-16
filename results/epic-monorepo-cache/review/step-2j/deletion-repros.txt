@@ -1,0 +1,71 @@
+R2I-E1 CONTROL=0
+branch 'x' set up to track 'origin/main'.
+announced only_here_count of N: [102]; O1 named: 0; O2 named: 0
+('refused', ['WTA-PLAN-CHANGED'])
+ok
+
+R2I-E1 CONTROL=1
+branch 'x' set up to track 'origin/main'.
+announced only_here_count of N: [4]; O1 named: 1; O2 named: 0
+('refused', ['WTA-PLAN-CHANGED'])
+ok
+
+R2I-E2 CONTROL=0
+This will permanently delete everything listed below. Nothing is kept and nothing can be restored. Any work you have not committed and pushed, or saved elsewhere, will be lost. wta does not check this for you. Each repository is described by git's own view (`git status`, `git diff HEAD`) and the commits that exist only in it; files git ignores, and anything git does not report, are not listed and are not checked for changes.
+Commits only here are checked against local tracking refs of configured remotes. They may be stale. No network check is made.
+  worktree   <scratch>/w-r2i-e20/homes/A/repo; home/A/main at 20d3419821f3; 0 uncommitted, 1 untracked; no commit only here
+('ok', [])
+ok
+
+R2I-E2 CONTROL=1
+This will permanently delete everything listed below. Nothing is kept and nothing can be restored. Any work you have not committed and pushed, or saved elsewhere, will be lost. wta does not check this for you. Each repository is described by git's own view (`git status`, `git diff HEAD`) and the commits that exist only in it; files git ignores, and anything git does not report, are not listed and are not checked for changes.
+Commits only here are checked against local tracking refs of configured remotes. They may be stale. No network check is made.
+  worktree   <scratch>/w-r2i-e21/homes/A/repo; home/A/main at 81e6dba2e934; 0 uncommitted, 1 untracked; no commit only here
+('ok', [])
+ok
+
+R2I-E3 CONTROL=0 MODE=noremote
+    repository <scratch>/w-r2i-e3-noremote0/homes/A/repo/vendor/lib: 2 refs; feat at ed22ac3c0933; 0 uncommitted, 0 untracked; no upstream; diff e3b0c44298fc1c14; 1 commit only here: ed22ac3c0933
+('ok', [])
+ok
+
+R2I-E3 CONTROL=1 MODE=noremote
+    repository <scratch>/w-r2i-e3-noremote1/homes/A/repo/vendor/lib: 2 refs; feat at 63799da90041; 0 uncommitted, 0 untracked; no upstream; diff e3b0c44298fc1c14; no commit only here
+('ok', [])
+ok
+
+R2I-E4 CONTROL=0
+[hook before step 2 (worktree) exit=0]
+('error', [('WTA-STEP-FAILED', 'what it holds is not what was announced: changed since the announcement: the index of <scratch>/w')])
+ok
+
+R2I-E4 CONTROL=1
+[hook before step 2 (worktree) exit=0]
+('error', [('WTA-STEP-FAILED', 'what it holds is not what was announced: changed since the announcement: the worktree <scratch>/w')])
+ok
+
+R2I-E5 CONTROL=0
+after remove, X in the branch reflog: 1
+  branch     refs/heads/home/A/main at 9952c17e01e684c166fe8d6849ba9e92d24643c0; 1 commit only here: ae855e9795fb  [<scratch>/w-r2i-e50/stores/s.git]
+  record     home A  [<scratch>/w-r2i-e50/stores/s.git]
+('ok', [])
+ok
+
+R2I-E5 CONTROL=1
+after remove, X in the branch reflog: 1
+  branch     refs/heads/home/A/main at 94213e8fad629f57479407c7d1554c87d496317d; 1 commit only here: 94213e8fad62  [<scratch>/w-r2i-e51/stores/s.git]
+  record     home A  [<scratch>/w-r2i-e51/stores/s.git]
+('ok', [])
+ok
+
+R2I-E9 CONTROL=0
+X before: MM a
+[{'store': '<scratch>/w-r2i-e90/C/.git', 'homes': [], 'users': [{'path': '<scratch>/w-r2i-e90/X', 'id': 'X', 'state': 'present', 'home_id': None, 'home_by': None, 'branch': 'refs/heads/side', 'tip': '755345ba8c5b050931d1546a4fee4e53c6a11eec', 'upstream': None, 'unpushed': None, 'changes': 1, 'untracked': 0, 'status': 'd82d46a0772dc92f', 'index': '0167729e2ed441563feba25a6f9d572c5a951470aa02720707cbd25a239d7263', 'staged': 1, 'diff': '58e60e9575e16ab7'}], 'only_here_count': 0, 'only_here': [], 'only_here_from': ['<scratch>/w-r2i-e90/C/.git']}]
+('ok', [])
+ok
+
+R2I-E9 CONTROL=1
+X before:  M a
+[{'store': '<scratch>/w-r2i-e91/C/.git', 'homes': [], 'users': [{'path': '<scratch>/w-r2i-e91/X', 'id': 'X', 'state': 'present', 'home_id': None, 'home_by': None, 'branch': 'refs/heads/side', 'tip': '5db245b6a4fa0d04412321ac10bed30b97e6c1e5', 'upstream': None, 'unpushed': None, 'changes': 1, 'untracked': 0, 'status': '4aea50793c3a5a6b', 'index': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 'staged': 0, 'diff': '1192cb64e346b465'}], 'only_here_count': 0, 'only_here': [], 'only_here_from': ['<scratch>/w-r2i-e91/C/.git']}]
+('ok', [])
+ok

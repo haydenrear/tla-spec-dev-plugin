@@ -31,8 +31,8 @@ that PR's, with four exceptions that were traced by hand (pr-494 #1 to #4).
 step-2i review separately from the historical counts below. The engine anchors
 identify the model action being refined. The model abstracts Git internals,
 so the executable checks cover indexes, reflogs and interrupted filesystem operations.
-The introducing ticket is left unresolved where the original review established
-a defect without tracing its first occurrence.
+The introducing ticket identifies the implementation of the affected rule.
+For omissions, the evidence also names the older path the new rule missed.
 
 ## 1. Counts
 

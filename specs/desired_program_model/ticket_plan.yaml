@@ -418,7 +418,7 @@ review_policy:
   cadence: milestone
   gate: true
   merges: owner
-  milestones: [15, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 29]
+  milestones: [15, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 30]
   walkthrough: required
   artifact_root: results/epic-monorepo-cache/review
   rule: >
@@ -3244,7 +3244,8 @@ tickets:
 
   - id: MRC-60
     title: "Cover every destructive step with the full deletion state and exercise shared home ancestry"
-    status: planned
+    status: merged
+    merged: "local integration only (2dfa8457, 578c7292, 57dbdcae), no remote PR"
     role: implementation
     schedule_revision: 18
     wave: 27
@@ -3265,7 +3266,8 @@ tickets:
 
   - id: MRC-61
     title: "Render branch and index losses, resolve epic role by assignment, verify Codex copy by content"
-    status: planned
+    status: merged
+    merged: "local integration only (673b4466, a9d818ce, plugin 04c3bcd6), no remote PR"
     role: implementation
     schedule_revision: 18
     wave: 27
