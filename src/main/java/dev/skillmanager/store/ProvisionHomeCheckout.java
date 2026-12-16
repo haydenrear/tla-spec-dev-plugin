@@ -229,6 +229,10 @@ public final class ProvisionHomeCheckout {
                 requireAbsentOrEmpty(dest, repo);
                 Fs.ensureDir(dest.getParent());
                 if (Files.isDirectory(dest)) Files.delete(dest);
+                if (SharedUnitCheckout.managed(source)) {
+                    SharedUnitCheckout.cloneUnit(source, dest, child, false);
+                    break;
+                }
                 String refused = GitOps.worktreeAddDetached(source, dest, GitOps.headHash(source));
                 if (refused != null) {
                     throw new IOException("could not add a git worktree of " + source + " at " + dest

@@ -1949,6 +1949,12 @@ validationGraph {
      * says `volume.kind = shared`. Readings of different kinds are never
      * comparable.
      */
+    testGraph("worktree-homes") {
+        node("sources/worktree-homes/HomeHierarchy.java")
+        node("sources/worktree-homes/DeletionState.java")
+        node("sources/worktree-homes/HomeCli.java")
+    }
+
     testGraph("agentic-cache") {
         node("sources/common/EnvPrepared.java")
         node("sources/agentic-cache/AgenticCacheInstrumentChecked.java")

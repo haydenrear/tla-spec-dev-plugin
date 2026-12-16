@@ -8,6 +8,7 @@ import dev.skillmanager.shared.util.GitIgnoreRules;
 import dev.skillmanager.shared.util.Rederivable;
 import dev.skillmanager.source.GitOps;
 import dev.skillmanager.store.SkillStore;
+import dev.skillmanager.store.SharedUnitCheckout;
 import dev.skillmanager.util.Log;
 
 import java.io.IOException;
@@ -478,6 +479,9 @@ public final class ChildHomeMaterializer {
                     + ":" + name + " at " + source);
         }
         Path dest = childStore.unitDir(name, kind).toAbsolutePath().normalize();
+        if (SharedUnitCheckout.managed(source) && mode != MaterializationMode.LINK) {
+            return checkoutUnit(name, kind, source, dest);
+        }
         return switch (effectiveMode(name, kind, mode)) {
             case COPY -> copyUnit(name, kind, source, dest);
             case CHECKOUT -> checkoutUnit(name, kind, source, dest);
@@ -1355,6 +1359,9 @@ public final class ChildHomeMaterializer {
         if (damaged == null && destIsDir) damaged = damagedGitDetail("destination", dest, record);
         if (damaged != null) {
             return new UnitSync(name, kind, SyncStatus.DAMAGED, dest, List.of(), List.of(), damaged);
+        }
+        if (SharedUnitCheckout.managed(source) || SharedUnitCheckout.managed(dest)) {
+            return SharedUnitCheckout.sync(childStore, name, kind, source, dest, merge, apply);
         }
         if (destIsDir && record != null
                 && MaterializationMode.CHECKOUT.name().equals(record.mode())) {
@@ -2437,6 +2444,11 @@ public final class ChildHomeMaterializer {
             throw new IOException("cannot check out " + kind.name().toLowerCase() + ":" + name
                     + " — the parent store copy at " + source + " is not a git repository. "
                     + "Reinstall it from a git source, or materialize it as a copy.");
+        }
+        if (SharedUnitCheckout.managed(source)) {
+            SharedUnitCheckout.cloneUnit(source, dest, childStore, false);
+            writeRecord(name, kind, MaterializationMode.CHECKOUT, source, gitHistoryOf(dest), null, null);
+            return new UnitOutcome(name, kind, Status.MATERIALIZED, dest, "shared worktree of " + source);
         }
         if (!GitOps.clone(dest, source.toString(), null)) {
             throw new IOException("git clone of " + source + " into " + dest + " failed");

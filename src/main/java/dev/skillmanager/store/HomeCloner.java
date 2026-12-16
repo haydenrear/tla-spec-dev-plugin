@@ -821,7 +821,10 @@ public final class HomeCloner {
             Files.createDirectories(dst);
             return build(src, dst, counters, options);
         } catch (IOException | RuntimeException e) {
-            discardPartialClone(dst, preexisting);
+            // Preserve any already registered checkout. Deleting the directory here
+            // would strand its index and bypass the WTA confirmation protocol.
+            if (!Files.exists(dst.resolve(".wta-home.json"))) discardPartialClone(dst, preexisting);
+            else e.addSuppressed(new IOException("partial WTA home preserved at " + dst));
             throw e;
         }
     }
@@ -1433,6 +1436,12 @@ public final class HomeCloner {
                 if (portable && !rel.isEmpty() && isPlatformSpecific(rel)) {
                     return FileVisitResult.SKIP_SUBTREE;
                 }
+                Path relative = src.relativize(dir);
+                if (relative.getNameCount() == 2 && CacheClass.UNITS.paths().contains(relative.getName(0).toString())
+                        && Files.isRegularFile(dir.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) {
+                    SharedUnitCheckout.cloneUnit(dir, dst.resolve(rel), new SkillStore(dst), portable);
+                    return FileVisitResult.SKIP_SUBTREE;
+                }
                 if (lazyArtifacts && !rel.isEmpty() && deferrableVirtualenv(dir, rel)) {
                     // Left ABSENT, not created empty. `uv` decides what to do
                     // by looking for `pyvenv.cfg`, so an empty directory with
@@ -1457,6 +1466,7 @@ public final class HomeCloner {
             public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
                     throws IOException {
                 String rel = rel(src, file);
+                if (rel.equals(".wta-home.json")) return FileVisitResult.CONTINUE;
                 if (isSkipped(rel, shapes)) return FileVisitResult.CONTINUE;
                 if (portable && isPlatformSpecific(rel)) return FileVisitResult.CONTINUE;
                 // A class tree that is a LINK in the source is the source's
