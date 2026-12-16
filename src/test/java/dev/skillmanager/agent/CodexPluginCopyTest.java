@@ -112,6 +112,23 @@ public final class CodexPluginCopyTest {
                     Files.delete(linked.resolve("skills/t/real/f"));
                     assertTrue(CodexPluginCopy.stale(linked, s.copy()).isPresent(), "deleted file");
                 }))
+                .test("R2I-C7: a chmod-only commit also invalidates a linked worktree copy", () -> scratch(s -> {
+                    Path linked = s.root.resolve("linked");
+                    git(s.source, "worktree", "add", "-qb", "topic", linked.toString());
+                    Files.delete(s.marketplace.resolve("plugins/p"));
+                    Files.createSymbolicLink(s.marketplace.resolve("plugins/p"), linked);
+                    s.driver().reinstallPlugin("p", "mp");
+                    assertTrue(CodexPluginCopy.stale(linked, s.copy()).isEmpty(), "initially current");
+                    Path file = linked.resolve("skills/t/real/f");
+                    assertTrue(file.toFile().setExecutable(true, true), "chmod +x");
+                    git(linked, "-c", "core.filemode=true", "commit", "-qam", "executable");
+                    assertEquals(CodexPluginCopy.head(linked), CodexPluginCopy.head(s.copy()), "shared gitfile");
+                    assertEquals(-1L, Files.mismatch(file, s.copy().resolve("skills/t/real/f")), "same bytes");
+                    assertTrue(CodexPluginCopy.stale(linked, s.copy()).isPresent(), "different mode");
+                    s.driver().refreshMarketplace(s.marketplace, "mp");
+                    assertTrue(Files.isExecutable(s.copy().resolve("skills/t/real/f")), "executable after refresh");
+                    assertTrue(CodexPluginCopy.stale(linked, s.copy()).isEmpty(), "current after refresh");
+                }))
                 .runAll();
     }
 
