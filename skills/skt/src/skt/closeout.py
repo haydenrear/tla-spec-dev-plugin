@@ -622,13 +622,20 @@ def announce_worktree(step: dict, root: Path) -> dict:
     # kept verbatim so the epic agent reads it before applying; the digest covers it.
     entry["inside"] = result.get("inside")
     entry["inside_alarms"] = wta_client.inside_alarms(ann)
+    # MRC-58: the target worktree's own state and each deleted store's users alarm too.
+    entry["alarms"] = wta_client.announcement_alarms(ann)
     # R2G-C7: the rehearsal is a non-applying agent's output. It shows the set and its digest,
     # never a command that confirms them: only apply does that.
     entry["lines"] = wta_client.announcement_lines("close-out", ann, None,
                                                    confirmed_by=APPLY_ONLY if epic_ticket(root) else APPLY_ORDINARY)
     # R2H-C1: the local refs on no remote-tracking ref, per item, for the hand-back and --json.
-    entry["inside_only_here"] = [{"path": i["path"], "refs": dict(i["only_here"])}
-                                 for e in ann.get("inside") or [] for i in e["items"] if i.get("only_here")]
+    entry["inside_only_here"] = (
+        [{"path": i["path"], "source": "wta", "count": i["engine_only_here"]["count"],
+          "commits": i["engine_only_here"]["shas"], "from": i["engine_only_here"]["from"]}
+         for e in ann.get("inside") or [] for i in e["items"]
+         if i.get("engine_only_here") and i["engine_only_here"]["count"]]
+        + [{"path": i["path"], "source": "skt", "refs": dict(i["only_here"])}
+           for e in ann.get("inside") or [] for i in e["items"] if i.get("only_here")])
     return entry
 
 
@@ -1034,6 +1041,9 @@ def print_plan(plan: dict) -> None:
         if r.get("committed"):
             print(f"           commits {len(r['committed'])} file(s): {', '.join(r['committed'][:6])}"
                   f"{' …' if len(r['committed']) > 6 else ''}")
+        if r.get("alarms", 0) > r.get("inside_alarms", 0):
+            print(f"           !! {r['alarms'] - r['inside_alarms']} worktree(s) or store(s) this plan deletes hold "
+                  "work git reports or commits only here, or are used from outside: read the listing below.")
         if r.get("inside_alarms"):
             print(f"           !! {r['inside_alarms']} item(s) inside hold uncommitted or unpushed work, commits on "
                   "no remote-tracking ref, or are used from outside: confirming deletes them. Read the listing "

@@ -83,16 +83,18 @@ def test_r2h_c1_a_local_only_branch_and_a_stash_are_alarmed_never_clean(ticket, 
     assert code == 0, plan["problems"]
     assert "clean, nothing unpushed" not in out
     row = next(l for l in out.splitlines() if f"repository {unit}" in l)
+    entry = plan["rehearsal"]["steps"]["worktree-close-out"]
     if only_here:
+        # MRC-58: the engine's count (the side commit and the stash's commits), preferred over skt's check.
         assert "!! repository" in row, out
-        assert "2 local ref(s) on no remote-tracking ref" in out, out
-        assert f"side at {shas['refs/heads/side'][:12]}" in out and f"refs/stash at {shas['refs/stash'][:12]}" in out
-        entry = plan["rehearsal"]["steps"]["worktree-close-out"]
+        assert "commit(s) exist only here (wta's listing)" in out, out
+        assert shas["refs/heads/side"][:12] in out and shas["refs/stash"][:12] in out, out
         assert entry["inside_alarms"] >= 1
-        assert {"path": str(unit), "refs": shas} in entry["inside_only_here"], entry["inside_only_here"]
+        listed = next(x for x in entry["inside_only_here"] if x["path"] == str(unit))
+        assert listed["source"] == "wta" and set(shas.values()) <= set(listed["commits"]), listed
     else:
         assert "!!" not in row, row
-        assert "every local ref is on a remote-tracking ref" in row, row
+        assert "no commit only here (wta's listing)" in row, row
 
 
 def test_r2h_c1_a_bare_store_with_commits_found_only_here_alarms(tmp_path):
@@ -161,8 +163,8 @@ def test_r2h_c4_the_docs_say_what_plan_changed_covers():
     for doc in ("closeout-agent.md", "worktree-engine.md"):
         text = " ".join((REFS / doc).read_text().split())
         assert "anything that changes inside after the plan is `WTA-PLAN-CHANGED`" not in text, doc
-        assert ("`WTA-PLAN-CHANGED` covers git's view only: tracked changes, and the untracked files git "
-                "reports. Ignored files, and anything else git does not report, are not covered") in text, doc
+        assert "`WTA-PLAN-CHANGED` covers git's view only: tracked changes" in text, doc
+        assert "Ignored files, and anything else git does not report, are not covered" in text, doc
 
 
 # ---- R2H-C5 ----------------------------------------------------------------------------------
@@ -293,3 +295,151 @@ def test_r2h_c8_skill_md_documents_the_ordinary_two_plan_flow():
     assert "`skt ticket closeout apply <id> --accept <digest>` runs them in this order" not in text
     assert "**two plans**" in text and "**from the main working tree**" in text
     assert "apply refuses to run inside the worktree it closes out" in text
+
+
+# ---- MRC-58 reconciled: every place git keeps a commit only here, rendered ---------------------
+
+def _commit(repo: Path, name: str) -> str:
+    (repo / name).write_text(name + "\n")
+    _git(repo, "add", name)
+    _git(repo, "commit", "-qm", name)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def _precious_local_branch(t):
+    unit, _, shas = _unit_with_work_only_here(t, only_here=True)
+    return shas["refs/heads/side"]
+
+
+def _precious_stash_1(t):
+    unit, _, _ = _unit_with_work_only_here(t, only_here=False)
+    (unit / "x").write_text("first stash\n")
+    _git(unit, "stash", "-q")
+    older = _git(unit, "rev-parse", "stash@{0}")
+    (unit / "x").write_text("second stash\n")
+    _git(unit, "stash", "-q")
+    assert _git(unit, "rev-parse", "stash@{1}") == older
+    return older
+
+
+def _precious_worktree_ref(t):
+    wt = t["wt"]
+    sha = _commit(wt, "saved.txt")
+    _git(wt, "update-ref", "refs/worktree/saved", sha)
+    _git(wt, "reset", "-q", "--hard", "HEAD~1")
+    return sha
+
+
+def _precious_submodule(t):
+    sub_origin = t["tmp"] / "sub-origin"
+    sub_origin.mkdir()
+    _git(sub_origin, "init", "-q", "-b", "main")
+    _commit(sub_origin, "s")
+    unit, _, _ = _unit_with_work_only_here(t, only_here=False)
+    _git(unit, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(sub_origin), "sub")
+    _git(unit, "commit", "-qm", "add sub")
+    sub = unit / "sub"
+    _git(sub, "checkout", "-qb", "local")
+    sha = _commit(sub, "only-in-the-submodule")
+    _git(sub, "checkout", "-q", "main")
+    return sha
+
+
+@needs_real
+@pytest.mark.parametrize("make", [_precious_local_branch, _precious_stash_1, _precious_worktree_ref,
+                                  _precious_submodule],
+                         ids=["local-only-branch", "stash@{1}", "refs/worktree", "submodule"])
+def test_mrc58_every_commit_only_here_is_named_in_the_rehearsal(ticket, capsys, make):
+    sha = make(ticket)
+    closeout_id = _start(capsys, push=False)
+
+    code, out, plan = _plan(closeout_id, capsys)
+
+    assert code == 0, plan["problems"]
+    alarm = next((l for l in out.splitlines() if "commit(s) exist only here (wta's listing)" in l and sha[:12] in l),
+                 None)
+    assert alarm is not None and "!!" in alarm, out
+    ann = wta.announcement_of({**json.loads(json.dumps(_announced_result(plan)))}, required=True)
+    assert wta.announcement_alarms(ann) >= 1
+
+
+def _announced_result(plan) -> dict:
+    entry = plan["rehearsal"]["steps"]["worktree-close-out"]
+    return {"plan": entry["plan"], "delete": entry["announced"], "warning": entry["warning"],
+            "information": {"worktrees": []}, "inside": entry["inside"]}
+
+
+@needs_real
+def test_mrc58_store_states_name_the_users_that_lose_their_store(tmp_path, monkeypatch):
+    from test_wta_trust import REAL
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    c = tmp_path / "C"
+    c.mkdir()
+    _git(c, "init", "-q", "-b", "main")
+    _commit(c, "a")
+    x = tmp_path / "X"
+    _git(c, "worktree", "add", "-q", "-b", "side", str(x))
+    import os
+    env = dict(os.environ, PYTHONPATH=str(REAL / "src"))
+    doc = json.loads(subprocess.run([sys.executable, "-m", "wta", "remove", "--checkout", str(c)], env=env,
+                                    capture_output=True, text=True).stdout)
+    assert doc["outcome"] == "announced", doc
+    ann = wta.announcement_of(doc["result"], required=True)
+
+    assert ann["store_states"] and ann["store_states"][0]["users"], ann["store_states"]
+    lines = "\n".join(wta.announcement_lines("remove", ann, "c"))
+    assert f"USED BY {x.resolve()}" in lines and "it loses its store" in lines, lines
+    assert wta.announcement_alarms(ann) >= 1
+
+
+#: MRC-58's fields, wrong types; WtaR2hTest feeds Java the same documents.
+MRC58_REFUSED = [
+    ({"kind": "store", "path": "/x/s", "store": "/x/s", "refs": {}, "only_here_count": "1",
+      "only_here": [], "only_here_from": []}, "only_here_count"),
+    ({"kind": "store", "path": "/x/s", "store": "/x/s", "refs": {}, "only_here_count": 1,
+      "only_here": "abc", "only_here_from": []}, "only_here is not a list"),
+    ({"kind": "store", "path": "/x/s", "store": "/x/s", "refs": {}, "only_here": ["a"],
+      "only_here_from": []}, "only_here_count"),
+    ({"kind": "store", "path": "/x/s", "store": "/x/s", "refs": {}, "only_here_count": 0,
+      "only_here": ["a"], "only_here_from": []}, "under a count of 0"),
+    ({"kind": "gitlink", "path": "/x/g", "status": "s", "only_here_count": 1, "only_here": ["a"]},
+     "only_here_from is not a list"),
+]
+
+
+@pytest.mark.parametrize("item, why", MRC58_REFUSED, ids=[w for _, w in MRC58_REFUSED])
+def test_mrc58_only_here_fields_are_read_strictly(item, why):
+    with pytest.raises(wta._Unreadable, match=why):
+        wta.announcement_of(_result([{"directory": "/x", "items": [item]}]), required=True)
+
+
+@pytest.mark.parametrize("bad, why", [
+    ({"path": "/w", "changes": "1"}, "not a number"),
+    ({"path": "/w", "only_here_count": 2, "only_here": ["a"], "only_here_from": "x"}, "only_here_from"),
+])
+def test_mrc58_a_deleted_worktrees_state_is_read_strictly(bad, why):
+    r = _result([])
+    r["delete"]["worktrees"] = [bad]
+    with pytest.raises(wta._Unreadable, match=why):
+        wta.announcement_of(r, required=True)
+
+
+@pytest.mark.parametrize("bad, why", [
+    ({}, "list"), ([{"homes": []}], "store"), ([{"store": "/s", "users": {}}], "users is not a list"),
+    ([{"store": "/s", "users": []}], "no only_here_count"),
+])
+def test_mrc58_store_states_are_read_strictly(bad, why):
+    r = _result([])
+    r["store_states"] = bad
+    with pytest.raises(wta._Unreadable, match=why):
+        wta.announcement_of(r, required=True)
+
+
+def test_mrc58_absent_fields_are_an_older_engine_and_skt_falls_back_saying_so(tmp_path):
+    item = {"kind": "store", "path": str(tmp_path / "gone.git"), "store": str(tmp_path / "gone.git"),
+            "refs": {"refs/heads/main": "0" * 40}}
+    ann = wta.announcement_of(_result([{"directory": "/x", "items": [item]}]), required=True)
+    assert ann["store_states"] is None and ann["inside"][0]["items"][0]["engine_only_here"] is None
+    item = dict(item, only_here_count=0, only_here=[], only_here_from=[item["store"]])
+    ann = wta.announcement_of(_result([{"directory": "/x", "items": [item]}]), required=True)
+    assert "no commit only here (wta's listing)" in "\n".join(wta.inside_lines(ann))  # no rev-list was run

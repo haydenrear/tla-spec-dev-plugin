@@ -744,9 +744,19 @@ def announcement_of(result: object, required: bool = False) -> dict | None:
         state = w.get("state")
         if state is not None and not isinstance(state, str):
             raise _Unreadable(f"has a worktree to delete whose state is {type(state).__name__}, not text")
-        worktrees.append({"path": _text(w.get("path"), "a worktree's path"), "missing": state == "missing",
-                          "state": state if state not in (None, "", "present", "missing") else None,
-                          "locked": w.get("locked") if isinstance(w.get("locked"), str) and w.get("locked") else None})
+        path = _text(w.get("path"), "a worktree's path")
+        what = f"a worktree to delete ({path})"
+        got = {"path": path, "missing": state == "missing",
+               "state": state if state not in (None, "", "present", "missing") else None,
+               "locked": w.get("locked") if isinstance(w.get("locked"), str) and w.get("locked") else None}
+        # MRC-58: the target worktree's own git state and its commits only here (absent: an older engine).
+        for key in ("tip", "upstream", "status", "diff"):
+            got[key] = _opt(w, key, str, what)
+        for key in _GIT_STATE_INT:
+            got[key] = _opt(w, key, int, what)
+        got["has_state"] = w.get("status") is not None
+        got["engine_only_here"] = only_here_fields(w, what)
+        worktrees.append(got)
     branches = []
     for b in _items_of(delete.get("branches"), "delete.branches"):
         b = _mapping(b, "a branch to delete")
@@ -783,6 +793,7 @@ def announcement_of(result: object, required: bool = False) -> dict | None:
         information.append({"path": path, "status": _git_lines(i, "status", path),
                             "unpushed": _git_lines(i, "unpushed", path)})
     return {"plan": plan, "worktrees": worktrees, "branches": branches, "inside": inside_of(result),
+            "store_states": store_states_of(result),
             "stores": _strs(delete.get("stores"), "delete.stores"), "records": records,
             "directories": _strs(delete.get("directories"), "delete.directories"), "kept": kept,
             "notes": [str(n) for n in _items_of(result.get("notes"), "notes")], "warning": warning.strip(),
@@ -800,6 +811,119 @@ _GIT_STATE_INT = ("unpushed", "changes", "untracked")
 STATE_KINDS = ("worktree", "repository", "gitlink")
 #: Kinds that carry ``refs``: a git directory the act deletes with every ref in it.
 REFS_KINDS = ("repository", "store")
+
+
+def only_here_fields(src: dict, what: str) -> dict | None:
+    """MRC-58's ``only_here_count`` / ``only_here`` (at most 100 shas) / ``only_here_from`` (the git
+    dirs read), read strictly. None when none is sent (an engine before MRC-58). A count without
+    both lists, a list without a count, a wrong type, or more shas than the count is DISAGREES."""
+    keys = ("only_here_count", "only_here", "only_here_from")
+    if all(src.get(k) is None for k in keys):
+        return None
+    count = src.get("only_here_count")
+    if count is None or isinstance(count, bool) or not isinstance(count, int) or count < 0:
+        raise _Unreadable(f"has {what} whose only_here_count is {count!r}, not a count")
+    out = {"count": count}
+    for key, name in (("only_here", "shas"), ("only_here_from", "from")):
+        value = src.get(key)
+        if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
+            raise _Unreadable(f"has {what} whose {key} is not a list of text")
+        out[name] = value
+    if len(out["shas"]) > count:
+        raise _Unreadable(f"has {what} listing {len(out['shas'])} commit(s) only here under a count of {count}")
+    return out
+
+
+def only_here_alarm(eng: dict) -> str | None:
+    """The alarm for MRC-58's commits only here, or None when there are none."""
+    if not eng["count"]:
+        return None
+    shown = ", ".join(sha[:12] for sha in eng["shas"][:8])
+    more = eng["count"] - min(len(eng["shas"]), 8)
+    frm = ", ".join(eng["from"][:3]) + (f" +{len(eng['from']) - 3} more" if len(eng["from"]) > 3 else "")
+    return (f"{eng['count']} commit(s) exist only here (wta's listing): {shown}"
+            + (f", +{more} more (--json)" if more > 0 else "") + (f"; read from {frm}" if frm else ""))
+
+
+def store_states_of(result: dict) -> list[dict] | None:
+    """MRC-58's ``result.store_states``: each store the plan deletes that is not an inside item, its
+    homes, the registrations that lose it, and its commits only here. None when absent (an older
+    engine); any malformed entry is DISAGREES."""
+    if "store_states" not in result:
+        return None
+    raw = result["store_states"]
+    if not isinstance(raw, list):
+        raise _Unreadable(f"has result.store_states that is {'null' if raw is None else type(raw).__name__}, not a list")
+    out = []
+    for e in raw:
+        e = _mapping(e, "a result.store_states entry")
+        store = _text(e.get("store"), "a result.store_states entry's store")
+        what = f"the store state of {store}"
+        homes = e.get("homes")
+        if homes is None:
+            homes = []
+        if not isinstance(homes, list) or not all(isinstance(h, str) for h in homes):
+            raise _Unreadable(f"has {what} whose homes is not a list of text")
+        users_raw = e.get("users")
+        if users_raw is None:
+            users_raw = []
+        if not isinstance(users_raw, list):
+            raise _Unreadable(f"has {what} whose users is not a list")
+        users = []
+        for u in users_raw:
+            u = _mapping(u, f"a user of {store}")
+            users.append({"path": _text(u.get("path"), f"a user of {store}: its path"),
+                          **{k: _opt(u, k, str, f"a user of {store}")
+                             for k in ("id", "state", "home_id", "home_by", "branch", "tip")}})
+        eng = only_here_fields(e, what)
+        if eng is None:
+            raise _Unreadable(f"has {what} with no only_here_count")
+        out.append({"store": store, "homes": homes, "users": users, "engine_only_here": eng})
+    return out
+
+
+def _user_text(u: dict) -> str:
+    return (f"{u['path']} (home {u['home_id'] or '?'}"
+            + (f", {u['branch'].removeprefix('refs/heads/')} at {(u['tip'] or '?')[:12]}" if u["branch"] else "")
+            + f", {u['state'] or '?'})")
+
+
+def worktree_state(w: dict) -> tuple[str, list[str]]:
+    """A deleted worktree's own state (MRC-58), as (words, alarms). Empty from an older engine."""
+    words, alarms = [], []
+    if w.get("has_state"):
+        if w["tip"]:
+            words.append(f"HEAD at {w['tip'][:12]}")
+        if w["changes"]:
+            alarms.append(f"{w['changes']} UNCOMMITTED change(s)")
+        if w["untracked"]:
+            alarms.append(f"{w['untracked']} untracked file(s)")
+        if w["unpushed"]:
+            alarms.append(f"{w['unpushed']} UNPUSHED commit(s) (vs {w['upstream']})")
+        if not (w["changes"] or w["untracked"]):
+            words.append("git reports no change")
+    if w.get("engine_only_here") is not None:
+        a = only_here_alarm(w["engine_only_here"])
+        if a:
+            alarms.append(a)
+        else:
+            words.append("no commit only here")
+    return "; ".join(words), alarms
+
+
+def store_state_alarms(st: dict) -> list[str]:
+    out = []
+    a = only_here_alarm(st["engine_only_here"])
+    if a:
+        out.append(a)
+    out += [f"USED BY {_user_text(u)}: it loses its store" for u in st["users"]]
+    return out
+
+
+def announcement_alarms(ann: dict) -> int:
+    """Every alarmed entry of an announcement: inside items, deleted worktrees, store states."""
+    return (inside_alarms(ann) + sum(1 for w in ann["worktrees"] if worktree_state(w)[1])
+            + sum(1 for st in ann.get("store_states") or [] if store_state_alarms(st)))
 
 
 def _state_kind(item: dict) -> bool:
@@ -878,7 +1002,7 @@ def inside_of(result: dict) -> list[dict] | None:
             what = f"a {kind} inside {directory} ({path})"
             got = {"kind": kind, "path": path}
             for key in _GIT_STATE_TEXT + ("gitdir", "store", "id", "registration", "registered_at", "home_id",
-                                          "home_by"):
+                                          "home_by", "diff"):
                 got[key] = _opt(item, key, str, what)
             for key in _GIT_STATE_INT:
                 got[key] = _opt(item, key, int, what)
@@ -918,7 +1042,11 @@ def inside_of(result: dict) -> list[dict] | None:
             if _state_kind(got) and not got["has_state"]:
                 raise _Unreadable(f"has {what} with no status: its git state cannot be shown, so the set "
                                   "cannot be confirmed")
-            if kind in REFS_KINDS:
+            # MRC-58: the engine names the commits only here; skt's own rev-list is the fallback
+            # for an older engine that sends no count (never both).
+            got["engine_only_here"] = only_here_fields(item, what)
+            got["only_here"], got["only_here_error"] = [], None
+            if kind in REFS_KINDS and got["engine_only_here"] is None:
                 got["only_here"], got["only_here_error"] = local_only(got["store"] or "", got["refs"])
             items.append(got)
         out.append({"directory": directory, "items": items})
@@ -954,7 +1082,8 @@ def _state(item: dict) -> tuple[str, list[str]]:
             alarms.append(f"{item['untracked']} untracked file(s)")
         if item["unpushed"]:
             alarms.append(f"{item['unpushed']} UNPUSHED commit(s) (vs {item['upstream']})")
-        elif item["tip"] and not item["upstream"]:
+        elif item["tip"] and not item["upstream"] and item.get("engine_only_here") is None:
+            # An older engine: no upstream is the only hint. MRC-58's count answers it exactly.
             alarms.append("no upstream: its commits may exist only here")
         if not alarms:
             # R2H-C1: HEAD's state only. Never "clean, nothing unpushed": other branches and
@@ -970,6 +1099,15 @@ def _state(item: dict) -> tuple[str, list[str]]:
             alarms.append(f"registration {reg} ({item.get('store')})")
     if item["kind"] in REFS_KINDS:
         words.append(f"{len(item['refs'])} ref(s)")
+    eng = item.get("engine_only_here")
+    if eng is not None:
+        a = only_here_alarm(eng)
+        if a:
+            alarms.append(a)
+        elif item["kind"] in REFS_KINDS + ("gitlink",):
+            words.append("no commit only here (wta's listing)")
+    elif item["kind"] in REFS_KINDS:
+        # An engine before MRC-58 sends no count: skt asks git itself (R2H-C1) and says so.
         if "only_here" not in item:  # a dict built by hand
             item["only_here"], item["only_here_error"] = local_only(item.get("store") or "", item["refs"])
         if item.get("only_here_error"):
@@ -978,9 +1116,10 @@ def _state(item: dict) -> tuple[str, list[str]]:
             named = ", ".join(f"{n.removeprefix('refs/heads/')} at {sha[:12]}" for n, sha in item["only_here"][:8])
             more = f", +{len(item['only_here']) - 8} more (--json)" if len(item["only_here"]) > 8 else ""
             alarms.append(f"{len(item['only_here'])} local ref(s) on no remote-tracking ref, so their commits may "
-                          f"exist only here: {named}{more}")
+                          f"exist only here (skt's check; this wta sends no only-here count): {named}{more}")
         elif any(not n.startswith("refs/tags/") for n in item["refs"]):
-            words.append("every local ref is on a remote-tracking ref")
+            words.append("every local ref is on a remote-tracking ref (skt's check)")
+    if item["kind"] in REFS_KINDS:
         if item["unreadable_refs"]:
             alarms.append(f"{len(item['unreadable_refs'])} UNREADABLE ref(s)")
         if item["users"]:
@@ -1094,6 +1233,19 @@ def announcement_lines(verb: str, ann: dict, confirm: str | None, outcome: str =
             + [("record", f"home {r['home_id']}" + (f"  [{r['store']}]" if r["store"] else "")) for r in ann["records"]]
             + [("directory", d) for d in ann["directories"]])
     out += [f"  {kind:<9} {what}" for kind, what in rows] or ["  (nothing: the set is empty)"]
+    # MRC-58: each deleted worktree's own state (the target included), and each deleted store's
+    # users and commits only here. Alarms are marked !!, as inside.
+    for w in ann["worktrees"]:
+        words, alarms = worktree_state(w)
+        if words or alarms:
+            out.append(f"  {'!!' if alarms else '  '} {'worktree':<10} {w['path']}" + (f"  {words}" if words else ""))
+            out += [f"         !! {a}" for a in alarms]
+    for st in ann.get("store_states") or []:
+        alarms = store_state_alarms(st)
+        homes = ", ".join(st["homes"]) or "none recorded"
+        out.append(f"  {'!!' if alarms else '  '} {'store':<10} {st['store']}  [homes {homes}]"
+                   + ("" if st["engine_only_here"]["count"] else "  no commit only here"))
+        out += [f"         !! {a}" for a in alarms]
     out += [f"  {'kept':<9} " + (f"{k['kind']} " if k.get("kind") else "") + k["ref"]
             + (f" at {k['sha']}" if k["sha"] else "") + (f" — {k['why']}" if k["why"] else "")
             for k in ann["kept"]]
@@ -1989,9 +2141,15 @@ def _alarmed(row: dict) -> bool:
 
 def deletion_rows(ann: dict) -> list[dict]:
     """Every entry of an announcement's deletion set as ``{"kind", "what"}``, in the announcement's order."""
-    return ([{"kind": "worktree", "what": w["path"] + (" (missing)" if w["missing"] else "")} for w in ann["worktrees"]]
+    states = {st["store"]: store_state_alarms(st) for st in ann.get("store_states") or []}
+    return ([{"kind": "worktree", "what": w["path"] + (" (missing)" if w["missing"] else "")
+              + (f" ({ws})" if ws else "") + "".join(f"; !! {a}" for a in wa), "alarms": len(wa)}
+             for w in ann["worktrees"] for ws, wa in [worktree_state(w)]]
             + [{"kind": "branch", "what": f"{b['ref']} at {b['sha']}"} for b in ann["branches"]]
-            + [{"kind": "store", "what": st} for st in ann["stores"]]
+            + [{"kind": "store", "what": st + "".join(f"; !! {a}" for a in states.get(st, [])),
+                "alarms": len(states.get(st, []))} for st in ann["stores"]]
+            + [{"kind": "store", "what": st + "".join(f"; !! {a}" for a in al), "alarms": len(al)}
+               for st, al in states.items() if st not in ann["stores"]]
             + [{"kind": "record", "what": f"home {r['home_id']}"} for r in ann["records"]]
             + [{"kind": "directory", "what": d} for d in ann["directories"]]
             # MRC-56: what is inside each deleted directory goes with it; each is a row too.

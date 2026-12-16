@@ -123,11 +123,19 @@ main working tree is never closed out.
   worktree outside, and **any local ref (a branch, the stash) that no
   remote-tracking ref contains** are marked `!!`, and the step says how many
   items carry one (R2H-C1). skt never prints "clean" or "nothing unpushed" from
-  HEAD alone: a repository's other branches and its stash are judged from the
-  refs wta lists, asked of git (`rev-list <tip> --not --remotes`); when git
-  cannot answer, that is an alarm too.
+  HEAD alone. **Commits that exist only here** come from wta (MRC-58:
+  `only_here_count`, up to 100 `only_here` shas and the git dirs read,
+  `only_here_from`), on every repository, store and gitlink inside, on each
+  deleted worktree (the target itself: its `refs/worktree/*`, stash history,
+  reflogs, submodules) and on each deleted store in `result.store_states`, which
+  also names every worktree outside that loses its store. Any count above 0 is
+  `!! N commit(s) exist only here (wta's listing): <shas>`. An older wta sends no
+  count: skt then asks git itself (`rev-list <tip> --not --remotes` over the
+  listed refs) and says "skt's check"; when git cannot answer, that is an alarm
+  too. The plan entry's `alarms` counts every alarmed item, worktree and store;
+  `inside_only_here` lists the commits per item.
   The digest covers the listing, so confirming deletes exactly what was read.
-  `WTA-PLAN-CHANGED` covers git's view only: tracked changes, and the untracked files git reports. Ignored files, and anything else git does not report, are not covered: they are not named, and a change to them between announce and confirm is not `WTA-PLAN-CHANGED`.
+  `WTA-PLAN-CHANGED` covers git's view only: tracked changes (their content too, as a hash of `git diff HEAD`), and the untracked files git reports, in the target worktree and every repository inside it (MRC-58). Ignored files, and anything else git does not report, are not covered: they are not named, and a change to them between announce and confirm is not `WTA-PLAN-CHANGED`.
 - **Every blocker of the home close-out is named** in the plan and in
   `plan.json` (`blockers` in its rehearsal entry), read from its JSON before
   the output is capped (R2H-C5).

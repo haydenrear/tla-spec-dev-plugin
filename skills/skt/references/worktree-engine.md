@@ -195,8 +195,12 @@ R2E-C2, C3, C4, C7):
   `gitlink`, a `worktree` whose registration is not `gone`) has no `status`, a
   `repository` or `store` has no `refs`, or a list field (`found_by`,
   `home_ids`, `homes`, `users`) or object field (`refs`, `unreadable_refs`) holds
-  any other type (`refs: []` included); absent or null is "none" (R2H-C6). The
-  Java client reads the same document the same way;
+  any other type (`refs: []` included); absent or null is "none" (R2H-C6). MRC-58's
+  fields are read as strictly: `only_here_count` a count, `only_here` and
+  `only_here_from` lists of text, never more shas than the count, on an item, a
+  deleted worktree or a `store_states` entry (which must carry them);
+  `store_states` a list. Absent means an older engine. The Java client reads the
+  same document the same way;
 - `result.information` is missing, or an entry has no `status` or `unpushed`,
   or one that is not text (it would have read as "(clean)");
 - `announced` from a verb that cannot announce (`list`, `add`, `prune`,
@@ -241,11 +245,16 @@ wta's `deleted with <dir>: …` notes say the same for older clients; skt shows
 them once, as the listing. `skt status` counts each listed item among what a
 close-out would delete (`inside:<kind>` rows). The digest covers the listing:
 a change inside between announce and confirm is `WTA-PLAN-CHANGED`, within
-git's view. `WTA-PLAN-CHANGED` covers git's view only: tracked changes, and the untracked files git reports. Ignored files, and anything else git does not report, are not covered: they are not named, and a change to them between announce and confirm is not `WTA-PLAN-CHANGED`. A repository or store whose
-listed local refs (branches, the stash; not tags) include one that no
-remote-tracking ref contains is marked `!! N local ref(s) on no remote-tracking
-ref`, each named: skt never says "clean" or "nothing unpushed" from HEAD alone
-(R2H-C1). `skt status` never cuts a row that carries `!!` and never says
+git's view. `WTA-PLAN-CHANGED` covers git's view only: tracked changes (their content too, as a hash of `git diff HEAD`), and the untracked files git reports, in the target worktree and every repository inside it (MRC-58). Ignored files, and anything else git does not report, are not covered: they are not named, and a change to them between announce and confirm is not `WTA-PLAN-CHANGED`. A repository or store whose
+item with commits that exist only here is marked `!! N commit(s) exist only
+here (wta's listing)`, its shas named (MRC-58's `only_here_count`, `only_here`,
+`only_here_from`; the digest covers the full set). So is each deleted worktree,
+whose own state (`tip`, `changes`, `untracked`, `unpushed`, `status`, `diff`)
+is printed under the set, and each deleted store in `result.store_states`, with
+every outside worktree that loses it (`!! USED BY <path> …: it loses its
+store`). From a wta before MRC-58, which sends no count, skt asks git itself
+(`rev-list <tip> --not --remotes` over the listed refs) and says "skt's check".
+skt never says "clean" or "nothing unpushed" from HEAD alone (R2H-C1). `skt status` never cuts a row that carries `!!` and never says
 "nothing uncommitted and nothing unpushed" beside one (R2H-C3). The only
 refusal left is `WTA-DIR-UNREADABLE` (exit 20): a path wta cannot read cannot
 be listed, so nothing is deleted and no confirm line is printed.
