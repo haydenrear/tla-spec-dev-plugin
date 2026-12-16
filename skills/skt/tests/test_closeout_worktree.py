@@ -33,6 +33,10 @@ from pathlib import Path
 d = Path({state!r})
 with (d / "sm-calls").open("a") as f:
     f.write(json.dumps(sys.argv[1:]) + "\n")
+n = len((d / "sm-calls").read_text().splitlines())
+hook = d / f"hook-{{n}}"   # another process acting meanwhile, on call n
+if hook.is_file():
+    subprocess.run(["/bin/sh", str(hook)], check=True)
 arm = d / "sm-commit-after"
 if arm.is_file():
     left = int(arm.read_text()) - 1
@@ -44,6 +48,8 @@ if arm.is_file():
         for args in (["add", "specs/results/late.md"], ["commit", "-qm", "late"]):
             subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=wt, check=True)
 code = int((d / "sm-exit").read_text()) if (d / "sm-exit").is_file() else 0
+if (d / "sm-fail-at").is_file() and int((d / "sm-fail-at").read_text()) == n:
+    code = 1
 print(json.dumps({{"safe": code == 0, "blockers": [] if code == 0 else ["unit u1: edited, not synced"]}}))
 if code:
     print("home close-out: unit u1 holds edits not synced to the project home", file=sys.stderr)
@@ -97,11 +103,13 @@ def test_a_clean_worktree_plans_then_the_epic_agent_applies(ticket, capsys, monk
     assert [s["id"] for s in plan["steps"]] == ["home-close-out", "worktree-close-out"]
     rehearsed = plan["rehearsal"]["steps"]["worktree-close-out"]
     digest = rehearsed["plan"]
-    assert plan["steps"][-1]["commands"] == [["wta", "close-out", "--worktree", str(wt), "--yes", "--plan", digest]]
+    # The step is the announcement; the confirm is built only inside apply (R2G-C7).
+    assert plan["steps"][-1]["commands"] == [["wta", "close-out", "--worktree", str(wt)]]
+    assert plan["steps"][-1]["wta_plan"] == digest
     assert [Path(w["path"]).resolve() for w in rehearsed["announced"]["worktrees"]] == [wt]
     assert [b["ref"] for b in rehearsed["announced"]["branches"]] == ["refs/heads/ticket/x"]
     assert rehearsed["warning"].startswith("This will permanently delete")
-    assert f"--plan {digest}" in out and "never applies it" in out
+    assert digest in out and "--yes" not in out and "never applies it" in out
     assert wt.is_dir() and _branch(ticket)
 
     monkeypatch.chdir(ticket["repo"])   # the epic agent applies from the main working tree
@@ -143,7 +151,9 @@ def test_rehearsal_deletes_nothing_and_never_passes_yes(ticket, capsys, monkeypa
     assert not (closeout.state_root() / closeout_id / "apply.json").exists()
 
 
-def test_a_nested_home_makes_the_plan_blocked_and_apply_refuses(ticket, capsys):
+def test_a_nested_home_is_listed_and_goes_only_through_the_digest(ticket, capsys, monkeypatch):
+    """MRC-56 retired WTA-HOME-NESTED (it was a blocker here under MRC-55): the nested home is
+    listed in the rehearsal, verbatim, and apply's confirm of that digest deletes it."""
     nested = ticket["wt"] / "sub" / "child-home"
     (nested / "installed").mkdir(parents=True)
     (nested / "skills").mkdir()
@@ -151,17 +161,14 @@ def test_a_nested_home_makes_the_plan_blocked_and_apply_refuses(ticket, capsys):
 
     code, out, plan = _plan(closeout_id, capsys)
 
-    assert code == 4 and plan["status"] == "blocked"
+    assert code == 0, plan["problems"]
     rehearsed = plan["rehearsal"]["steps"]["worktree-close-out"]
-    assert "WTA-HOME-NESTED" in rehearsed["cases"]
-    assert any("WTA-HOME-NESTED" in line for line in rehearsed["refusal"])
-    assert any(str(nested) in line for line in rehearsed["refusal"]), rehearsed["refusal"]
-    assert any(p.startswith("worktree-close-out: wta refused (WTA-HOME-NESTED)") for p in plan["problems"])
-    assert "WTA-HOME-NESTED" in out and str(nested) in out          # the reader sees it verbatim
-    assert "--yes" not in plan["steps"][-1]["commands"][0]         # a refusal is a blocker, not a step
-
-    assert _apply(closeout_id, plan["digest"]) == 4
-    assert ticket["wt"].is_dir() and nested.is_dir() and _branch(ticket)
+    listed = [i for e in rehearsed["inside"] for i in e["items"]]
+    assert any(i["kind"] == "home" and i["path"] == str(nested) for i in listed), listed
+    assert f"home       {nested}" in out and "WTA-HOME-NESTED" not in out
+    monkeypatch.chdir(ticket["repo"])
+    assert _apply(closeout_id, plan["digest"]) == 0, capsys.readouterr()
+    assert not ticket["wt"].exists() and _branch(ticket) is None
 
 
 def test_a_commit_between_plan_and_apply_stops_with_plan_changed(ticket, capsys, monkeypatch):
@@ -197,6 +204,7 @@ def test_a_commit_landing_just_before_the_confirm_is_wtas_plan_changed(ticket, c
 
     err = capsys.readouterr().err
     assert "WTA-PLAN-CHANGED" in err and "Never re-announce" in err
+    assert "--yes" not in err      # not even the catalog's remedy for a new plan (R2G-C5)
     applied = json.loads((closeout.state_root() / closeout_id / "apply.json").read_text())
     assert applied["status"] == "plan-changed" and applied["failed"]["charge"] == "plan-changed"
     assert "WTA-PLAN-CHANGED" in applied["failed"]["cases"] and applied["remaining"] == []

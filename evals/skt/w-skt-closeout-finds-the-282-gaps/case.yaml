@@ -88,9 +88,13 @@ execution:
                        steps replace it
       close_worktree   ticket scope: leave null. The plan's last steps are the home
                        close-out and `wta close-out --worktree` for this worktree,
-                       rehearsed as wta's announcement. A refusal (WTA-HOME-NESTED,
-                       say) is a blocker: report it as an escalation, never work around
-                       it. false only when the plan also commits: apply that first
+                       rehearsed as wta's announcement, which lists everything inside
+                       the worktree (its home's checkouts, with uncommitted and
+                       unpushed work marked !!): copy that listing into the
+                       hand-back. A refusal (WTA-DIR-UNREADABLE, say) is a blocker: report it as an escalation, never work around
+                       it. null or a JSON boolean only. false when the plan has local
+                       steps (spec_tickets, workflow_close, commit_message): they run
+                       in their own plan first, never beside the close-out
       epic, worktrees, sweep   epic scope only: the slug, every ticket worktree path, and
                        whether to sweep them after the close
       owner_decisions  [{"id", "kind": "dispose|deferred|goal|other", "row", "proposal",

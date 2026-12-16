@@ -93,8 +93,9 @@ The ticket agent, before it stops at `pr_open`:
   The plan ends with the home close-out and `wta close-out --worktree
   <worktree>`, both rehearsed as dry runs. The PR body and the hand-back carry
   the plan id and digest, the home close-out verdict, wta's announced set and
-  digest, and every refusal verbatim (`WTA-HOME-NESTED` and the like are
-  blockers in the plan, not steps);
+  digest with its listing of what is inside the worktree (MRC-56: `!!` marks
+  uncommitted or unpushed work and outside users), and every refusal verbatim
+  (`WTA-DIR-UNREADABLE` and the like are blockers in the plan, not steps);
 
 - names, in the PR's `## Review input` → *Machinery friction* list, every unit
   it changed inside its own home and why. That list is the epic agent's input
@@ -365,15 +366,29 @@ close-out, then confirms the worktree close-out with exactly
 `wta close-out --worktree <worktree> --yes --plan <the announced digest>`. It
 deletes the worktree directory and its branch, nothing else.
 
-- **A blocked plan is not applied.** A refusal (`WTA-HOME-NESTED`: close the
-  nested home out first; a home close-out blocker: §3's remedies) is cleared at
+- **Read the inside listing before applying** (MRC-56). Everything inside the
+  worktree is deleted with it: its home's checkouts, any nested home or store.
+  An item marked `!!` (uncommitted, unpushed, no upstream, a store with users
+  outside) is lost on confirm unless it is saved first; save it, then re-plan.
+- **A blocked plan is not applied.** A refusal (`WTA-DIR-UNREADABLE`: make it
+  readable and look; a home close-out blocker: §3's remedies) is cleared at
   its cause, then the plan is made again.
 - **`WTA-PLAN-CHANGED` stops the apply** (exit 4 at the re-check, exit 1 when
   wta itself answers it at the confirm). Nothing was deleted. Make a new plan
   (`skt ticket closeout plan <id>`, or a new close-out when other steps already
   ran), read what it announces now, and apply that. Never re-announce by hand
   and confirm the new digest in one motion.
-- Nothing prompts: every command runs with no stdin and returns.
+- **A refusal or an error at the confirm, or a home close-out that fails as the
+  step, also asks for a new plan.** Apply prints no `--yes --plan` line, in its
+  output or in `apply.json` `remaining` (R2G-C5). A wta error is charged `error`,
+  not `refused`, and apply quotes wta's own `result.deleted`: `WTA-STEP-FAILED`
+  can stop after the branch is gone. "Nothing was deleted" is said only when
+  that list is empty (R2G-C4). Look at what is left, then plan again.
+- A plan with local steps (spec closes, the workflow close, a commit) never
+  also closes out the worktree (R2G-C1): apply that one with `close_worktree:
+  false`, then plan the close-out on its own.
+- Nothing prompts: every command runs with no stdin, `GIT_TERMINAL_PROMPT=0`,
+  in its own session and under a deadline (`SKT_CLOSEOUT_TIMEOUT`), and returns.
 
 ## 6. When disk pressure will not wait
 

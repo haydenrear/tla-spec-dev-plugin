@@ -394,9 +394,10 @@ def _run_confirm(w: _World, err: str):
 
 
 @needs_real
-def test_mrc53_a_nested_child_home_is_refused_and_rendered_by_the_real_engine(tmp_path, monkeypatch, capfd, real_git):
-    """MRC-51 kept a nested home; MRC-53 (step-2f owner Q1) refuses the whole answer instead
-    (WTA-HOME-NESTED, exit 20). skt reads the refusal (no SKM-WTA-*), says each subject, deletes nothing."""
+def test_mrc56_a_nested_child_home_is_listed_then_deleted_only_through_the_digest(tmp_path, monkeypatch, capfd,
+                                                                               real_git):
+    """MRC-51 kept a nested home, MRC-53 refused it (WTA-HOME-NESTED, now retired); MRC-56 lists it
+    in ``result.inside`` with its state, and the confirm of that digest deletes it with the home."""
     w = _World(tmp_path, monkeypatch, capfd)
     parent = w.home("P")
     child = parent / "child-home"
@@ -404,12 +405,13 @@ def test_mrc53_a_nested_child_home_is_refused_and_rendered_by_the_real_engine(tm
     w.add("C", home=child)
     (child / "repos" / "repo" / "child-work.txt").write_text("the child's\n")
     rc, doc, err = w.wta("close-out", "--home", parent)
-    assert rc == 20 and doc["outcome"] == "refused", (rc, err)
-    assert {c["id"] for c in doc["cases"]} == {"WTA-HOME-NESTED"}, doc
-    assert "SKM-WTA" not in err and "--yes --plan" not in err and "kept      home" not in err, err
-    for c in doc["cases"]:
-        assert c["subject"] in err and c["detail"] in err, (c, err)
-    assert (child / "repos" / "repo" / "child-work.txt").read_text() == "the child's\n"
+    assert rc == 0 and doc["outcome"] == "announced", (rc, err)
+    assert "SKM-WTA" not in err and "WTA-HOME-NESTED" not in err, err
+    assert f"home       {child.resolve()}" in err and "untracked file(s)" in err, err
+    assert (child / "repos" / "repo" / "child-work.txt").is_file()
+    rc, doc, err = _run_confirm(w, err)
+    assert rc == 0 and doc["outcome"] == "ok", (rc, err)
+    assert not child.exists()
 
 
 @needs_real

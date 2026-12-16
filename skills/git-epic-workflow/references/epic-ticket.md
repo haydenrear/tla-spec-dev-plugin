@@ -124,11 +124,15 @@ result. Do not encode the cadence in `mode`.
   home close-out's verdict and wta's announcement. Copy into the PR body and
   your hand-back the plan id and digest, the announced set (worktree, branch
   and tip) with wta's digest, and every blocker **verbatim** — a refusal such
-  as `WTA-HOME-NESTED` is a blocker in the plan, not a step for you to work
+  as `WTA-DIR-UNREADABLE` is a blocker in the plan, and the listing of what is
+  inside your worktree (MRC-56, `!!` on uncommitted or unpushed work) goes in too, not a step for you to work
   around. A home close-out refusal whose only blockers are custody (a unit
   materialized as a git checkout) is expected and is not yours to clear —
-  record it as `custody only` and continue. Only the epic agent applies the
-  plan, at retire (`worktree-lifecycle.md` §5a). Then list every unit you changed and why
+  record it as `custody only` and continue. Rehearsing from your own worktree
+  against the real project repository is allowed (owner Q3, step 2g; plan
+  only, it deletes nothing). Only the epic agent applies the plan, at retire
+  (`worktree-lifecycle.md` §5a): never `skt ticket closeout apply`, never a
+  `--yes`. Then list every unit you changed and why
   under `## Review input` → *Machinery friction*. You may
   `skill-manager unit publish <unit> --ticket <ticket>` your own edits — that
   reaches the unit's own repository and contends with nothing. Do **not** run

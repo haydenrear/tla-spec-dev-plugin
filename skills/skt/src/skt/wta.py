@@ -782,11 +782,161 @@ def announcement_of(result: object, required: bool = False) -> dict | None:
         path = _text(i.get("path"), "an information entry's path")
         information.append({"path": path, "status": _git_lines(i, "status", path),
                             "unpushed": _git_lines(i, "unpushed", path)})
-    return {"plan": plan, "worktrees": worktrees, "branches": branches,
+    return {"plan": plan, "worktrees": worktrees, "branches": branches, "inside": inside_of(result),
             "stores": _strs(delete.get("stores"), "delete.stores"), "records": records,
             "directories": _strs(delete.get("directories"), "delete.directories"), "kept": kept,
             "notes": [str(n) for n in _items_of(result.get("notes"), "notes")], "warning": warning.strip(),
             "information_note": note, "information": information}
+
+
+#: MRC-56's ``result.inside`` item kinds (wta ``plan.inventory``); any other is a deletion skt cannot show.
+INSIDE_KINDS = ("home", "worktree", "repository", "store", "gitlink")
+_GIT_STATE_TEXT = ("branch", "tip", "upstream", "status")
+_GIT_STATE_INT = ("unpushed", "changes", "untracked")
+
+
+def _opt(item: dict, key: str, kind, what: str):
+    value = item.get(key)
+    if value is None:
+        return None
+    if kind is int and (isinstance(value, bool) or not isinstance(value, int)):
+        raise _Unreadable(f"has {what} whose {key} is {type(value).__name__}, not a number")
+    if kind is str and not isinstance(value, str):
+        raise _Unreadable(f"has {what} whose {key} is {type(value).__name__}, not text")
+    return value
+
+
+def inside_of(result: dict) -> list[dict] | None:
+    """MRC-56's ``result.inside``, read strictly: everything inside each deleted directory.
+
+    None only when the key is ABSENT (an engine before MRC-56, which lists nothing). JSON null,
+    a non-list, an entry without ``directory`` or ``items``, an item without ``kind`` or
+    ``path``, an unknown kind, or a state field of the wrong type is :class:`_Unreadable`
+    (SKM-WTA-DISAGREES): never "nothing inside".
+    """
+    if "inside" not in result:
+        return None
+    raw = result["inside"]
+    if not isinstance(raw, list):
+        raise _Unreadable(f"has result.inside that is {'null' if raw is None else type(raw).__name__}, not a list")
+    out = []
+    for entry in raw:
+        entry = _mapping(entry, "a result.inside entry")
+        directory = _text(entry.get("directory"), "a result.inside entry's directory")
+        if not isinstance(entry.get("items"), list):
+            raise _Unreadable(f"has result.inside for {directory} with no items list")
+        items = []
+        for item in entry["items"]:
+            item = _mapping(item, f"an item inside {directory}")
+            kind = item.get("kind")
+            if kind not in INSIDE_KINDS:
+                raise _Unreadable(f"names an item kind skt does not know inside {directory} ({kind!r}); skt "
+                                  "cannot show that item, so the set cannot be confirmed")
+            path = _text(item.get("path"), f"a {kind} inside {directory}: its path")
+            what = f"a {kind} inside {directory} ({path})"
+            got = {"kind": kind, "path": path}
+            for key in _GIT_STATE_TEXT + ("gitdir", "store", "id", "registration", "registered_at", "home_id",
+                                          "home_by"):
+                got[key] = _opt(item, key, str, what)
+            for key in _GIT_STATE_INT:
+                got[key] = _opt(item, key, int, what)
+            got["has_state"] = "status" in item
+            for key in ("found_by", "home_ids", "homes"):
+                value = item.get(key) or []
+                if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                    raise _Unreadable(f"has {what} whose {key} is not a list of text")
+                got[key] = value
+            for key in ("refs", "unreadable_refs"):
+                value = item.get(key) or {}
+                if not isinstance(value, dict):
+                    raise _Unreadable(f"has {what} whose {key} is not an object")
+                got[key] = value
+            users = []
+            for u in item.get("users") or []:
+                u = _mapping(u, f"a user of {path}")
+                users.append({"path": _text(u.get("path"), f"a user of {path}: its path"),
+                              **{k: _opt(u, k, str, f"a user of {path}")
+                                 for k in ("id", "state", "home_id", "home_by", "branch", "tip")}})
+            if not isinstance(item.get("users") or [], list):
+                raise _Unreadable(f"has {what} whose users is not a list")
+            got["users"] = users
+            items.append(got)
+        out.append({"directory": directory, "items": items})
+    return out
+
+
+def _owner(item: dict) -> str:
+    if item["kind"] == "home":
+        ids = ", ".join(item["home_ids"])
+        return (f"home {ids}, " if ids else "") + f"found by {', '.join(item['found_by']) or '?'}"
+    if item.get("home_id"):
+        return f"home {item['home_id']} (by {item.get('home_by') or '?'})"
+    if item["kind"] in ("repository", "store") and item["homes"]:
+        return f"homes {', '.join(item['homes'])}"
+    return "no home recorded"
+
+
+def _state(item: dict) -> tuple[str, list[str]]:
+    """(git's state in words, the alarms): uncommitted changes, unpushed commits, no upstream,
+    users outside, unreadable refs, a registration not here -- what an agent must not miss."""
+    words, alarms = [], []
+    if item["kind"] in ("worktree", "repository", "gitlink") and item["has_state"]:
+        if item["status"] and item["status"].startswith("git exited"):
+            alarms.append(f"its state cannot be read: {item['status']}")
+        if item["branch"] or item["tip"]:
+            words.append(f"{(item['branch'] or 'detached').removeprefix('refs/heads/')} at {(item['tip'] or '?')[:12]}")
+        if item["changes"]:
+            alarms.append(f"{item['changes']} UNCOMMITTED change(s)")
+        if item["untracked"]:
+            alarms.append(f"{item['untracked']} untracked file(s)")
+        if item["unpushed"]:
+            alarms.append(f"{item['unpushed']} UNPUSHED commit(s) (vs {item['upstream']})")
+        elif item["tip"] and not item["upstream"]:
+            alarms.append("no upstream: its commits may exist only here")
+        if not alarms:
+            words.append("clean, nothing unpushed")
+    if item["kind"] == "worktree":
+        reg = item.get("registration")
+        if reg == "here":
+            words.append(f"registered in {item['store']}")
+        elif reg == "elsewhere":
+            alarms.append(f"registered at another path ({item['registered_at']}) in {item['store']}")
+        elif reg:
+            alarms.append(f"registration {reg} ({item.get('store')})")
+    if item["kind"] in ("repository", "store"):
+        words.append(f"{len(item['refs'])} ref(s)")
+        if item["unreadable_refs"]:
+            alarms.append(f"{len(item['unreadable_refs'])} UNREADABLE ref(s)")
+        if item["users"]:
+            alarms.append(f"USED BY {len(item['users'])} worktree(s) OUTSIDE: deleting it breaks them")
+    return "; ".join(words), alarms
+
+
+def inside_lines(ann: dict, indent: str = "  ") -> list[str]:
+    """MRC-56's listing as text: under each deleted directory, every item with its kind, owner
+    and state. Alarms (uncommitted, unpushed, outside users) are marked ``!!``."""
+    inside = ann.get("inside")
+    if inside is None:
+        return []
+    out = []
+    for entry in inside:
+        if not entry["items"]:
+            out.append(f"{indent}{'inside':<9} {entry['directory']}: no git entry or home inside")
+            continue
+        out.append(f"{indent}{'inside':<9} {entry['directory']} -- deleted with it, each of these:")
+        for item in entry["items"]:
+            words, alarms = _state(item)
+            out.append(f"{indent}  {'!!' if alarms else '  '} {item['kind']:<10} {item['path']}  [{_owner(item)}]"
+                       + (f"  {words}" if words else ""))
+            out += [f"{indent}       !! {a}" for a in alarms]
+            out += [f"{indent}       outside user: {u['path']} (home {u['home_id'] or '?'}"
+                    + (f", {u['branch'].removeprefix('refs/heads/')} at {(u['tip'] or '?')[:12]}" if u["branch"] else "")
+                    + f", {u['state'] or '?'})" for u in item["users"]]
+    return out
+
+
+def inside_alarms(ann: dict) -> int:
+    return sum(1 for e in ann.get("inside") or [] for i in e["items"] if _state(i)[1])
 
 
 def _git_lines(entry: dict, key: str, path: str) -> list[str]:
@@ -847,8 +997,13 @@ def information_lines(info: list[dict], indent: str = "  ", limit: int | None = 
 INFORMATION_HEAD = "For information only, not a guarantee -- git's own status, which wta did not judge:"
 
 
-def announcement_lines(verb: str, ann: dict, confirm: str, outcome: str = "announced") -> list[str]:
-    """The human block for an announcement: the set, the warning, the information, then the confirm command."""
+def announcement_lines(verb: str, ann: dict, confirm: str | None, outcome: str = "announced",
+                       confirmed_by: str | None = None) -> list[str]:
+    """The human block for an announcement: the set, the warning, the information, then the confirm command.
+
+    ``confirm`` None (``skt ticket closeout``'s rehearsal, R2G-C7): no command is printed, only the
+    digest and ``confirmed_by``, who alone confirms it.
+    """
     head = (f"wta {verb} announced: nothing was deleted. Confirming deletes exactly this set:"
             if outcome == "announced" else
             f"wta {verb} {outcome}: nothing was deleted. The set is now this (a new plan):")
@@ -866,11 +1021,17 @@ def announcement_lines(verb: str, ann: dict, confirm: str, outcome: str = "annou
     out += [f"  {'kept':<9} " + (f"{k['kind']} " if k.get("kind") else "") + k["ref"]
             + (f" at {k['sha']}" if k["sha"] else "") + (f" — {k['why']}" if k["why"] else "")
             for k in ann["kept"]]
-    out += [f"  {'note':<9} {n}" for n in ann["notes"]]
+    out += inside_lines(ann)
+    listed = ann.get("inside") is not None
+    # wta also writes each listed item as a note (for clients before MRC-56): said once, above.
+    out += [f"  {'note':<9} {n}" for n in ann["notes"] if not (listed and n.startswith("deleted with "))]
     out.append(f"WARNING: {ann['warning']}")
     if ann["information"]:
         out.append(ann.get("information_note") or INFORMATION_HEAD)
         out += information_lines(ann["information"])
+    if confirm is None:
+        out.append(f"Plan digest {ann['plan']}: confirmed only by {confirmed_by or 'the agent that applies'}.")
+        return out
     out.append("To delete exactly this set, run:")
     out.append(f"  {confirm}")
     return out
@@ -1728,7 +1889,7 @@ def _deletion_block(deletes: list[dict]) -> list[str]:
     counts: dict[str, int] = {}
     for d in deletes:
         counts[d["kind"]] = counts.get(d["kind"], 0) + 1
-    plural = {"directory": "directories", "branch": "branches"}
+    plural = {"directory": "directories", "branch": "branches", "inside:repository": "inside:repositories"}
     summary = ", ".join(f"{n} {k if n == 1 else plural.get(k, k + 's')}" for k, n in counts.items())
     out = [f"worktrees  a close-out would delete {len(deletes)} item(s), as announced (nothing was deleted): "
            f"{summary}"]
@@ -1744,7 +1905,11 @@ def deletion_rows(ann: dict) -> list[dict]:
             + [{"kind": "branch", "what": f"{b['ref']} at {b['sha']}"} for b in ann["branches"]]
             + [{"kind": "store", "what": st} for st in ann["stores"]]
             + [{"kind": "record", "what": f"home {r['home_id']}"} for r in ann["records"]]
-            + [{"kind": "directory", "what": d} for d in ann["directories"]])
+            + [{"kind": "directory", "what": d} for d in ann["directories"]]
+            # MRC-56: what is inside each deleted directory goes with it; each is a row too.
+            + [{"kind": f"inside:{i['kind']}", "what": i["path"] + (f" ({w})" if w else "")
+                + ("".join(f"; !! {a}" for a in al))}
+               for e in ann.get("inside") or [] for i in e["items"] for w, al in [_state(i)]])
 
 
 def _information_block(info: list[dict], unannounced: list[str] | None = None,

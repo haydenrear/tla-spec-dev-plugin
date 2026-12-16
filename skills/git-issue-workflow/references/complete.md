@@ -238,11 +238,19 @@ writes nothing and is safe to re-run after each remedy.
 
 **Epic exception.** Everything above is the ordinary close, where this worktree is
 the only one closing and `home sync … --merge` into the project home is the right
-move. A ticket whose issue carries the `git-epic-workflow` assignment block runs
-this differently: the gate is **read-only** there — run it, report the verdict in
-the PR body, and stop. Do not `home sync` into the project home (one shared
-destination, concurrent tickets in the wave cannot see each other writing it) and
-do not remove the worktree. `unit publish <unit> --ticket <ticket>` is still yours
+move. A ticket whose issue carries the `git-epic-workflow` assignment block does not run
+this gate at all (MRC-55, MRC-57; owner Q6 at step 2f, Q3 at step 2g). Its close
+step is to **rehearse** its own worktree's close-out plan, plan only:
+`skt ticket closeout new --ticket <ticket>`, `"push": false` in the draft, then
+`skt ticket closeout plan <id>`. The plan dry-runs this same home close-out (it
+only reads) and wta's announcement of the worktree's deletion, and deletes
+nothing; rehearsing it against the real project repository from your own
+worktree is allowed. Put its id, digest, the home close-out verdict and wta's
+listing in the PR body and hand-back, and stop. Never apply it: do not run
+`skill-manager home close-out` by hand, `skt ticket closeout apply`, or any
+`--yes`; only the epic agent applies, at retire. Do not `home sync` into the
+project home (one shared destination, concurrent tickets in the wave cannot see
+each other writing it) and do not remove the worktree. `unit publish <unit> --ticket <ticket>` is still yours
 to run; anything you cannot publish is named in the PR body under
 `## Review input` → *Machinery friction*. The epic agent reconciles every
 worktree's home into the project home in serial at wave close and removes every
@@ -336,7 +344,7 @@ its *own* spec/test-graph loops downstream. Do this now via
 - [ ] PR body carries `## Skill changes proposed` — one row per blocker met
       (unit, what was hit, the proposed change), or `none met`
 - [ ] INTEGRATION: parent merged to main and `verify.sh` clean
-- [ ] `home close-out` run and clean (or every blocker cleared by `home sync --merge` / `unit publish`) **before** any removal — epic ticket: gate run read-only, verdict in the PR body, no `home sync` into the project home, no removal (`references/epic-ticket.md`)
+- [ ] `home close-out` run and clean (or every blocker cleared by `home sync --merge` / `unit publish`) **before** any removal — epic ticket: instead rehearse `skt ticket closeout plan` (plan only, never apply, no `home close-out` by hand), its verdict and listing in the PR body, no `home sync` into the project home, no removal (`references/epic-ticket.md`)
 - [ ] Any skill improvement made inside the worktree's home published to that unit's own repo
 - [ ] Worktree removed
 - [ ] Project root (`<repo-root>`) synced to the new `main`
