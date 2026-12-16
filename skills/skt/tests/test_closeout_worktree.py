@@ -33,6 +33,10 @@ from pathlib import Path
 d = Path({state!r})
 with (d / "sm-calls").open("a") as f:
     f.write(json.dumps(sys.argv[1:]) + "\n")
+n = len((d / "sm-calls").read_text().splitlines())
+hook = d / f"hook-{{n}}"   # another process acting meanwhile, on call n
+if hook.is_file():
+    subprocess.run(["/bin/sh", str(hook)], check=True)
 arm = d / "sm-commit-after"
 if arm.is_file():
     left = int(arm.read_text()) - 1
@@ -44,6 +48,8 @@ if arm.is_file():
         for args in (["add", "specs/results/late.md"], ["commit", "-qm", "late"]):
             subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=wt, check=True)
 code = int((d / "sm-exit").read_text()) if (d / "sm-exit").is_file() else 0
+if (d / "sm-fail-at").is_file() and int((d / "sm-fail-at").read_text()) == n:
+    code = 1
 print(json.dumps({{"safe": code == 0, "blockers": [] if code == 0 else ["unit u1: edited, not synced"]}}))
 if code:
     print("home close-out: unit u1 holds edits not synced to the project home", file=sys.stderr)
@@ -97,11 +103,13 @@ def test_a_clean_worktree_plans_then_the_epic_agent_applies(ticket, capsys, monk
     assert [s["id"] for s in plan["steps"]] == ["home-close-out", "worktree-close-out"]
     rehearsed = plan["rehearsal"]["steps"]["worktree-close-out"]
     digest = rehearsed["plan"]
-    assert plan["steps"][-1]["commands"] == [["wta", "close-out", "--worktree", str(wt), "--yes", "--plan", digest]]
+    # The step is the announcement; the confirm is built only inside apply (R2G-C7).
+    assert plan["steps"][-1]["commands"] == [["wta", "close-out", "--worktree", str(wt)]]
+    assert plan["steps"][-1]["wta_plan"] == digest
     assert [Path(w["path"]).resolve() for w in rehearsed["announced"]["worktrees"]] == [wt]
     assert [b["ref"] for b in rehearsed["announced"]["branches"]] == ["refs/heads/ticket/x"]
     assert rehearsed["warning"].startswith("This will permanently delete")
-    assert f"--plan {digest}" in out and "never applies it" in out
+    assert digest in out and "--yes" not in out and "never applies it" in out
     assert wt.is_dir() and _branch(ticket)
 
     monkeypatch.chdir(ticket["repo"])   # the epic agent applies from the main working tree
@@ -197,6 +205,7 @@ def test_a_commit_landing_just_before_the_confirm_is_wtas_plan_changed(ticket, c
 
     err = capsys.readouterr().err
     assert "WTA-PLAN-CHANGED" in err and "Never re-announce" in err
+    assert "--yes" not in err      # not even the catalog's remedy for a new plan (R2G-C5)
     applied = json.loads((closeout.state_root() / closeout_id / "apply.json").read_text())
     assert applied["status"] == "plan-changed" and applied["failed"]["charge"] == "plan-changed"
     assert "WTA-PLAN-CHANGED" in applied["failed"]["cases"] and applied["remaining"] == []

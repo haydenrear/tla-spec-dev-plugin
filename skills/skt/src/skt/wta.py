@@ -847,8 +847,13 @@ def information_lines(info: list[dict], indent: str = "  ", limit: int | None = 
 INFORMATION_HEAD = "For information only, not a guarantee -- git's own status, which wta did not judge:"
 
 
-def announcement_lines(verb: str, ann: dict, confirm: str, outcome: str = "announced") -> list[str]:
-    """The human block for an announcement: the set, the warning, the information, then the confirm command."""
+def announcement_lines(verb: str, ann: dict, confirm: str | None, outcome: str = "announced",
+                       confirmed_by: str | None = None) -> list[str]:
+    """The human block for an announcement: the set, the warning, the information, then the confirm command.
+
+    ``confirm`` None (``skt ticket closeout``'s rehearsal, R2G-C7): no command is printed, only the
+    digest and ``confirmed_by``, who alone confirms it.
+    """
     head = (f"wta {verb} announced: nothing was deleted. Confirming deletes exactly this set:"
             if outcome == "announced" else
             f"wta {verb} {outcome}: nothing was deleted. The set is now this (a new plan):")
@@ -871,6 +876,9 @@ def announcement_lines(verb: str, ann: dict, confirm: str, outcome: str = "annou
     if ann["information"]:
         out.append(ann.get("information_note") or INFORMATION_HEAD)
         out += information_lines(ann["information"])
+    if confirm is None:
+        out.append(f"Plan digest {ann['plan']}: confirmed only by {confirmed_by or 'the agent that applies'}.")
+        return out
     out.append("To delete exactly this set, run:")
     out.append(f"  {confirm}")
     return out

@@ -124,8 +124,10 @@ directory. Run `home close-out` before the worktree goes, never `home sync` into
 a home you do not own, and never write a real home by hand. **An epic ticket
 does not run `home close-out` itself:** its close step is to rehearse the
 close-out plan (`skt ticket closeout plan`, which dry-runs the home close-out and
-wta's worktree announcement) and include it in the hand-back; only the epic
-agent applies it (`references/epic-ticket.md`).
+wta's worktree announcement) and include it in the hand-back. Rehearsing it from
+your own worktree against the real project repository is allowed (plan only);
+never `skt ticket closeout apply` and never `--yes`: only the epic agent applies
+it (`references/epic-ticket.md`).
 `references/skill-homes.md` has the tiers, the scripts, the CLI pin and the exit
 ladder.
 

@@ -120,9 +120,18 @@ says so), `branch` (with the tip it will be deleted at, and its store),
 home itself, for `close-out --home`). `kept` rows name a branch wta will not
 delete and why; `note` rows carry the planner's notes.
 
-- **Nothing prompts, nothing waits.** skt returns at once; the agent reads the
-  set, saves what it wants kept (commit and push, or copy it out), and runs the
-  last line. The digest is the key: it proves the announcement was read.
+- **Nothing prompts, nothing waits.** skt returns at once; the agent that owns
+  the deletion reads the set, saves what it wants kept (commit and push, or copy
+  it out), and only then confirms with the last line. The digest is the key: it
+  proves the announcement was read.
+- **Who confirms.** A ticket worktree's close-out is not its ticket agent's to
+  confirm. An epic ticket agent (or a close-out agent) only **rehearses** it,
+  plan only: `skt ticket closeout plan <id>`, which runs this announcement
+  without `--yes` and prints the listing and its digest, never a confirm line
+  (R2G-C7). It never runs the `--yes --plan` line, `skt ticket closeout apply`
+  or `skill-manager home close-out` itself. Only the epic agent applies, at
+  retire, through `skt ticket closeout apply`; after a refusal or error there,
+  apply asks for a new plan and prints no confirm (R2G-C5).
 - `skt close-out (--worktree <path> | --home <home>) [--yes --plan <digest>]`
   is `skt wta close-out` with its own name in the confirm line. It drives only
   a wta of announce-then-confirm (its catalog has `WTA-PLAN-REQUIRED`): an

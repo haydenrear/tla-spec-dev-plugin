@@ -505,8 +505,14 @@ records the announced set, its digest and every refusal verbatim. **A refusal is
 blocker in the plan, not a step**: `WTA-HOME-NESTED` (a home or a foreign worktree
 inside yours), unpushed work in git's information lines, a home close-out blocker.
 Copy the plan id and digest, the announced set and wta's digest, and the blockers
-into the PR body and your hand-back. **You never apply it**; the epic agent does,
-at retire (git-epic-workflow `references/worktree-lifecycle.md` §5a).
+into the PR body and your hand-back. The rehearsal prints wta's listing and its
+digest, never a confirm command. Rehearsing from your own worktree against the
+real project repository is allowed (owner Q3, step 2g): it writes only plan state
+under the repository's `.git/skt-closeout/` and deletes nothing. A draft with a
+local step (a spec close, the workflow close, a commit) cannot also close the
+worktree: leave those out of the rehearsal. **You never apply it** — no `skt
+ticket closeout apply`, no `--yes`, no `home close-out` by hand; the epic agent
+applies, at retire (git-epic-workflow `references/worktree-lifecycle.md` §5a).
 
 What follows is about reading the home close-out verdict the plan carries.
 

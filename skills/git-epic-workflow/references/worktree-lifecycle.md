@@ -373,7 +373,17 @@ deletes the worktree directory and its branch, nothing else.
   (`skt ticket closeout plan <id>`, or a new close-out when other steps already
   ran), read what it announces now, and apply that. Never re-announce by hand
   and confirm the new digest in one motion.
-- Nothing prompts: every command runs with no stdin and returns.
+- **A refusal or an error at the confirm, or a home close-out that fails as the
+  step, also asks for a new plan.** Apply prints no `--yes --plan` line, in its
+  output or in `apply.json` `remaining` (R2G-C5). A wta error is charged `error`,
+  not `refused`, and apply quotes wta's own `result.deleted`: `WTA-STEP-FAILED`
+  can stop after the branch is gone. "Nothing was deleted" is said only when
+  that list is empty (R2G-C4). Look at what is left, then plan again.
+- A plan with local steps (spec closes, the workflow close, a commit) never
+  also closes out the worktree (R2G-C1): apply that one with `close_worktree:
+  false`, then plan the close-out on its own.
+- Nothing prompts: every command runs with no stdin, `GIT_TERMINAL_PROMPT=0`,
+  in its own session and under a deadline (`SKT_CLOSEOUT_TIMEOUT`), and returns.
 
 ## 6. When disk pressure will not wait
 

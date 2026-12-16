@@ -69,8 +69,8 @@ A bug that needs a code fix comes back as an escalation or an improvement.
 | `gh issue close` | remote | precheck: its state. Skipped at apply when a `Closes #` merge already closed it |
 | `skt ticket close <T>` | remote | `skt ticket close <T> --dry-run`, again at apply's drift check, and again just before the teardown |
 | `skt ticket sweep --yes` (epic, optional) | remote | `skt ticket sweep` (its dry run); at apply it runs again and the sweep stops if it would remove anything the rehearsal did not list |
-| `skill-manager home close-out --home <worktree>/.skill-manager --into <project home>` (ticket) | closeout | running it: it only reads. Non-zero is a blocker, its output kept verbatim. Run again at apply's drift check and as the step |
-| `wta close-out --worktree <worktree> --yes --plan <digest>` (ticket) | closeout | wta's announcement, **without `--yes`**: the set (the worktree and its branch at its tip), the digest, the warning and git's information lines, or a refusal (e.g. `WTA-HOME-NESTED`) verbatim, which blocks the plan. The step's command carries the announced digest. Announced again (still no `--yes`) at apply's drift check and compared |
+| `skill-manager home close-out --home <worktree>/.skill-manager --into <project home>` (ticket; the project home's pinned `bin/cli/skill-manager` when it has one, else PATH's: DEF-MRC55-003) | closeout | running it: it only reads. Non-zero is a blocker, its output kept verbatim. Run again at apply's drift check and as the step |
+| `wta close-out --worktree <worktree>` (ticket) | closeout | wta's announcement, **without `--yes`**: the set (the worktree and its branch at its tip), the digest, the warning and git's information lines, or a refusal verbatim, which blocks the plan. The step records the announced digest (`wta_plan`); its command stays the announcement. Only apply builds the confirm `--yes --plan <digest>` from it, so no plan, `show` or rehearsal output holds a runnable confirm (R2G-C7). Announced again (still no `--yes`) at apply's drift check and compared |
 | `skill-manager home close-out` (epic `worktrees`, or a ticket with `close_worktree: false`), `disposition.py --epic` | gate | run at plan time and again at apply time; must exit 0 |
 
 The scratch clone is the same construction as `tla-spec-dev close ticket
@@ -128,11 +128,32 @@ main working tree is never closed out.
   `skt ticket closeout plan <id>` can make the new plan. Nothing was deleted
   either way. skt never confirms the new announcement wta carries, and never
   prints a command to run it by hand.
-- Two combinations are blocked at plan time: a plan whose commit step commits
-  files before the close-out (the tip wta announced would move, so the confirm
-  could only answer `WTA-PLAN-CHANGED`; apply that plan with
-  `close_worktree: false` first), and `teardown` beside the close-out (both
-  remove the worktree; leave `teardown` null for a ticket).
+- **After a refusal or an error at apply** (a wta refusal or error at the
+  confirm, or a home close-out that fails as the step), apply prints no confirm
+  and leaves no `--yes --plan` line in "left to run" or `apply.json`
+  `remaining`: what is left of the close-out is "a new plan" (R2G-C5). A wta
+  **error** is charged `error`, not `refused`: `WTA-STEP-FAILED` stops an act
+  part-way, so apply quotes wta's own `result.deleted` (the branch it already
+  deleted, say) and says "nothing was deleted" only when that list is there and
+  empty (R2G-C4). A client failure with no answer is `no-answer`: what wta
+  deleted is unknown, and apply says so.
+- Two combinations are blocked at plan time: **any local step** (a spec close,
+  the workflow close, a commit) beside the close-out (R2G-C1: what they write
+  would be deleted with the worktree before anything pushed it, and a commit
+  also moves the tip wta announced; local steps run in an earlier plan with
+  `close_worktree: false`, then the close-out is planned on its own; apply
+  refuses such a plan even from an older `plan.json`), and `teardown` beside
+  the close-out (both remove the worktree; leave `teardown` null for a ticket).
+- `close_worktree` is `null` or a JSON boolean; anything else (`"false"`, `0`,
+  `"no"`) is an incomplete draft (exit 3), never a close-out (R2G-C8).
+- **Nothing waits on a person.** Every command here runs with no stdin,
+  `GIT_TERMINAL_PROMPT=0`, in its own session (no controlling terminal) and
+  under a deadline (`$SKT_CLOSEOUT_TIMEOUT`, default 1800s); past it the
+  process group is killed and the step reads exit 124 (R2G-C3).
+- **Rehearsing against the real project repository** from the agent's own
+  worktree is allowed (owner Q3, step 2g): plan only. It writes plan state under
+  the repository's `.git/skt-closeout/`, runs the home close-out (read-only) and
+  wta's announcement, and deletes nothing.
 
 ## What apply checks before it runs anything
 
