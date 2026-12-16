@@ -131,7 +131,10 @@ delete and why; `note` rows carry the planner's notes.
   (R2G-C7). It never runs the `--yes --plan` line, `skt ticket closeout apply`
   or `skill-manager home close-out` itself. Only the epic agent applies, at
   retire, through `skt ticket closeout apply`; after a refusal or error there,
-  apply asks for a new plan and prints no confirm (R2G-C5).
+  apply asks for a new plan and prints no confirm (R2G-C5). `apply` refuses to
+  run from inside the worktree it closes out (R2H-C7). An ordinary (non-epic)
+  ticket has no epic agent: its owner applies, from the main working tree
+  (R2H-C8, `references/closeout-agent.md`).
 - `skt close-out (--worktree <path> | --home <home>) [--yes --plan <digest>]`
   is `skt wta close-out` with its own name in the confirm line. It drives only
   a wta of announce-then-confirm (its catalog has `WTA-PLAN-REQUIRED`): an
@@ -188,6 +191,12 @@ R2E-C2, C3, C4, C7):
 - `result.delete` names a kind other than the five above, or lacks one of them,
   or holds one that is not a list -- JSON `null` included (R2F-C5) -- (an
   unknown kind is a deletion skt cannot show, so it cannot be confirmed);
+- a `result.inside` item of a kind that carries git's state (`repository`,
+  `gitlink`, a `worktree` whose registration is not `gone`) has no `status`, a
+  `repository` or `store` has no `refs`, or a list field (`found_by`,
+  `home_ids`, `homes`, `users`) or object field (`refs`, `unreadable_refs`) holds
+  any other type (`refs: []` included); absent or null is "none" (R2H-C6). The
+  Java client reads the same document the same way;
 - `result.information` is missing, or an entry has no `status` or `unpushed`,
   or one that is not text (it would have read as "(clean)");
 - `announced` from a verb that cannot announce (`list`, `add`, `prune`,
@@ -231,7 +240,13 @@ key, and then nothing is listed) and prints it under the set, marking with
 wta's `deleted with <dir>: …` notes say the same for older clients; skt shows
 them once, as the listing. `skt status` counts each listed item among what a
 close-out would delete (`inside:<kind>` rows). The digest covers the listing:
-a change inside between announce and confirm is `WTA-PLAN-CHANGED`. The only
+a change inside between announce and confirm is `WTA-PLAN-CHANGED`, within
+git's view. `WTA-PLAN-CHANGED` covers git's view only: tracked changes, and the untracked files git reports. Ignored files, and anything else git does not report, are not covered: they are not named, and a change to them between announce and confirm is not `WTA-PLAN-CHANGED`. A repository or store whose
+listed local refs (branches, the stash; not tags) include one that no
+remote-tracking ref contains is marked `!! N local ref(s) on no remote-tracking
+ref`, each named: skt never says "clean" or "nothing unpushed" from HEAD alone
+(R2H-C1). `skt status` never cuts a row that carries `!!` and never says
+"nothing uncommitted and nothing unpushed" beside one (R2H-C3). The only
 refusal left is `WTA-DIR-UNREADABLE` (exit 20): a path wta cannot read cannot
 be listed, so nothing is deleted and no confirm line is printed.
 

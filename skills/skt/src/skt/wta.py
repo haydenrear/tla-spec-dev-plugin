@@ -795,6 +795,48 @@ _GIT_STATE_TEXT = ("branch", "tip", "upstream", "status")
 _GIT_STATE_INT = ("unpushed", "changes", "untracked")
 
 
+#: Kinds that carry git's state of a checkout (``wta plan._git_state``); a worktree whose
+#: registration is ``gone`` has none.
+STATE_KINDS = ("worktree", "repository", "gitlink")
+#: Kinds that carry ``refs``: a git directory the act deletes with every ref in it.
+REFS_KINDS = ("repository", "store")
+
+
+def _state_kind(item: dict) -> bool:
+    return item["kind"] in STATE_KINDS and not (item["kind"] == "worktree" and item.get("registration") == "gone")
+
+
+def local_only(store: str, refs: dict) -> tuple[list[tuple[str, str]], str | None]:
+    """R2H-C1: the local refs of ``refs`` (branches, the stash, anything but a tag) whose tip no
+    remote-tracking ref of ``store`` contains: their commits may exist only here. Asked of git,
+    read-only (GIT_OPTIONAL_LOCKS=0). Returns (the refs, None), or ([], why) when git cannot answer,
+    which is an alarm too: never "nothing only here" by default."""
+    local = sorted((n, sha) for n, sha in refs.items() if not n.startswith(("refs/tags/", "refs/remotes/")))
+    if not local:
+        return [], None
+    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
+
+    def git(*argv: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", f"--git-dir={store}", *argv], capture_output=True, text=True,
+                              env=env, timeout=120, stdin=subprocess.DEVNULL)
+    try:
+        total = git("rev-list", "--count", *(sha for _, sha in local), "--not", "--remotes")
+        if total.returncode:
+            return [], f"git rev-list exited {total.returncode}: {total.stderr.strip()[:200]}"
+        if total.stdout.strip() == "0":
+            return [], None
+        out = []
+        for name, sha in local:
+            one = git("rev-list", "-n1", sha, "--not", "--remotes")
+            if one.returncode:
+                return [], f"git rev-list exited {one.returncode} for {name}: {one.stderr.strip()[:200]}"
+            if one.stdout.strip():
+                out.append((name, sha))
+        return out, None
+    except (OSError, subprocess.SubprocessError) as exc:
+        return [], f"git could not run: {exc}"
+
+
 def _opt(item: dict, key: str, kind, what: str):
     value = item.get(key)
     if value is None:
@@ -841,25 +883,43 @@ def inside_of(result: dict) -> list[dict] | None:
             for key in _GIT_STATE_INT:
                 got[key] = _opt(item, key, int, what)
             got["has_state"] = "status" in item
+            # R2H-C6: absent or null is "none"; any other value of the wrong type is DISAGREES
+            # (never `or []`, which read 0, "" and {} as "none" -- and Java refused refs: []).
             for key in ("found_by", "home_ids", "homes"):
-                value = item.get(key) or []
+                value = item.get(key)
+                if value is None:
+                    value = []
                 if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
                     raise _Unreadable(f"has {what} whose {key} is not a list of text")
                 got[key] = value
             for key in ("refs", "unreadable_refs"):
-                value = item.get(key) or {}
-                if not isinstance(value, dict):
-                    raise _Unreadable(f"has {what} whose {key} is not an object")
+                value = item.get(key)
+                if value is None:
+                    if key == "refs" and kind in REFS_KINDS:
+                        raise _Unreadable(f"has {what} with no refs: which commits exist only there cannot be told")
+                    value = {}
+                if not isinstance(value, dict) or not all(isinstance(v, str) for v in value.values()):
+                    raise _Unreadable(f"has {what} whose {key} is not an object of text")
                 got[key] = value
+            raw_users = item.get("users")
+            if raw_users is None:
+                raw_users = []
+            if not isinstance(raw_users, list):
+                raise _Unreadable(f"has {what} whose users is not a list")
             users = []
-            for u in item.get("users") or []:
+            for u in raw_users:
                 u = _mapping(u, f"a user of {path}")
                 users.append({"path": _text(u.get("path"), f"a user of {path}: its path"),
                               **{k: _opt(u, k, str, f"a user of {path}")
                                  for k in ("id", "state", "home_id", "home_by", "branch", "tip")}})
-            if not isinstance(item.get("users") or [], list):
-                raise _Unreadable(f"has {what} whose users is not a list")
             got["users"] = users
+            # R2H-C6: a kind that carries git's state must carry it. Without `status` both readers
+            # used to drop every alarm (no `!!`, an uncommitted change gone from the listing).
+            if _state_kind(got) and not got["has_state"]:
+                raise _Unreadable(f"has {what} with no status: its git state cannot be shown, so the set "
+                                  "cannot be confirmed")
+            if kind in REFS_KINDS:
+                got["only_here"], got["only_here_error"] = local_only(got["store"] or "", got["refs"])
             items.append(got)
         out.append({"directory": directory, "items": items})
     return out
@@ -880,7 +940,10 @@ def _state(item: dict) -> tuple[str, list[str]]:
     """(git's state in words, the alarms): uncommitted changes, unpushed commits, no upstream,
     users outside, unreadable refs, a registration not here -- what an agent must not miss."""
     words, alarms = [], []
-    if item["kind"] in ("worktree", "repository", "gitlink") and item["has_state"]:
+    if _state_kind(item) and not item["has_state"]:
+        # Unreachable through inside_of (DISAGREES), kept for a dict built by hand.
+        alarms.append("its git state was not given")
+    if _state_kind(item) and item["has_state"]:
         if item["status"] and item["status"].startswith("git exited"):
             alarms.append(f"its state cannot be read: {item['status']}")
         if item["branch"] or item["tip"]:
@@ -894,7 +957,9 @@ def _state(item: dict) -> tuple[str, list[str]]:
         elif item["tip"] and not item["upstream"]:
             alarms.append("no upstream: its commits may exist only here")
         if not alarms:
-            words.append("clean, nothing unpushed")
+            # R2H-C1: HEAD's state only. Never "clean, nothing unpushed": other branches and
+            # the stash are judged from `refs` below.
+            words.append("HEAD: no uncommitted change, its branch is on its upstream")
     if item["kind"] == "worktree":
         reg = item.get("registration")
         if reg == "here":
@@ -903,8 +968,19 @@ def _state(item: dict) -> tuple[str, list[str]]:
             alarms.append(f"registered at another path ({item['registered_at']}) in {item['store']}")
         elif reg:
             alarms.append(f"registration {reg} ({item.get('store')})")
-    if item["kind"] in ("repository", "store"):
+    if item["kind"] in REFS_KINDS:
         words.append(f"{len(item['refs'])} ref(s)")
+        if "only_here" not in item:  # a dict built by hand
+            item["only_here"], item["only_here_error"] = local_only(item.get("store") or "", item["refs"])
+        if item.get("only_here_error"):
+            alarms.append(f"cannot tell which commits exist only here: {item['only_here_error']}")
+        elif item["only_here"]:
+            named = ", ".join(f"{n.removeprefix('refs/heads/')} at {sha[:12]}" for n, sha in item["only_here"][:8])
+            more = f", +{len(item['only_here']) - 8} more (--json)" if len(item["only_here"]) > 8 else ""
+            alarms.append(f"{len(item['only_here'])} local ref(s) on no remote-tracking ref, so their commits may "
+                          f"exist only here: {named}{more}")
+        elif any(not n.startswith("refs/tags/") for n in item["refs"]):
+            words.append("every local ref is on a remote-tracking ref")
         if item["unreadable_refs"]:
             alarms.append(f"{len(item['unreadable_refs'])} UNREADABLE ref(s)")
         if item["users"]:
@@ -1851,7 +1927,8 @@ def status_lines(block: dict | None) -> list[str]:
     # is a case, never a risk verdict -- status never says "none at risk" (MRC-50).
     lines += _deletion_block(block.get("deletes") or [])
     lines += _information_block(block.get("information") or [], block.get("unannounced") or [],
-                                bool(block.get("deletes")))
+                                bool(block.get("deletes")),
+                                sum(1 for d in block.get("deletes") or [] if _alarmed(d)))
     if items:
         lines.append(f"worktrees  {len(items)} case(s) named (wta) — explain any with: skt wta explain <case>")
     for i in items[:MAX_TEXT_RISKY]:
@@ -1893,10 +1970,21 @@ def _deletion_block(deletes: list[dict]) -> list[str]:
     summary = ", ".join(f"{n} {k if n == 1 else plural.get(k, k + 's')}" for k, n in counts.items())
     out = [f"worktrees  a close-out would delete {len(deletes)} item(s), as announced (nothing was deleted): "
            f"{summary}"]
-    out += [f"  {d['kind']:<9} {d['what']}  [wta {d['source']}]" for d in deletes[:MAX_TEXT_RISKY]]
-    if len(deletes) > MAX_TEXT_RISKY:
-        out.append(f"  … +{len(deletes) - MAX_TEXT_RISKY} more (skt status --json for every one)")
+    # R2H-C3: a row with an alarm is never cut. The first MAX_TEXT_RISKY rows are shown, and
+    # every alarmed row after them; only quiet rows are counted in "… +N more".
+    shown = [d for n, d in enumerate(deletes) if n < MAX_TEXT_RISKY or _alarmed(d)]
+    out += [f"  {'!! ' if _alarmed(d) else ''}{d['kind']:<9} {d['what']}  [wta {d['source']}]" for d in shown]
+    if len(deletes) > len(shown):
+        out.append(f"  … +{len(deletes) - len(shown)} more, none with an alarm (skt status --json for every one)")
+    alarmed = sum(1 for d in deletes if _alarmed(d))
+    if alarmed:
+        out.append(f"  !! {alarmed} of them hold work git reports (uncommitted, unpushed, or commits on no "
+                   "remote-tracking ref) or are used from outside: confirming deletes it")
     return out
+
+
+def _alarmed(row: dict) -> bool:
+    return bool(row.get("alarms")) or "; !! " in str(row.get("what", ""))
 
 
 def deletion_rows(ann: dict) -> list[dict]:
@@ -1908,12 +1996,12 @@ def deletion_rows(ann: dict) -> list[dict]:
             + [{"kind": "directory", "what": d} for d in ann["directories"]]
             # MRC-56: what is inside each deleted directory goes with it; each is a row too.
             + [{"kind": f"inside:{i['kind']}", "what": i["path"] + (f" ({w})" if w else "")
-                + ("".join(f"; !! {a}" for a in al))}
+                + ("".join(f"; !! {a}" for a in al)), "alarms": len(al)}
                for e in ann.get("inside") or [] for i in e["items"] for w, al in [_state(i)]])
 
 
 def _information_block(info: list[dict], unannounced: list[str] | None = None,
-                       deletes: bool = False) -> list[str]:
+                       deletes: bool = False, alarmed: int = 0) -> list[str]:
     """git's own status lines per worktree, from wta's announcements: information, never a verdict (MRC-50).
 
     "Nothing a close-out would delete" is said only when every close-out status ran
@@ -1935,7 +2023,12 @@ def _information_block(info: list[dict], unannounced: list[str] | None = None,
             f"{len(info)} worktree(s)"
             + (f"; incomplete: {len(missing)} close-out(s) gave no announcement skt can read ({', '.join(missing)})" if missing else ""))
     if not busy:
-        return [head, "  git reports nothing uncommitted and nothing unpushed in any of them"]
+        if alarmed:
+            # R2H-C3: never "nothing uncommitted and nothing unpushed" beside an alarmed row.
+            return [head, "  their own git status lines are empty, but "
+                    f"{alarmed} item(s) in the set above carry !!: that work is deleted on confirm"]
+        return [head, "  git reports nothing uncommitted and nothing unpushed in any of them, and no item in "
+                "the set carries an alarm"]
     return [head, *information_lines(busy[:MAX_TEXT_RISKY], limit=MAX_INFO_LINES)] + (
         [f"  … +{len(busy) - MAX_TEXT_RISKY} more worktree(s) (skt status --json for every line)"]
         if len(busy) > MAX_TEXT_RISKY else [])

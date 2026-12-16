@@ -537,8 +537,32 @@ def closeout_steps(root: Path, draft: dict, scope: str) -> list[dict]:
 
 WTA_ANNOUNCE = ("wta", "close-out", "--worktree")
 APPLY_ONLY = "the epic agent's `skt ticket closeout apply`, never by hand"
+APPLY_ORDINARY = "`skt ticket closeout apply`, run from the main working tree, never by hand"
 CLOSEOUT_ROLE = ("this plan closes out the worktree: a ticket or close-out agent rehearses it and includes it in "
                  "the hand-back; it never applies it. Only the epic agent applies, at retire.")
+# R2H-C8: an ordinary (non-epic) ticket has no epic agent. Its own agent applies, from the main
+# working tree (apply refuses from inside the worktree it closes, R2H-C7).
+CLOSEOUT_ROLE_ORDINARY = ("this plan closes out the worktree. This is not an epic ticket, so the agent that "
+                          "owns the ticket applies it, from the main working tree, never from inside this "
+                          "worktree (apply refuses there).")
+
+
+def epic_ticket(root: Path) -> bool:
+    """R2H-C8: is this ticket part of an epic? True when the repository has any ``epic/*`` branch,
+    local or remote-tracking (the same refs ``skt status`` reads, context.gather). Conservative: a
+    repository with an epic branch keeps the epic rule (only the epic agent applies a close-out)."""
+    refs = _git(["for-each-ref", "--count=1", "--format=%(refname)", "refs/heads/epic/*",
+                 "refs/remotes/*/epic/*"], root, check=False)
+    return bool(refs.strip())
+
+
+def inside_worktree(start, worktree: str) -> bool:
+    """R2H-C7: is ``start`` (where apply runs) the worktree ``worktree`` or inside it?"""
+    try:
+        here, wt = Path(start).resolve(), Path(worktree).resolve()
+    except OSError:
+        return True  # cannot tell: refuse rather than delete the directory apply runs in
+    return here == wt or wt in here.parents
 
 
 def _wta_answer(argv: list[str], root: Path) -> dict:
@@ -600,7 +624,11 @@ def announce_worktree(step: dict, root: Path) -> dict:
     entry["inside_alarms"] = wta_client.inside_alarms(ann)
     # R2G-C7: the rehearsal is a non-applying agent's output. It shows the set and its digest,
     # never a command that confirms them: only apply does that.
-    entry["lines"] = wta_client.announcement_lines("close-out", ann, None, confirmed_by=APPLY_ONLY)
+    entry["lines"] = wta_client.announcement_lines("close-out", ann, None,
+                                                   confirmed_by=APPLY_ONLY if epic_ticket(root) else APPLY_ORDINARY)
+    # R2H-C1: the local refs on no remote-tracking ref, per item, for the hand-back and --json.
+    entry["inside_only_here"] = [{"path": i["path"], "refs": dict(i["only_here"])}
+                                 for e in ann.get("inside") or [] for i in e["items"] if i.get("only_here")]
     return entry
 
 
@@ -710,6 +738,29 @@ def _output(done: subprocess.CompletedProcess, limit=6000) -> str:
     return text if len(text) <= limit else text[:limit // 2] + "\n…\n" + text[-limit // 2:]
 
 
+def home_blockers(stdout: str) -> list[dict] | None:
+    """R2H-C5: every blocker ``skill-manager home close-out --json`` names, uncapped:
+    ``[{"unit", "status", "detail", "remedy"}]``. None when the output holds no readable
+    document (the caller then keeps the whole output, never a cut one)."""
+    text = (stdout or "").strip()
+    doc = None
+    for candidate in [text] + [line for line in reversed(text.splitlines()) if line.lstrip().startswith("{")]:
+        try:
+            doc = json.loads(candidate)
+            break
+        except ValueError:
+            continue
+    if not isinstance(doc, dict) or not isinstance(doc.get("blockers"), list):
+        return None
+    out = []
+    for b in doc["blockers"]:
+        if not isinstance(b, dict):
+            return None
+        out.append({"unit": str(b.get("unit") or b.get("name") or "?"),
+                    **{k: str(b[k]) for k in ("status", "detail", "remedy") if b.get(k)}})
+    return out
+
+
 def rehearse(root: Path, steps: list[dict], gates: list[dict], draft: dict, scope: str) -> dict:
     """Run every local step in a scratch clone and every remote step's dry run or precheck."""
     results: dict[str, dict] = {}
@@ -789,7 +840,14 @@ def rehearse(root: Path, steps: list[dict], gates: list[dict], draft: dict, scop
             entry = {"exit": done.returncode, "output": _output(done)}
             if done.returncode:
                 entry["refusal"] = _output(done)
-                problems.append(f"home-close-out: refused (exit {done.returncode}): a blocker, not a step; "
+                # R2H-C5: every blocker is named, read from the JSON before any output cap.
+                entry["blockers"] = home_blockers(done.stdout)
+                named = ("; blockers: " + ", ".join(b["unit"] + (f" ({b['status']})" if b.get("status") else "")
+                                                    for b in entry["blockers"])) if entry["blockers"] else ""
+                if entry["blockers"] is None:
+                    named = "; its blockers could not be read from its JSON, so its whole output is kept"
+                    entry["refusal"] = (done.stdout or "") + (done.stderr or "")
+                problems.append(f"home-close-out: refused (exit {done.returncode}): a blocker, not a step{named}; "
                                 "its output is in the rehearsal")
         else:
             entry = announce_worktree(step, root)
@@ -941,6 +999,7 @@ def make_plan(closeout_id: str, start=".") -> tuple[dict, int]:
     status = "ready" if not problems else "blocked"
     plan = {
         "id": closeout_id, "scope": meta["scope"], "target": meta["target"], "root": str(root),
+        "epic_ticket": meta["scope"] == "epic" or epic_ticket(root),
         "pr": draft.get("pr"),
         "tree": tree_state(root), "steps": steps, "gates": gates, "rehearsal": rehearsal,
         "owner_decisions": draft.get("owner_decisions", []), "improvements": draft.get("improvements", []),
@@ -968,15 +1027,20 @@ def print_plan(plan: dict) -> None:
             # The announcement it rehearsed, rebuilt from the worktree (a plan.json from an older skt
             # held the confirm here); the confirm exists only inside apply (R2G-C7).
             shown_cmd = " ".join([*WTA_ANNOUNCE, step["worktree"]]) + (
-                f"   (announced as plan {step['wta_plan']}; confirmed only by {APPLY_ONLY})"
+                f"   (announced as plan {step['wta_plan']}; confirmed only by "
+                f"{APPLY_ONLY if plan.get('epic_ticket', True) else APPLY_ORDINARY})"
                 if step.get("wta_plan") else "   (nothing announced: nothing to confirm)")
         print(f"  [{mark}] {step['phase']:6} {step['id']}: {shown_cmd}")
         if r.get("committed"):
             print(f"           commits {len(r['committed'])} file(s): {', '.join(r['committed'][:6])}"
                   f"{' …' if len(r['committed']) > 6 else ''}")
         if r.get("inside_alarms"):
-            print(f"           !! {r['inside_alarms']} item(s) inside hold uncommitted or unpushed work, or are used "
-                  "from outside: confirming deletes them. Read the listing below.")
+            print(f"           !! {r['inside_alarms']} item(s) inside hold uncommitted or unpushed work, commits on "
+                  "no remote-tracking ref, or are used from outside: confirming deletes them. Read the listing "
+                  "below.")
+        for b in r.get("blockers") or []:
+            print(f"           !! blocker {b['unit']}" + (f" ({b['status']})" if b.get("status") else "")
+                  + (f": {b['detail']}" if b.get("detail") else "") + (f" -- remedy: {b['remedy']}" if b.get("remedy") else ""))
         for note in [r.get("blocked"), r.get("note"), *(r.get("problems") or [])]:
             if note:
                 print(f"           {note}")
@@ -994,11 +1058,21 @@ def print_plan(plan: dict) -> None:
     for problem in plan["problems"]:
         print(f"  PROBLEM {problem}")
     closes = any(step["phase"] == "closeout" for step in plan["steps"])
+    epic = plan.get("epic_ticket", True)  # a plan.json from before R2H-C8 keeps the epic rule
     if plan["status"] == "ready":
         decide = " --accept-proposals" if any(d["kind"] == "dispose" for d in plan["owner_decisions"]) else ""
-        print(f"\napply with: skt ticket closeout apply {plan['id']} --accept {plan['digest']}{decide}")
+        if closes and epic:
+            # R2H-C7: a rehearsal that closes a worktree prints no runnable apply line. It names
+            # the digest; the epic agent, who alone applies, builds the command itself.
+            print(f"\nREADY as plan digest {plan['digest']} of close-out {plan['id']}: only the epic agent "
+                  "applies it, from the main working tree. This agent does not.")
+        elif closes:
+            print(f"\napply from the main working tree ({main_worktree(plan['root'])}), never from inside "
+                  f"{plan['root']}: skt ticket closeout apply {plan['id']} --accept {plan['digest']}{decide}")
+        else:
+            print(f"\napply with: skt ticket closeout apply {plan['id']} --accept {plan['digest']}{decide}")
     if closes:
-        print(CLOSEOUT_ROLE)
+        print(CLOSEOUT_ROLE if epic else CLOSEOUT_ROLE_ORDINARY)
 
 
 # ------------------------------------------------------------------ apply
@@ -1091,6 +1165,14 @@ def apply(closeout_id: str, accept: str, decide: list[str], accept_proposals: bo
                             "you are accepting (skt ticket closeout show)", code=EXIT_BLOCKED)
     if plan["status"] != "ready":
         raise CloseoutError(f"the plan is {plan['status']}: " + "; ".join(plan["problems"]), code=EXIT_BLOCKED)
+    # R2H-C7: never from inside the worktree the plan deletes, whoever runs it. The ticket agent
+    # is there; the epic agent (or an ordinary ticket's owner) applies from the main working tree.
+    for step in plan["steps"]:
+        if step["id"] == "worktree-close-out" and inside_worktree(start, step["worktree"]):
+            raise CloseoutError(f"apply runs inside {step['worktree']}, the worktree this plan closes out: refused, "
+                                "nothing ran. A close-out is applied from the main working tree "
+                                f"({main_worktree(start)}) by the agent that applies it (for an epic ticket, the "
+                                "epic agent), never by the ticket agent from its own worktree", code=EXIT_BLOCKED)
     local = local_before_closeout(plan["steps"])
     if local:
         # A plan.json rehearsed by an skt before R2G-C1 could still say ready.
@@ -1453,8 +1535,8 @@ WHAT YOU MUST NOT DO
 - Do not run `skill-manager home close-out`, and never pass --yes to any
   close-out (`wta`, `skt close-out`). A ticket's plan ends with the home
   close-out and the worktree close-out as steps: the plan rehearses them (wta
-  announces, deletes nothing) and only the epic agent applies them. You never
-  apply the plan.
+  announces, deletes nothing). Only the parent applies them, from the main
+  working tree: the epic agent, for an epic ticket. You never apply the plan.
 
 THE DRAFT: {draft}
 JSON. Fields (leave a field at its default when it does not apply):
