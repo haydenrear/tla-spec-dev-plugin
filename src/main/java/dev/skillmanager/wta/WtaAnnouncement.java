@@ -53,7 +53,7 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
      * ({@code only_here_count}, the true number), up to 100 {@code shas} ({@code only_here}) and the
      * git dirs read ({@code from}, {@code only_here_from}). Null where the engine sent none (older).
      */
-    public record OnlyHere(int count, List<String> shas, List<String> from) {
+    public record OnlyHere(long count, List<String> shas, List<String> from) {
         public OnlyHere { shas = List.copyOf(shas); from = List.copyOf(from); }
 
         /** The alarm, or null when there is no commit only here (skt's {@code only_here_alarm}). */
@@ -61,11 +61,12 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
             if (count == 0) return null;
             List<String> shown = new ArrayList<>();
             for (int i = 0; i < Math.min(8, shas.size()); i++) shown.add(shas.get(i).substring(0, Math.min(12, shas.get(i).length())));
-            int more = count - Math.min(shas.size(), 8);
+            long more = count - Math.min(shas.size(), 8);
             String frm = String.join(", ", from.subList(0, Math.min(3, from.size())))
                     + (from.size() > 3 ? " +" + (from.size() - 3) + " more" : "");
             return count + " commit(s) exist only here (wta's listing): " + String.join(", ", shown)
-                    + (more > 0 ? ", +" + more + " more (--json)" : "") + (frm.isEmpty() ? "" : "; read from " + frm);
+                    + (more > 0 ? ", +" + more + " more (" + shas.size() + " SHA(s) in JSON)" : "")
+                    + "; compared with local tracking refs only" + (frm.isEmpty() ? "" : "; read from " + frm);
         }
     }
 
@@ -86,7 +87,13 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
         return u.path() + " (home " + (u.homeId() == null ? "?" : u.homeId())
                 + (u.branch() == null ? "" : ", " + u.branch().replaceFirst("^refs/heads/", "") + " at "
                         + (u.tip() == null ? "?" : u.tip().substring(0, Math.min(12, u.tip().length()))))
-                + ", " + (u.state() == null ? "?" : u.state()) + ")";
+                + ", " + (u.state() == null ? "?" : u.state()) + ")"
+                + (u.status() == null || u.changes() != null ? "" : "; " + u.status())
+                + (u.index() == null ? "" : "; index " + u.index())
+                + (u.staged() == null ? "" : "; " + u.staged() + " STAGED change(s)")
+                + (u.changes() == null ? "" : "; " + u.changes() + " UNCOMMITTED change(s)")
+                + (u.untracked() == null ? "" : "; " + u.untracked() + " untracked file(s)")
+                + (u.unpushed() == null ? "" : "; " + u.unpushed() + " UNPUSHED commit(s) (vs " + u.upstream() + ")");
     }
 
     /**
@@ -111,7 +118,17 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
     }
 
     /** A worktree outside the deleted directory that uses a store inside it. */
-    public record User(String path, String id, String state, String homeId, String homeBy, String branch, String tip) {}
+    public record User(String path, String id, String state, String homeId, String homeBy, String branch, String tip,
+                       String index, Integer staged, Integer changes, Integer untracked, String status, String diff,
+                       String upstream, Integer unpushed) {}
+
+    private static User user(JsonNode u, String path, String what) throws Unreadable {
+        return new User(path, optText(u, "id", what), optText(u, "state", what), optText(u, "home_id", what),
+                optText(u, "home_by", what), optText(u, "branch", what), optText(u, "tip", what),
+                optText(u, "index", what), optInt(u, "staged", what), optInt(u, "changes", what),
+                optInt(u, "untracked", what), optText(u, "status", what), optText(u, "diff", what),
+                optText(u, "upstream", what), optInt(u, "unpushed", what));
+    }
 
     /**
      * One listed item. Git state ({@code branch}, {@code tip}, {@code upstream}, {@code unpushed},
@@ -121,7 +138,8 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
                        String registration, String registeredAt, String homeId, String homeBy, List<String> homes,
                        Map<String, String> refs, int unreadableRefs, List<User> users, boolean hasState, String branch,
                        String tip, String upstream, Integer unpushed, Integer changes, Integer untracked, String status,
-                       Map<String, String> onlyHere, String onlyHereError, String diff, OnlyHere engineOnlyHere) {
+                       Map<String, String> onlyHere, String onlyHereError, String diff, OnlyHere engineOnlyHere,
+                       String index, Integer staged) {
         public Item {
             foundBy = List.copyOf(foundBy);
             homeIds = List.copyOf(homeIds);
@@ -141,7 +159,10 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
             List<String> out = new ArrayList<>();
             if (stateKind() && !hasState) out.add("its git state was not given");
             if (hasState && stateKind()) {
-                if (status != null && status.startsWith("git exited")) out.add("its state cannot be read: " + status);
+                if (status != null && !status.isEmpty() && (changes == null || status.startsWith("git exited"))) {
+                    out.add("its state cannot be read: " + status);
+                }
+                if (staged != null && staged > 0) out.add(staged + " STAGED change(s)");
                 if (changes != null && changes > 0) out.add(changes + " UNCOMMITTED change(s)");
                 if (untracked != null && untracked > 0) out.add(untracked + " untracked file(s)");
                 if (unpushed != null && unpushed > 0) out.add(unpushed + " UNPUSHED commit(s) (vs " + upstream + ")");
@@ -183,7 +204,8 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
 
         private List<String> headAlarms() {
             List<String> out = new ArrayList<>();
-            if (status != null && status.startsWith("git exited")) out.add(status);
+            if (status != null && !status.isEmpty() && (changes == null || status.startsWith("git exited"))) out.add(status);
+            if (staged != null && staged > 0) out.add("staged");
             if (changes != null && changes > 0) out.add("changes");
             if (untracked != null && untracked > 0) out.add("untracked");
             if (unpushed != null && unpushed > 0) out.add("unpushed");
@@ -209,7 +231,7 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
                 w.add((branch == null ? "detached" : branch.replaceFirst("^refs/heads/", "")) + " at "
                         + (tip == null ? "?" : tip.substring(0, Math.min(12, tip.length()))));
             }
-            if (hasState && stateKind() && headAlarms().isEmpty()) {
+            if (hasState && stateKind() && upstream != null && unpushed != null && headAlarms().isEmpty()) {
                 // R2H-C2: HEAD's state only; never "clean, nothing unpushed".
                 w.add("HEAD: no uncommitted change, its branch is on its upstream");
             }
@@ -237,9 +259,9 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
      */
     public record Worktree(String path, boolean missing, String locked, String state, String tip, String upstream,
                            Integer unpushed, Integer changes, Integer untracked, String status, String diff,
-                           OnlyHere onlyHere) {
+                           OnlyHere onlyHere, String index, Integer staged) {
         public Worktree(String path, boolean missing, String locked, String state) {
-            this(path, missing, locked, state, null, null, null, null, null, null, null, null);
+            this(path, missing, locked, state, null, null, null, null, null, null, null, null, null, null);
         }
         public Worktree(String path, boolean missing, String locked) { this(path, missing, locked, null); }
 
@@ -248,7 +270,8 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
             List<String> w = new ArrayList<>();
             if (status != null) {
                 if (tip != null) w.add("HEAD at " + tip.substring(0, Math.min(12, tip.length())));
-                if ((changes == null || changes == 0) && (untracked == null || untracked == 0)) w.add("git reports no change");
+                if (changes != null && changes == 0 && (staged == null || staged == 0)
+                        && (untracked == null || untracked == 0)) w.add("git reports no change");
             }
             if (onlyHere != null && onlyHere.count() == 0) w.add("no commit only here");
             return String.join("; ", w);
@@ -256,7 +279,10 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
 
         public List<String> alarms() {
             List<String> out = new ArrayList<>();
+            // A missing checkout can still have its own staged index in the store.
+            if (staged != null && staged > 0) out.add(staged + " STAGED change(s)");
             if (status != null) {
+                if (changes == null && !status.isEmpty()) out.add("its state cannot be read: " + status);
                 if (changes != null && changes > 0) out.add(changes + " UNCOMMITTED change(s)");
                 if (untracked != null && untracked > 0) out.add(untracked + " untracked file(s)");
                 if (unpushed != null && unpushed > 0) out.add(unpushed + " UNPUSHED commit(s) (vs " + upstream + ")");
@@ -267,7 +293,7 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
     }
 
     /** {@code sha} is the tip the branch will be deleted at (G1: {@code update-ref -d <ref> <sha>}). */
-    public record Branch(String store, String ref, String sha, boolean withStore) {}
+    public record Branch(String store, String ref, String sha, boolean withStore, OnlyHere onlyHere) {}
 
     public record Record(String store, String homeId) {}
 
@@ -339,7 +365,8 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
                     w.isObject() ? optText(w, "tip", what) : null, w.isObject() ? optText(w, "upstream", what) : null,
                     w.isObject() ? optInt(w, "unpushed", what) : null, w.isObject() ? optInt(w, "changes", what) : null,
                     w.isObject() ? optInt(w, "untracked", what) : null, w.isObject() ? optText(w, "status", what) : null,
-                    w.isObject() ? optText(w, "diff", what) : null, w.isObject() ? onlyHere(w, what) : null));
+                    w.isObject() ? optText(w, "diff", what) : null, w.isObject() ? onlyHere(w, what) : null,
+                    optText(w, "index", what), optInt(w, "staged", what)));
         }
         List<Branch> branches = new ArrayList<>();
         for (JsonNode b : list(delete.path("branches"), "delete.branches")) {
@@ -347,7 +374,8 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
             String sha = text(b, "sha");
             if (ref == null) throw new Unreadable("has a branch to delete with no ref");
             if (sha == null) throw new Unreadable("has a branch to delete (" + ref + ") with no tip sha");
-            branches.add(new Branch(text(b, "store"), ref, sha, b.path("with_store").asBoolean(false)));
+            branches.add(new Branch(text(b, "store"), ref, sha, b.path("with_store").asBoolean(false),
+                    onlyHere(b, "branch " + ref)));
         }
         List<Record> records = new ArrayList<>();
         for (JsonNode r : list(delete.path("records"), "delete.records")) {
@@ -417,8 +445,7 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
                 for (JsonNode u : list(i.path("users"), what + " users")) {
                     String up = text(u, "path");
                     if (up == null) throw new Unreadable("has a user of " + path + " with no path");
-                    users.add(new User(up, optText(u, "id", what), optText(u, "state", what), optText(u, "home_id", what),
-                            optText(u, "home_by", what), optText(u, "branch", what), optText(u, "tip", what)));
+                    users.add(user(u, up, what));
                 }
                 String registration = optText(i, "registration", what);
                 String store = optText(i, "store", what);
@@ -452,7 +479,8 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
                 items.add(new Item(kind, path, foundBy, homeIds, store, registration, optText(i, "registered_at", what),
                         optText(i, "home_id", what), optText(i, "home_by", what), homes,
                         refs, size(i, "unreadable_refs", what), users, hasState, branch, tip, upstream,
-                        unpushed, changes, untracked, status, onlyHere, onlyHereError, diff, engine));
+                        unpushed, changes, untracked, status, onlyHere, onlyHereError, diff, engine,
+                        optText(i, "index", what), optInt(i, "staged", what)));
             }
             out.add(new Inside(dir, items));
         }
@@ -467,17 +495,17 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
     static OnlyHere onlyHere(JsonNode n, String what) throws Unreadable {
         JsonNode c = n.path("only_here_count"), l = n.path("only_here"), f = n.path("only_here_from");
         if (absent(c) && absent(l) && absent(f)) return null;
-        if (absent(c) || !c.isIntegralNumber() || c.asInt() < 0) {
+        if (absent(c) || !c.isIntegralNumber() || !c.canConvertToLong() || c.asLong() < 0) {
             throw new Unreadable("has " + what + " whose only_here_count is " + (absent(c) ? "None" : c.toString())
                     + ", not a count");
         }
         List<String> shas = textList(l, what, "only_here");
         List<String> from = textList(f, what, "only_here_from");
-        if (shas.size() > c.asInt()) {
+        if (shas.size() > c.asLong()) {
             throw new Unreadable("has " + what + " listing " + shas.size() + " commit(s) only here under a count of "
-                    + c.asInt());
+                    + c.asLong());
         }
-        return new OnlyHere(c.asInt(), shas, from);
+        return new OnlyHere(c.asLong(), shas, from);
     }
 
     private static boolean absent(JsonNode n) { return n.isMissingNode() || n.isNull(); }
@@ -513,8 +541,7 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
                 if (!u.isObject()) throw new Unreadable("has a user of " + store + " that is not an object");
                 String up = text(u, "path");
                 if (up == null) throw new Unreadable("has a user of " + store + " with no path");
-                users.add(new User(up, optText(u, "id", what), optText(u, "state", what), optText(u, "home_id", what),
-                        optText(u, "home_by", what), optText(u, "branch", what), optText(u, "tip", what)));
+                users.add(user(u, up, what));
             }
             JsonNode homes = e.path("homes");
             if (!absent(homes) && !homes.isArray()) throw new Unreadable("has " + what + " whose homes is not a list of text");
@@ -533,6 +560,7 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
     /** Every alarmed entry: inside items, deleted worktrees and store states (skt's {@code announcement_alarms}). */
     public int alarms() {
         int n = insideAlarms();
+        for (Branch b : branches) if (b.onlyHere() != null && b.onlyHere().count() > 0) n++;
         for (Worktree w : worktrees) if (!w.alarms().isEmpty()) n++;
         if (storeStates != null) for (StoreState st : storeStates) if (!st.alarms().isEmpty()) n++;
         return n;
@@ -621,7 +649,7 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
     private static Integer optInt(JsonNode n, String key, String what) throws Unreadable {
         JsonNode v = n.path(key);
         if (v.isMissingNode() || v.isNull()) return null;
-        if (!v.isIntegralNumber()) throw new Unreadable("has " + what + " whose " + key + " is not a number");
+        if (!v.isIntegralNumber() || !v.canConvertToInt() || v.asInt() < 0) throw new Unreadable("has " + what + " whose " + key + " is not a number");
         return v.asInt();
     }
 
