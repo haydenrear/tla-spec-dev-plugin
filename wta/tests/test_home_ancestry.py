@@ -89,3 +89,22 @@ def test_reparent_and_resume_interrupted_shared_release(w, monkeypatch):
         argv = ["release", "--checkout", str(path)]
         assert act(argv, announce(argv))["outcome"] == "ok"
     assert w.store.is_dir() and not run(["list", "--store", str(w.store)])["result"]["records"]
+
+
+@pytest.mark.parametrize("case", ["occupied", "nested", "identity"])
+def test_shared_add_respects_other_stores(w, case):
+    root = w.checkout("root")
+    marker = w.home("root") / ".wta-home.json"
+    before = marker.read_bytes()
+    path = {"occupied": root, "nested": root / "nested", "identity": root.parent / "other"}[case]
+    reject("add", "--shared", "--store", w.tmp / "other.git", "--url", w.remote,
+           "--home-id", "wrong" if case == "identity" else "root", "--home", w.home("root"), "--path", path)
+    assert marker.read_bytes() == before
+    assert Path(g(root, "rev-parse", "--git-common-dir")).samefile(w.store)
+
+
+def test_shared_close_out_cannot_strip_a_sibling_record(w):
+    w.add("sibling", parent_checkout=str(w.checkout("root")))
+    w.branch("sibling", "saved")
+    reject("close-out", "--home", w.home("project"), "--home-id", "sibling")
+    assert (w.store / "wta/homes/sibling.json").exists()

@@ -1952,6 +1952,7 @@ validationGraph {
     testGraph("worktree-homes") {
         node("sources/worktree-homes/HomeHierarchy.java")
         node("sources/worktree-homes/DeletionState.java")
+        node("sources/worktree-homes/SyncSafety.java")
         node("sources/worktree-homes/HomeCli.java")
     }
 

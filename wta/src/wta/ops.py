@@ -27,7 +27,7 @@ from typing import Any, Iterator
 from wta import git
 from wta.cases import WtaCase
 from wta.outcome import Finding, Report, Stop, refuse
-from wta.store import NAMESPACE, Record, Registration, Store, load, locate, norm, same, worktree_state, write_record
+from wta.store import NAMESPACE, Record, Registration, Store, gitfile_target, load, locate, norm, same, worktree_state, write_record
 
 _HELD: dict[str, tuple[int, int]] = {}
 # An act may create a lock in a bare store inside the checkout being removed. Only
@@ -298,6 +298,13 @@ def _shared_layout(st: Store, hid: str, path: Path, home: Path | None) -> None:
     targets = [path] if home is None else [path, home]
     if not st.bare or any(_overlap(st.common, p) for p in targets):
         raise refuse(WtaCase.USAGE_INVALID, str(path), "a shared bare store must live outside home checkouts")
+    # The store's registrations cannot see a different repository's checkout.
+    if path.exists() and (not path.is_dir() or any(path.iterdir())):
+        raise refuse(WtaCase.USAGE_INVALID, str(path), "shared checkout destination must be absent or empty")
+    for directory in path.parents:
+        admin = gitfile_target(directory)
+        if admin and admin.parent.name == "worktrees" and (admin.parent.parent / "wta/shared").exists():
+            raise refuse(WtaCase.USAGE_INVALID, str(path), f"inside shared checkout {directory}")
     for reg in st.registrations:
         if not reg.main and reg.path and any(_overlap(reg.path, p) for p in targets):
             raise refuse(WtaCase.USAGE_INVALID, str(path), f"shared checkout overlaps {reg.path}")
@@ -443,12 +450,14 @@ def _add_locked(args: Any, report: Report, spath: Path, path: Path, hid: str) ->
         if shared:
             if args.home:
                 marker = Path(args.home) / HOME_MARKER
-                if marker.is_symlink() or (marker.exists() and not read_home_marker(Path(args.home))):
+                if marker.is_symlink() or (marker.exists() and set(read_home_marker(Path(args.home)) or {}) != {hid}):
                     raise refuse(WtaCase.USAGE_INVALID, str(marker), "invalid home marker")
             st.wta_dir.mkdir(exist_ok=True)
             (st.wta_dir / "shared").touch(exist_ok=True)
         kept = None
         if path.exists() and (not path.is_dir() or any(path.iterdir())):
+            if shared:
+                raise refuse(WtaCase.USAGE_INVALID, str(path), "shared checkout destination became occupied")
             d = digest(path) if path.is_file() else _tree_digest(path)
             kept = path.with_name(f"{path.name}.kept-{(d or 'x').split(':')[-1][:12]}")
             os.rename(path, kept)

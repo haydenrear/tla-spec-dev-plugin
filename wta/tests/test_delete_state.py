@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 
 from wta import plan
-from .gitworld import W, act, announce, assert_refused, g, ids, scratch_env  # noqa: F401
-from .test_only_here import clone, commit_file, hook, item_at
+from .gitworld import W, act, announce, assert_refused, g, ids, run, scratch_env  # noqa: F401
+from .test_only_here import add_submodule, clone, commit_file, hook, item_at
 
 
 @pytest.fixture()
@@ -129,3 +129,66 @@ def test_grafts_and_unconfigured_tracking_refs_cannot_hide_commits(w):
     assert set(announce(argv)["result"]["store_states"][0]["only_here"]) == {first, tip}
     g(repo, "remote", "add", "unknown", str(w.remote))
     assert announce(argv)["result"]["store_states"][0]["only_here"] == []
+
+
+@pytest.mark.parametrize("alias", ["refs/heads/alias", "refs/remotes/origin/alias"])
+def test_symbolic_alias_does_not_save_released_commit(w, alias):
+    w.add("A")
+    w.add("B")
+    lost = w.commit("A")
+    g(w.store, "symbolic-ref", alias, "refs/heads/home/A/main")
+    remove = ["remove", "--checkout", str(w.checkout("A"))]
+    assert act(remove, announce(remove))["outcome"] == "ok"
+    release = ["release", "--store", str(w.store), "--home-id", "A"]
+    branch, = announce(release)["result"]["delete"]["branches"]
+    assert branch["only_here"] == [lost]
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_submodule_index_survives_stale_confirmation(w, monkeypatch, linked):
+    main = clone(w, w.tmp / "main")
+    sub, _, admin = add_submodule(w, main)
+    outside = w.tmp / "outside"
+    if linked:
+        g(sub, "worktree", "add", "-qb", "side", str(outside))
+        admin = g(outside, "rev-parse", "--absolute-git-dir")
+    else:
+        sub.rename(outside)
+        sub.mkdir()
+    argv = ["remove", "--checkout", str(main)]
+
+    def stage(value):
+        (outside / "s.txt").write_text(value)
+        g(w.tmp, "--git-dir", admin, "--work-tree", str(outside), "add", "s.txt")
+        (outside / "s.txt").write_text("s\n")
+
+    first = announce(argv)
+    stage("one")
+    assert_refused(act(argv, first), "WTA-PLAN-CHANGED")
+    second = announce(argv)
+    assert f"submodule {admin}, 1 staged" in second["result"]["text"]
+    hook(monkeypatch, lambda step: stage("two") if step["op"] == "store" else None)
+    assert "WTA-STEP-FAILED" in ids(act(argv, second))
+    assert Path(admin).is_dir()
+
+
+@pytest.mark.parametrize("bare", [False, True])
+def test_close_out_rejects_repository_as_home(w, bare):
+    repo = w.tmp / "repo"
+    g(w.tmp, "clone", *(["--bare"] if bare else []), str(w.remote), str(repo))
+    assert_refused(run(["close-out", "--home", str(repo)]), "WTA-USAGE-INVALID")
+    assert g(repo, "rev-parse", "HEAD")
+
+
+def test_orphan_gitfile_binds_remaining_files(w):
+    home = w.tmp / "home"
+    checkout = home / "unit"
+    checkout.mkdir(parents=True)
+    (checkout / ".git").write_text(f"gitdir: {w.store}/worktrees/gone\n")
+    data = checkout / "data"
+    data.write_text("first")
+    argv = ["close-out", "--home", str(home)]
+    before = announce(argv)
+    data.write_text("second")
+    assert_refused(act(argv, before), "WTA-PLAN-CHANGED")
+    assert data.read_text() == "second"

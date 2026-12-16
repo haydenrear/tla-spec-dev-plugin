@@ -874,6 +874,22 @@ def _reflogs_in(ctx: Path) -> list[tuple[str, str]]:
         sha, _, sel = line.partition(" ")
         if sel:
             res.append((sel.rsplit("@{", 1)[0], sha))
+    # Reflog expiry can leave a commit only on the old side of a row.
+    # Git's reflog show emits just the new side. Read file-backed logs too.
+    logs = ctx / "logs"
+    for directory, _, files in os.walk(logs):
+        for filename in files:
+            path = Path(directory, filename)
+            try:
+                if not stat.S_ISREG(path.lstat().st_mode):
+                    raise _Unread(path, "expected a regular reflog file")
+                with path.open("rb") as lines:
+                    for line in lines:
+                        old = line.partition(b" ")[0]
+                        if len(old) in (40, 64) and old.strip(b"0") and not old.strip(b"0123456789abcdef"):
+                            res.append((path.relative_to(logs).as_posix(), old.decode("ascii")))
+            except OSError as exc:
+                raise _Unread(path, _why(exc)) from exc
     return res
 
 
@@ -961,7 +977,10 @@ def only_here_repo(repo: Path) -> tuple[list[str], list[str]]:
 
 def _survivors(st: Store, deleted: dict[str, str], planned: set[str]) -> set[str]:
     tracking = _tracking_prefixes(st.common)
-    kept = {sha for sha, name in _refs_in(st.common) if name not in deleted
+    # A symbolic alias cannot preserve an object after its target is deleted.
+    direct = _g(st.common, ["for-each-ref", "--format=%(objectname) %(refname) %(symref)"])
+    kept = {sha for sha, name, symref in (line.split(" ", 2) for line in direct.splitlines())
+            if not symref and name not in deleted
             and (not name.startswith("refs/remotes/") or name.startswith(tracking))}
     kept |= {r.detached for r in st.registrations if r.detached and str(norm(r.admin)) not in planned}
     return kept
@@ -1000,6 +1019,13 @@ def only_here_worktree(st: Store, admin: Path, deleted: dict[str, str], planned:
 
 def _oh_fields(shas: list[str], froms: list[str]) -> dict[str, Any]:
     fields = {"only_here_count": len(shas), "only_here": shas[:ONLY_HERE_MAX], "only_here_from": froms}
+    # Each additional repository is a submodule whose admin data goes
+    # away even if its checkout was deinitialized or a user lives outside.
+    if len(froms) > 1:
+        fields["module_indexes"] = [
+            {"gitdir": str(ctx), **_index_state(ctx, _head_of(ctx))}
+            for module in froms[1:] for ctx in _contexts(Path(module))
+        ]
     if len(shas) > ONLY_HERE_MAX:
         # Nested inventory is compared again immediately before rename. Bind its unprinted tail too.
         fields["only_here_digest"] = hashlib.sha256("\n".join(shas).encode()).hexdigest()
@@ -1247,6 +1273,7 @@ def _gitfile_item(plan: Plan, root: Path, d: Path, cache: dict[str, Store], item
     except (FileNotFoundError, NotADirectoryError):
         item.update({"store": str(target.parent.parent), "id": target.name, "registration": "gone",
                      "registered_at": None, "home_id": None, "home_by": None})
+        item.update(_remnant_state(d, "worktree registration missing (orphan)"))
         item.update(_oh_fields([], []))
         items.append(item)
         return
@@ -1262,6 +1289,8 @@ def _gitfile_item(plan: Plan, root: Path, d: Path, cache: dict[str, Store], item
     hid, by = _owner(st, reg) if reg is not None else (None, None)
     if here:
         require_leaf(st, hid)
+        if is_shared(st):
+            raise refuse(WtaCase.USAGE_INVALID, str(d), f"release shared checkout {d} before retiring {root}")
     item.update({"store": str(st.common), "id": target.name,
                  "registration": "here" if here else ("elsewhere" if reg is not None else "none"),
                  "registered_at": None if here or reg is None else reg.label, "home_id": hid, "home_by": by})
@@ -1372,6 +1401,18 @@ def describe_targets(plan: Plan, cache: dict[str, Store]) -> list[tuple[Path, st
     bad: list[tuple[Path, str]] = []
     plan.secret = {}
     plan.store_states = []
+    # Interrupted targets lack an ordinary Git descriptor. Cover the root
+    # itself as well as any nested repositories found by inventory().
+    for step in plan.steps:
+        if step["op"] in ("leftover", "orphan"):
+            path = Path(step["path"])
+            try:
+                if path.is_symlink() or not path.is_dir():
+                    bad.append((path, "expected an interrupted directory removal"))
+                else:
+                    plan.secret[f"remnant {path}"] = _remnant_state(path, "interrupted removal")
+            except OSError as exc:
+                bad.append((path, _why(exc)))
     for b in plan.branches:
         if b["with_store"]:
             continue  # covered by the store's descriptor
@@ -1461,14 +1502,16 @@ def _users(users: list[dict[str, Any]]) -> str:
 
 def only_here_text(item: dict[str, Any]) -> str:
     """MRC-58: "; N commits only here: <sha12> ..." (every listed sha, then "and M more")."""
+    modules = "".join(f"; submodule {m['gitdir']}, {m['staged']} staged, index {m['index'][:12]}"
+                      for m in item.get("module_indexes", []))
     n = item.get("only_here_count")
     if n is None:
         return ""
     if not n:
-        return "; no commit only here"
+        return modules + "; no commit only here"
     shown = item["only_here"]
     more = f" and {n - len(shown)} more" if n > len(shown) else ""
-    return f"; {n} commit{'' if n == 1 else 's'} only here: {' '.join(x[:12] for x in shown)}{more}"
+    return modules + f"; {n} commit{'' if n == 1 else 's'} only here: {' '.join(x[:12] for x in shown)}{more}"
 
 
 def plan_close_out_home(args: Any) -> Plan:
@@ -1490,7 +1533,11 @@ def plan_close_out_home(args: Any) -> Plan:
                 return plan
         raise refuse(WtaCase.NOT_INSTALLED, args.home, "no home directory at this path", home=args.home)
     home = norm(home)
-    # A bare store at the walk root is deliberately skipped by the nested inventory.
+    # A repository at the walk root is skipped by the nested inventory.
+    if (home / ".git").is_dir():
+        raise refuse(WtaCase.USAGE_INVALID, str(home), "use remove --checkout for a main repository")
+    if not (home / ".git").exists() and (home / "HEAD").is_file() and (home / "objects").is_dir() and (home / "refs").is_dir():
+        raise refuse(WtaCase.USAGE_INVALID, str(home), "a bare repository is not a home")
     for directory in (home, *home.parents):
         if (directory / "wta/shared").exists() and (directory / "HEAD").exists():
             raise refuse(WtaCase.USAGE_INVALID, str(home), f"cannot remove part of shared store {directory}")
@@ -1552,6 +1599,9 @@ def plan_close_out_home(args: Any) -> Plan:
         planned = {r.ident for r in regs.get(key, [])}
         homes = {h for h in own if h in st.records or st.namespace_refs(h)}
         for h in homes:
+            rec = st.records.get(h)
+            if is_shared(st) and rec and rec.home and not same(home, rec.home):
+                raise refuse(WtaCase.USAGE_INVALID, h, f"shared home {h} belongs to {rec.home}")
             require_leaf(st, h)
         ns = sorted({n for h in homes for n in st.namespace_refs(h)})
         _unreadable(st, ns)
@@ -1750,6 +1800,9 @@ class _Act:
         """MRC-56 (model ActRewalks): right before a directory goes, under the locks, walk it again
         and stop -- that directory not removed -- unless what is inside is exactly what the
         announcement listed (less what this act's earlier steps removed)."""
+        remnant = self.plan.secret.get(f"remnant {p}")
+        if remnant and _remnant_state(p, "interrupted removal") != remnant:
+            raise refuse(WtaCase.STEP_FAILED, str(p), "remaining files changed since announcement")
         now, bad = inventory(self.plan, p, {})
         if bad:
             raise refuse(WtaCase.STEP_FAILED, str(p), "what it holds cannot be listed now: "
@@ -1796,9 +1849,11 @@ class _Act:
             if not w["main"]:
                 st = load(Path(w["store"]))
                 planned = {str(norm(_admin_of(x))) for x in self.plan.worktrees}
-                now, _ = only_here_worktree(st, admin, _deleted_refs(self.plan, w["store"]), planned)
+                now, sources = only_here_worktree(st, admin, _deleted_refs(self.plan, w["store"]), planned)
             else:
-                now, _ = only_here_repo(Path(w["store"]))
+                now, sources = only_here_repo(Path(w["store"]))
+            if _oh_fields(now, sources).get("module_indexes") != w.get("module_indexes"):
+                out.append(f"submodule indexes changed since the announcement in {admin}")
         except _Unread as u:
             raise refuse(WtaCase.STEP_FAILED, str(where), f"what it holds cannot be listed now: {u}; {where} was "
                          "not removed. Make it readable, then announce again.")
@@ -1880,7 +1935,7 @@ class _Act:
         if not os.path.lexists(p) or ".wta-deleting-" not in p.name:
             return
         if p.is_symlink() or not p.is_dir():
-            p.unlink()
+            raise refuse(WtaCase.STEP_FAILED, str(p), "interrupted directory was replaced")
         else:
             self.rewalk(p)
             _rmtree(p)
@@ -1955,6 +2010,8 @@ class _Act:
             now = data["only_here"]
             announced = next((x for x in self.plan.store_states if x["store"] == str(common)), None)
             # A new registration already keeps the store via _store_changed (G3).
+            if not why and announced is not None and current.get("module_indexes") != announced.get("module_indexes"):
+                raise refuse(WtaCase.STEP_FAILED, str(common), "submodule indexes changed since the announcement")
             if not why and announced is not None and current["users"] != announced["users"]:
                 raise refuse(WtaCase.STEP_FAILED, str(common), "store users or their indexes changed since the announcement")
         except _Unread as u:

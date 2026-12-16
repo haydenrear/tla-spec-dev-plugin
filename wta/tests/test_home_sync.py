@@ -68,7 +68,8 @@ def test_cross_store_sync_is_refused(pair, tmp_path):
 
 
 @pytest.mark.parametrize("path", ["private", "private/local"])
-def test_sync_does_not_overwrite_ignored_local_data(pair, path):
+@pytest.mark.parametrize("diverged", [False, True])
+def test_sync_does_not_overwrite_ignored_local_data(pair, path, diverged):
     w = pair
     root = w.checkout("root")
     project = w.checkout("project")
@@ -79,7 +80,10 @@ def test_sync_does_not_overwrite_ignored_local_data(pair, path):
         (unit / path).write_text(text)
     g(project, "add", "-f", path)
     g(project, "commit", "-qm", "tracked in child")
+    if diverged:
+        w.commit("root", "root-only")
     before = w.refs()
-    result = run(["sync", "--source", str(project), "--checkout", str(root)])
+    assert sync(w, "--merge", "--check") == "HELD_BACK"
+    result = run(["sync", "--source", str(project), "--checkout", str(root), "--merge"])
     assert result["outcome"] == "error" or result["result"].get("status") == "HELD_BACK", result
     assert (root / path).read_text() == "local only" and w.refs() == before

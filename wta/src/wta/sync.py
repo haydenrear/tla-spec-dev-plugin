@@ -32,6 +32,27 @@ def do_sync(args: Any, report: Report) -> None:
         if ancestor(source, target):
             return answer("UNCHANGED", "destination already contains the source commit")
         ff = ancestor(target, source)
+        # merge-ort can overwrite ignored files even with --no-overwrite-ignore.
+        # read-tree --dry-run also skips some ignored paths. Check the
+        # resulting tree against all untracked files, including ignored ones.
+        def safe_update(tree: str, env=None) -> bool:
+            local = set(git.query(["ls-files", "--others", "-z"], cwd=dst.checkout).out.split("\0"))
+            local.discard("")
+            if not local:
+                return True
+            incoming = git.run(["diff-tree", "-r", "--no-renames", "--name-only", "-z", target, tree],
+                               cwd=dst.checkout, env=env)
+            if incoming.code or incoming.err:
+                return False
+
+            def parents(paths):
+                return {path[:i] for path in paths for i, char in enumerate(path) if char == "/"}
+
+            changed = set(incoming.out.split("\0"))
+            return not (local & (changed | parents(changed)) or changed & parents(local))
+
+        if ff and not safe_update(source):
+            return answer("HELD_BACK", "destination contains files that would be overwritten")
         if not ff:
             if not args.merge:
                 return answer("HELD_BACK", "branches diverged, review and use --merge")
@@ -40,9 +61,12 @@ def do_sync(args: Any, report: Report) -> None:
             # merge-tree writes new objects even for a conflict. Keep the preview
             # out of the shared store, including during a close-out/dry run.
             with tempfile.TemporaryDirectory() as objects:
+                env = {"GIT_OBJECT_DIRECTORY": objects,
+                       "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(common / "objects")}
                 check = git.run(["merge-tree", "--write-tree", target, source], cwd=dst.checkout,
-                                env={"GIT_OBJECT_DIRECTORY": objects,
-                                     "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(common / "objects")})
+                                env=env)
+                if not check.code and not safe_update(check.out.splitlines()[0], env):
+                    return answer("HELD_BACK", "destination contains files that would be overwritten")
             if check.code not in (0, 1):
                 raise refuse(WtaCase.GIT_QUERY_FAILED, args.checkout, check.err[:400], checkout=args.checkout)
             if check.code:

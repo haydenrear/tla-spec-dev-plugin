@@ -83,6 +83,31 @@ def hierarchy(remote):
     check(store.exists() and not wta("list", "--store", store)["result"]["records"], "empty shared store retained")
 
 
+def collision(remote):
+    store = remote.parent / "shared.git"
+    parent, child = (remote.parent / name / "unit" for name in ("parent", "child"))
+    for unit in (parent, child):
+        start = ["--shared", "--url", remote] if unit == parent else ["--parent-checkout", parent]
+        wta("add", "--store", store, "--home", unit.parent, "--home-id", unit.parent.name,
+            "--path", unit, *start)
+    (store / "info").mkdir(exist_ok=True)
+    (store / "info/exclude").write_text("private\n")
+    (parent / "private").write_text("local only")
+    (child / "private").write_text("incoming")
+    git(child, "add", "-f", "private")
+    git(child, "commit", "-qm", "track private")
+    for mode in ("fast-forward", "merge"):
+        if mode == "merge":
+            git(parent, "commit", "--allow-empty", "-qm", "diverge")
+        before = git(parent, "rev-parse", "HEAD")
+        for extra in (["--check"], []):
+            answer = wta("sync", "--source", child, "--checkout", parent, "--merge", *extra)
+            check(answer["result"]["status"] == "HELD_BACK" and
+                  git(parent, "rev-parse", "HEAD") == before and
+                  (parent / "private").read_text() == "local only",
+                  f"{mode} {'preview' if extra else 'act'} preserves ignored data")
+
+
 def deletion(remote):
     main, side = remote.parent / "primary", remote.parent / "side"
     git(remote.parent, "clone", "-q", remote, main)
@@ -105,9 +130,10 @@ def deletion(remote):
     git(a, "commit", "--allow-empty", "-qm", "reflog only")
     sha = git(a, "rev-parse", "HEAD")
     git(a, "reset", "--hard", "HEAD^")
+    git(store, "reflog", "delete", "refs/heads/home/A/main@{1}")
     apply("remove", "--checkout", a)
     release = wta("release", "--store", store, "--home-id", "A")["result"]
-    check(sha in json.dumps(release["delete"]["branches"]), "R2I-E5 release names reflog-only commit")
+    check(sha in json.dumps(release["delete"]["branches"]), "R2I-E5 release names commit retained only on the old side of a reflog entry")
 
 
 def skill_manager(remote):
@@ -180,4 +206,4 @@ if __name__ == "__main__":
         git(root / "seed", "add", "a", "SKILL.md")
         git(root / "seed", "commit", "-qm", "base")
         git(root, "clone", "--bare", "-q", "seed", "remote.git")
-        {"hierarchy": hierarchy, "deletion": deletion, "cli": skill_manager}[sys.argv[1]](root / "remote.git")
+        {"collision": collision, "hierarchy": hierarchy, "deletion": deletion, "cli": skill_manager}[sys.argv[1]](root / "remote.git")

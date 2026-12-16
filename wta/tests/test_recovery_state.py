@@ -147,3 +147,20 @@ def test_unreadable_reflog_refuses_even_if_git_silently_skips_it(w: W, branch_on
     finally:
         log.chmod(0o600)
     assert sha in str(announce(argv)["result"])
+
+
+@pytest.mark.parametrize("verb", ["remove", "release"])
+def test_interrupted_root_rechecks_remaining_bytes(w, verb):
+    repo = clone(w, w.tmp / "main") if verb == "remove" else w.checkout("A")
+    args = [verb, "--checkout", str(repo)]
+    plan = announce(args)
+    killed = wta_subprocess([*args, "--yes", "--plan", plan["result"]["plan"]],
+                            env={"WTA_TEST_KILL_AFTER_RENAME": "0"})
+    assert killed.returncode == -9
+    remaining = repo if repo.exists() else next(repo.parent.glob(f".{repo.name}.wta-deleting-*"))
+    retry = announce(args)
+    (remaining / "new").write_text("created after retry")
+    assert_refused(act(args, retry), "WTA-PLAN-CHANGED")
+    assert (remaining / "new").read_text() == "created after retry"
+    assert act(args, announce(args))["outcome"] == "ok"
+    assert not remaining.exists()
