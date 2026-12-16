@@ -193,14 +193,24 @@ def test_a_second_load_in_one_session_prints_nothing(two_homes):
     assert [line.rsplit(" ", 1)[1] for line in lines] == ["status-injected", "duplicate-suppressed"]
 
 
-def test_two_loads_started_together_report_once(two_homes):
+def test_two_loads_started_together_report_once(two_homes, tmp_path):
     env = {"PATH": two_homes["path"], "SKT_PYTHON": sys.executable,
            "CLAUDE_PLUGIN_ROOT": str(PLUGIN_ROOT), **two_homes["env"]}
     payload = json.dumps({"session_id": "sess-race", "source": "startup"})
-    procs = [subprocess.Popen(["bash", str(HOOKS / "skt-session-start.sh")], cwd=two_homes["repo"],
-                              env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-             for _ in range(4)]
-    outs = [p.communicate(payload, timeout=60)[0] for p in procs]
+    # The hook bounds its stdin read at one second. Sequential communicate()
+    # can leave later hooks without an ID while the first prints its report.
+    # Give every process its own ready input before waiting for any of them.
+    request = tmp_path / "session.json"
+    request.write_text(payload)
+    procs = []
+    for _ in range(4):
+        with request.open() as stream:
+            procs.append(subprocess.Popen(["bash", str(HOOKS / "skt-session-start.sh")],
+                                          cwd=two_homes["repo"], env=env, stdin=stream,
+                                          stdout=subprocess.PIPE, text=True))
+    outs = [p.communicate(timeout=60)[0] for p in procs]
+    log = (two_homes["inner"] / "logs/skt/hook.log").read_text()
+    assert log.count("session=sess-race ") == 4, log
     assert all(p.returncode == 0 for p in procs)
     assert sum(1 for out in outs if "skt status" in out) == 1
     assert sum(1 for out in outs if out == "") == 3

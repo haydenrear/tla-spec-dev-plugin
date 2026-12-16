@@ -1014,14 +1014,41 @@ EOF
 # carrying a SKILL.md, so a stray file or an empty leftover directory cannot
 # make an empty home look populated — which is the whole point of the count.
 home_skill_count() { skill_count "$STORE"; }
+# The installed member record supplies the manifest subpath. Walking every
+# SKILL.md under repos/ would also count examples and uninstalled units.
+home_skills() {
+  "$PY" - "$1" <<'PY_SKILLS'
+import json, sys
+from pathlib import Path
+
+home = Path(sys.argv[1])
+for skill in sorted((home / "skills").glob("*/SKILL.md")):
+    if skill.is_file():
+        print(skill.parent.name)
+for record in sorted((home / "installed").glob("*/*.json")):
+    if record.name.endswith(".projections.json"):
+        continue
+    try:
+        member = json.loads(record.read_text())
+        repo = record.parent.name
+        if not isinstance(member, dict) or member.get("unitKind") != "SKILL":
+            continue
+        if member.get("name") != f"{repo}/{record.stem}" or not isinstance(member.get("subpath"), str):
+            continue
+        owner = json.loads((home / "installed" / (repo + ".json")).read_text())
+        if not isinstance(owner, dict) or owner.get("unitKind") != "REPO":
+            continue
+        checkout = (home / "repos" / repo).resolve()
+        skill = (checkout / member["subpath"] / "SKILL.md").resolve()
+        if checkout in skill.parents and skill.is_file():
+            print(record.stem)
+    except (OSError, ValueError):
+        continue
+PY_SKILLS
+}
+
 skill_count() {
-  local d n=0
-  for d in "$1"/skills/*/; do
-    [ -d "$d" ] || continue
-    [ -f "$d/SKILL.md" ] || continue
-    n=$((n + 1))
-  done
-  printf '%s\n' "$n"
+  home_skills "$1" | awk 'NF {n++} END {print n+0}'
 }
 
 # Symlinks inside the home that do not resolve. `skill-manager home verify`
@@ -1595,10 +1622,8 @@ projection_dirs() {
 # per-checkout mechanism exists to close.
 unprojected_pairs() {
   local dir unit dest real
-  for unit in "$STORE"/skills/*/; do
-    [ -d "$unit" ] || continue
-    [ -f "$unit/SKILL.md" ] || continue
-    unit="$(basename "$unit")"
+  while IFS= read -r unit; do
+    [ -n "$unit" ] || continue
     while IFS= read -r dir; do
       [ -n "$dir" ] || continue
       dest="$dir/$unit"
@@ -1611,15 +1636,13 @@ unprojected_pairs() {
     done <<EOF
 $(projection_dirs)
 EOF
-  done
+  done < <(home_skills "$STORE")
 }
 
 projected_unit_count() {
   local unit dir ok n=0
-  for unit in "$STORE"/skills/*/; do
-    [ -d "$unit" ] || continue
-    [ -f "$unit/SKILL.md" ] || continue
-    unit="$(basename "$unit")"
+  while IFS= read -r unit; do
+    [ -n "$unit" ] || continue
     ok=1
     while IFS= read -r dir; do
       [ -n "$dir" ] || continue
@@ -1631,7 +1654,7 @@ projected_unit_count() {
 $(projection_dirs)
 EOF
     [ "$ok" = 1 ] && n=$((n + 1))
-  done
+  done < <(home_skills "$STORE")
   printf '%s\n' "$n"
 }
 
@@ -1661,7 +1684,7 @@ declared_projections() {
   # `os.environ[...]` lookup raises, the interpreter dies, `2>/dev/null` eats the
   # traceback and this function quietly returns nothing — a silent no-op that
   # looks exactly like "there were no records". Measured, and it cost a run.
-  command find "$STORE/installed" -maxdepth 1 -name '*.projections.json' -print0 2>/dev/null \
+  command find "$STORE/installed" -maxdepth 2 -name '*.projections.json' -print0 2>/dev/null \
     | xargs -0 "$PY" -c '
 import json, os, sys
 root = sys.argv[1].rstrip("/")

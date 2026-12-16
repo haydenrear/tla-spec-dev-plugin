@@ -1,0 +1,189 @@
+"""Real plugin wrapper, ticket scripts and pinned Moon in a disposable project."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+PLUGIN = Path(__file__).resolve().parents[2]
+REPO = "hello-mono-repo"
+
+
+def exercise(root, sm):
+    project = root / "acme"
+    ticket = root / "acme-MRC-7"
+    home = project / ".skill-manager"
+    carrier = home / "plugins/tla-spec-dev"
+    builds = root / "real-builds"
+    env = {k: v for k, v in os.environ.items() if not k.startswith(
+        ("GIT_", "SKILL_MANAGER_", "SKT_", "INTEGRATION_", "MOON_", "XDG_"))}
+    user = root / "user"
+    user.mkdir()
+    env.update(HOME=str(user), JAVA_TOOL_OPTIONS=f"-Duser.home={user}",
+               JBANG_DIR=os.environ.get("JBANG_DIR", str(Path.home() / ".jbang")),
+               JBANG_REPO=os.environ.get("JBANG_REPO", str(Path.home() / ".m2/repository")),
+               npm_config_cache=os.environ.get("npm_config_cache", str(Path.home() / ".npm")),
+               PATH=f"{sm}:{env['PATH']}", SKILL_MANAGER_SHARED_STORE=str(root / "shared"),
+               SKILL_MANAGER_INSTALL_DIR=str(sm),
+               CLAUDE_HOME=str(user / ".claude"), CLAUDE_CONFIG_DIR=str(user / ".claude"),
+               CODEX_HOME=str(user / ".codex"), GEMINI_HOME=str(user / ".gemini"),
+               GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="fixture", GIT_AUTHOR_EMAIL="test@example.org",
+               GIT_COMMITTER_NAME="fixture", GIT_COMMITTER_EMAIL="test@example.org",
+               MOON_TELEMETRY="false", MOON_BASE="HEAD", HELLO_MONO_BUILD_LOG=str(builds))
+
+    def run(*args, cwd=project, code=0, **extra):
+        print("+", *args, flush=True)
+        proc = subprocess.run(args, cwd=cwd, env={**env, **extra}, text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=240)
+        if proc.returncode != code:
+            raise RuntimeError(f"{args} exit {proc.returncode}\n{proc.stdout[-2500:]}\n{proc.stderr[-2500:]}")
+        return (proc.stdout + (proc.stderr if code else "")).strip()
+
+    def require(condition, label):
+        if not condition:
+            raise RuntimeError(label)
+        print("PASS", label, flush=True)
+
+    def init(path):
+        run("git", "init", "-qb", "main", cwd=path)
+        run("git", "add", ".", cwd=path)
+        run("git", "commit", "-qm", "fixture", cwd=path)
+
+    def select(path):
+        nonlocal home
+        home = path / ".skill-manager"
+        env["SKILL_MANAGER_HOME"] = str(home)
+        return home / "repos" / REPO
+
+    def show():
+        return json.loads(run(sm / "skill-manager", "repo", "show", REPO, "--json", cwd=home.parent))["build"]
+
+    project.mkdir()
+    (project / ".gitignore").write_text(".skill-manager/\n")
+    init(project)
+    seed = root / "seed"
+    shutil.copytree(sm / "examples" / REPO, seed, ignore=shutil.ignore_patterns(".git", "build", "cache"))
+    # Test this branch's actual grader rules inside the disposable workspace.
+    # This is a local control for the eval instrument, never a live agent score.
+    controls = seed / "controls"
+    (controls / "tests").mkdir(parents=True)
+    shutil.copy2(PLUGIN / "tests/test_mono_repo_eval_cases.py", controls / "tests")
+    for directory in ("mono-repo", "lib"):
+        shutil.copytree(PLUGIN / "evals" / directory, controls / "evals" / directory,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    workspace = seed / ".moon/workspace.yml"
+    workspace.write_text(workspace.read_text().replace("projects:\n", "projects:\n  controls: 'controls'\n"))
+    (controls / "moon.yml").write_text("""language: 'bash'
+tasks:
+  verify:
+    command: 'sh verify.sh'
+    inputs:
+      - 'tests/**/*'
+      - 'evals/**/*'
+      - 'verify.sh'
+    outputs:
+      - 'report'
+""")
+    (controls / "verify.sh").write_text("""set -eu
+mkdir -p report
+"$EVAL_PYTHON" -B -m pytest -p no:cacheprovider -q tests > report/controls.txt || {
+    cat report/controls.txt
+    exit 1
+}
+""")
+    # Moon owns the output. Skill Manager also needs the cache declaration
+    # so close-out can distinguish it from ignored operator work.
+    with (seed / "skill-manager-repo.toml").open("a") as manifest:
+        manifest.write('\n[[cache.dir]]\nname = "grader-report"\npath = "controls/report"\n')
+    env["EVAL_PYTHON"] = sys.executable
+    with (seed / ".gitignore").open("a") as ignore:
+        ignore.write("\ncontrols/report/\n")
+    init(seed)
+    bare = root / f"{REPO}.git"
+    run("git", "clone", "--bare", "-q", seed, bare)
+    checkout = select(project)
+    home.mkdir()
+    node = Path(os.environ.get("MRC_NODE_CACHE", Path.home() / ".skill-manager/pm/node"))
+    if (node / "current/bin/node").is_file():
+        shutil.copytree(node, home / "pm/node", symlinks=True)
+    cli = sm / "skill-manager"
+    run(cli, "install", f"git+file://{bare}", "--yes")
+    run(cli, "repo", "provision", REPO)
+    run(cli, "home", "shims", "--home", home)
+    for skill in ("skt", "git-issue-workflow", "git-integration-repo"):
+        shutil.copytree(PLUGIN / "skills" / skill, carrier / "skills" / skill,
+                        ignore=shutil.ignore_patterns(".venv", ".git", "__pycache__", ".pytest_cache"))
+    run("bash", PLUGIN / "skill-scripts/install-skt.sh", SKILL_DIR=str(carrier),
+        SKILL_MANAGER_BIN_DIR=str(home / "bin/cli"), SKILL_MANAGER_CACHE_DIR=str(home / "cache"))
+    skt = home / "bin/cli/skt"
+    require(REPO in run(skt, "status"), "project status names installed mono-repo")
+    run(skt, "moon", "run", "cli:build", cwd=checkout)
+    output = Path("cli/build/hello-mono")
+    first = show()
+    require((checkout / output).is_file() and builds.read_text().splitlines() == ["built cli"], "one cold build")
+    report = Path("controls/report/controls.txt")
+    run(skt, "moon", "run", "controls:verify", cwd=checkout)
+    require("passed" in (checkout / report).read_text(), "plugin eval grader controls passed through Moon")
+    run(skt, "ticket", "new", "MRC-7")
+    child = select(ticket)
+    require((child / ".git").is_file() and not (child / output).exists(), "ticket has a clean linked checkout")
+    require((home / "bin/cli/skt").is_file(), "ticket owns its skt wrapper")
+    skt = home / "bin/cli/skt"
+    require(REPO in run(skt, "status", cwd=ticket), "ticket status lists the repository")
+    for agent in (".claude", ".codex", ".gemini"):
+        link = ticket / agent / "skills/hello-mono-skill"
+        require(link.resolve() == child / "skills/hello-mono-skill", f"{agent} loads the ticket member")
+    if not (home / "pm/node/current/bin/node").is_file() and (node / "current/bin/node").is_file():
+        shutil.copytree(node, home / "pm/node", symlinks=True, dirs_exist_ok=True)
+    run(home / "bin/cli/skill-manager", "repo", "provision", REPO, cwd=ticket)
+    run(skt, "moon", "run", "cli:build", cwd=child)
+    second = show()
+    def build_result(build, expected):
+        events = [json.loads(line) for line in Path(build["run_log"]).read_text().splitlines()]
+        event = next(e for e in reversed(events) if e["args"] == ["run", "cli:build"])
+        target, = [t for t in event["targets"] if t["target"] == "cli:build"]
+        require(event["runner_version"] == "2.6.8" and event["door"] == "skt moon"
+                and target["cache"] == expected and target["hash"], f"Moon 2.6.8 recorded {expected}")
+        return target["hash"]
+
+    original = build_result(first, "miss")
+    require(build_result(second, "hit") == original, "ticket hit uses the cold build hash")
+    require(first["cache"]["store"] == second["cache"]["store"] and first["run_log"] != second["run_log"],
+            "distinct logs and one shared output store")
+    require((child / output).read_bytes() == (checkout / output).read_bytes()
+            and len(builds.read_text().splitlines()) == 1, "ticket restores output without rebuilding")
+    require(not (child / report).exists(), "ticket starts without a grader report")
+    run(skt, "moon", "run", "controls:verify", cwd=child)
+    event = json.loads(Path(second["run_log"]).read_text().splitlines()[-1])
+    require(any(t["target"] == "controls:verify" and t["cache"] == "hit" for t in event["targets"])
+            and (child / report).read_bytes() == (checkout / report).read_bytes(),
+            "ticket restores the plugin grader report from the Moon cache")
+    run(skt, "moon", "run", "workflows:smoke", cwd=child)
+    source = child / "cli/hello_mono/__init__.py"
+    before = source.read_bytes()
+    source.write_text(source.read_text() + "\n# changed in ticket\n")
+    run(skt, "moon", "run", "cli:build", cwd=child)
+    require(len(builds.read_text().splitlines()) == 2 and source.read_bytes() != (checkout / source.relative_to(child)).read_bytes(),
+            "ticket input change rebuilds once and leaves parent unchanged")
+
+    require(build_result(second, "miss") != original, "changed input has a new task hash")
+    select(project)
+    skt = home / "bin/cli/skt"
+    refusal = run(skt, "ticket", "close", "MRC-7", "--dry-run", code=4)
+    require("close refused" in refusal and "repo publish" in refusal and REPO in refusal
+            and "--force" not in refusal and source.read_bytes() != before,
+            "dirty ticket retains edits and offers the repository remedy")
+    source.write_bytes(before)
+    run(skt, "ticket", "close", "MRC-7", "--dry-run")
+    run(skt, "ticket", "close", "MRC-7")
+    require(not ticket.exists() and str(child) not in run("git", "worktree", "list", "--porcelain", cwd=checkout),
+            "clean close removes ticket and linked registration")
+    run("git", "rev-parse", "--verify", "refs/heads/feature/MRC-7")
+    print("PASS ticket branch retained")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        exercise(Path(tmp).resolve(), Path(os.environ["MRC_SKILL_MANAGER_ROOT"]).resolve())

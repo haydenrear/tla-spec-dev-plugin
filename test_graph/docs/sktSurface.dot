@@ -1,0 +1,17 @@
+digraph "sktSurface" {
+  rankdir=LR;
+  node [shape=box,fontname="Courier"];
+  "skt.wrapper-installed" [label="skt.wrapper-installed\n(testbed, uv)"];
+  "skt.status-tiers" [label="skt.status-tiers\n(assertion, uv)"];
+  "skt.workflow-agents" [label="skt.workflow-agents\n(assertion, uv)"];
+  "skt.closeout" [label="skt.closeout\n(assertion, uv)"];
+  "skt.check-cached-costs-one-read" [label="skt.check-cached-costs-one-read\n(assertion, uv)"];
+  "skt.hook-contract" [label="skt.hook-contract\n(assertion, uv)"];
+  "skt.ticket-roundtrip" [label="skt.ticket-roundtrip\n(assertion, uv)"];
+  "skt.wrapper-installed" -> "skt.status-tiers";
+  "skt.wrapper-installed" -> "skt.workflow-agents";
+  "skt.wrapper-installed" -> "skt.closeout";
+  "skt.wrapper-installed" -> "skt.check-cached-costs-one-read";
+  "skt.wrapper-installed" -> "skt.hook-contract";
+  "skt.wrapper-installed" -> "skt.ticket-roundtrip";
+}

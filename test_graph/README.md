@@ -10,13 +10,47 @@ python3 test_graph/run-graphs.py          # materialise bindings, run all three 
 python3 test_graph/run-graphs.py --list   # classification only; runs nothing
 ```
 
-Five graphs are registered. Three run by default — `specWorkflow`,
-`cliWorkflow`, `effectProviderExamples` — and two are opt-in, `sktSurface` and
-`sktHooks`, because their pinned-interpreter matrix may download CPython through
+Six graphs are registered. Three run by default — `specWorkflow`,
+`cliWorkflow`, `effectProviderExamples` — and three are opt-in, `sktSurface`,
+`sktHooks` and `sktMonorepo`, because their pinned-interpreter matrix may download CPython through
 uv (`net:external`). None is dead, and `--list` prints each classification and
 its reason rather than leaving it to be inferred. Verdicts are read from
 each run's own `summary.json`; a graph with no fresh report is UNDECIDED, not
 green. The command always exits 0: it reports, it does not gate.
+
+## Test skt against a Skill Manager checkout
+
+Set `MRC_SKILL_MANAGER_ROOT` to the absolute path of a Skill Manager checkout
+that includes `wta/`, `examples/hello-mono-repo` and the JBang launcher. Use
+the plugin worktree's graph provider as described below.
+
+```bash
+export MRC_SKILL_MANAGER_ROOT=/absolute/path/to/skill-manager
+python3 test_graph/run-graphs.py --only sktMonorepo
+```
+
+Read the final verdict and the node logs. Missing prerequisites fail the graph.
+It needs Git, uv, a JDK, JBang and the dependencies of the pinned Moon
+runner. With warm caches, `JBANG_OFFLINE=true`, `UV_OFFLINE=1` and
+`npm_config_offline=true` allow a disconnected run. The fixture copies a
+bundled Node distribution from `MRC_NODE_CACHE` (default
+`~/.skill-manager/pm/node`) when available. Otherwise provisioning may
+download it.
+
+* `skt.wta-deletion` runs the plugin installer’s wrappers against the selected
+  WTA. An outside checkout changes a submodule index. The wrapper must show
+  the loss, reject stale confirmation and leave the staged bytes intact.
+* `skt.moon-ticket` installs the example from a local Git remote and stages
+  the three workflow skills with the plugin's wrapper installer. It runs
+  `skt ticket new` with home creation enabled. It checks each agent projection,
+  provisions the runner per home, compares Moon hashes and build counts,
+  exercises the smoke workflow, then checks dirty refusal and clean retirement.
+  The temporary Moon workspace also runs the plugin's mono-repo eval grader
+  controls and restores their report in the ticket. These are deterministic
+  controls. Live agent scores come from `evals/run.sh`.
+
+The graph creates a new temporary project and output store on every run.
+No existing worktree or installed unit is a deletion target.
 
 ## Running a graph directly
 

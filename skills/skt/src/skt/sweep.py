@@ -1063,6 +1063,15 @@ def _render_blockers(payload: dict) -> tuple[str, ...]:
         if remedy:
             line += f"\n    run: {remedy}"
         out.append(line)
+    for repo in payload.get("repos") or []:
+        if not isinstance(repo, dict) or not repo.get("blocked"):
+            continue
+        line = f"{repo.get('repo', '?')} (mono-repo)"
+        if repo.get("detail"):
+            line += f" — {repo['detail']}"
+        if repo.get("remedy"):
+            line += f"\n    run: {repo['remedy']}"
+        out.append(line)
     # MRC-23 (skill-manager #508): a cache tree holding a hand edit is a
     # blocker of its own (`trees`), not a unit. Rendered the same way, so a
     # refusal over one names the path and the CLI's remedy, verbatim.

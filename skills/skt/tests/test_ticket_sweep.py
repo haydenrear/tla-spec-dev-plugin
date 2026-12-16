@@ -1240,3 +1240,17 @@ def test_a_dry_run_measures_nothing(tmp_path):
     _reporting_cli(repo["home"], {"schema": "cache-report/v1", "home_totals": {}})
     sweep_mod.sweep(start=repo["root"], yes=False)
     assert not repo["log"].exists() or "cache report" not in repo["log"].read_text()
+
+
+def test_sweep_preserves_mono_repo_blocker_and_remedy(tmp_path, capsys):
+    verdict = json.dumps({"safe": False, "repos": [
+        {"repo": "unrelated", "blocked": False},
+        {"repo": "demo", "blocked": True, "detail": "edited source",
+         "remedy": "skill-manager repo publish demo --ticket T-13"},
+    ]})
+    repo = epic_repo(tmp_path, verdict=verdict, exit_code=1)
+    path = add_worktree(repo, "T-13")
+    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 0
+    out = capsys.readouterr().out
+    assert "demo (mono-repo)" in out and "edited source" in out and "unrelated" not in out
+    assert "skill-manager repo publish demo --ticket T-13" in out and path.is_dir()

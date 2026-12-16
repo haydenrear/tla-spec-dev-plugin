@@ -91,6 +91,7 @@ RUN: dict[str, str] = {
 # dropped -- the reason below is printed on every run, which is what keeps
 # "did not run" distinguishable from "is not run here" (SI-13's rule).
 OPT_IN: dict[str, str] = {
+    "sktMonorepo": "set MRC_SKILL_MANAGER_ROOT to the engine checkout, then run --only sktMonorepo",
     "sktSurface": (
         "provisions a pinned CPython 3.11/3.13 matrix through uv "
         "(net:external) to execute install-skt.sh, the wrapper it writes, the "

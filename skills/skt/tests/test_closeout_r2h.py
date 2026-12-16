@@ -510,3 +510,14 @@ def test_r2i_unknown_state_and_staged_changes_are_alarms():
     result["delete"]["worktrees"] = [{"path": "/gone", "state": "missing", "staged": 2}]
     ann = wta.announcement_of(result, required=True)
     assert "2 STAGED" in wta.deletion_rows(ann)[0]["what"]
+
+
+def test_home_rehearsal_records_mono_repo_and_tree_remedies():
+    doc = {"blockers": [], "repos": [{"repo": "clean", "blocked": False},
+                                    {"repo": "edited", "blocked": True, "remedy": "publish or commit"}],
+           "trees": [{"path": "cache/data", "reason": "edited", "remedy": "copy it out"}]}
+    rows = closeout.home_blockers(json.dumps(doc))
+    assert [(r["unit"], r["remedy"]) for r in rows] == [
+        ("edited", "publish or commit"), ("cache/data", "copy it out")]
+    doc["repos"][1].pop("blocked")
+    assert closeout.home_blockers(json.dumps(doc)) is None

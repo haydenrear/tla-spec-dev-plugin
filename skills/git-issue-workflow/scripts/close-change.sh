@@ -552,6 +552,12 @@ for b in v.get("blockers", []):
     for c in b.get("conflicts", []):
         print("      conflict  %s" % c)
     print("      run: %s" % b["remedy"])
+for repo in v.get("repos", []):
+    if repo.get("blocked"):
+        print("")
+        print("  BLOCKED  %s (mono-repo) - %s" % (repo["repo"], repo.get("detail", "")))
+        if repo.get("remedy"):
+            print("      run: %s" % repo["remedy"])
 for t in v.get("trees", []):
     print("")
     print("  BLOCKED  %s (edited cache tree) - %s" % (t.get("path", "?"), t.get("reason", "")))
@@ -561,7 +567,7 @@ for t in v.get("trees", []):
 
     if [ "$rc" != 0 ]; then
       FIRST_REMEDY="$(printf '%s\n' "$RENDERED" | command sed -n 's/^      run: //p' | command sed -n 1p)"
-      REFUSE_FIX="${FIRST_REMEDY:-$0 $TARGET --force}"
+      REFUSE_FIX="${FIRST_REMEDY:-$CLI home close-out --home $STORE --into $INTO}"
       # Only reachable with --force; refuse() exits otherwise. Do NOT fall
       # through to the "clean" line below — saying "clean" one line after
       # "DISCARDED" is how a forced teardown gets remembered as a safe one.

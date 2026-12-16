@@ -788,6 +788,21 @@ def home_blockers(stdout: str) -> list[dict] | None:
             return None
         out.append({"unit": str(b.get("unit") or b.get("name") or "?"),
                     **{k: str(b[k]) for k in ("status", "detail", "remedy") if b.get(k)}})
+    for key, name, status in (("repos", "repo", "mono-repo"), ("trees", "path", "edited cache tree")):
+        rows = doc.get(key, [])
+        if not isinstance(rows, list):
+            return None
+        for row in rows:
+            if not isinstance(row, dict) or not row.get(name):
+                return None
+            if key == "repos":
+                if not isinstance(row.get("blocked"), bool):
+                    return None
+                if not row["blocked"]:
+                    continue
+            out.append({"unit": str(row[name]), "status": status,
+                        "detail": str(row.get("detail") or row.get("reason") or ""),
+                        "remedy": str(row.get("remedy") or "")})
     return out
 
 

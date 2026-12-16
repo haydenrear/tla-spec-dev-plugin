@@ -155,6 +155,11 @@ skt moon run ~:build                  # the task of the project you are standing
 skt moon --repo <repo> run cli:build  # from anywhere else
 ```
 
+The runner belongs to each home. If a new ticket reports an unprovisioned
+runner, run `skill-manager repo provision <repo> --home <ticket-home>` as
+shown in the refusal. Check `repo show <repo> --json` for the store and
+`build.run_log`. A matching hash and a hit in the ticket log confirm reuse.
+
 Everything after `skt moon` is moon's own command line. What skt adds is the
 pinned executable, the output-store settings skill-manager derived from the
 cache description, the `[build] wrap` prefix, and one JSON line per run in the
@@ -162,9 +167,9 @@ log `repo show --json` names (`build.run_log`). Do not call a bare `moon`: it
 is whichever version is on `PATH`, and without those settings a worktree keeps
 a store of its own and rebuilds what another checkout already built.
 
-- **A second worktree does not rebuild.** With the store `shared` (the
-  default), a target built in any checkout of the repository is restored in
-  the others in milliseconds. `cache hit` in the log line is that.
+- **A second worktree can restore outputs.** With the store `shared` (the
+  default), Moon can restore a cached target when the inputs and task hash
+  match. A changed declared input can cause a new build.
 - **Freshness is moon's answer.** skill-manager hashes nothing. `repo show`
   reports the last run's input hash and whether it was a hit; to learn whether
   the inputs moved since, run the target. A hit costs nothing.

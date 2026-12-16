@@ -251,7 +251,11 @@ here (wta's listing)`. The comparison uses local tracking refs for configured re
 whose own state (`tip`, `changes`, `staged`, `untracked`, `unpushed`, `status`, `diff`, `index`)
 is printed under the set, and each deleted store in `result.store_states`, with
 every outside worktree that loses it (`!! USED BY <path> …: it loses its
-store`). The receipt includes the index hash and staged change count for outside users when available. From a wta before MRC-58, which sends no count, skt asks git itself
+store`). The receipt includes the index hash and staged change count for outside users when available.
+A `SUBMODULE` warning names the Git directory, staged count and index hash
+for a submodule whose index would disappear with its parent. Save those
+staged edits before reviewing a fresh plan, even when every commit is backed up.
+From a wta before MRC-58, which sends no count, skt asks git itself
 (`rev-list <tip> --not --remotes` over the listed refs) and says "skt's check".
 skt never says "clean" or "nothing unpushed" from HEAD alone (R2H-C1). `skt status` never cuts a row that carries `!!` and never says
 "nothing uncommitted and nothing unpushed" beside one (R2H-C3). The only

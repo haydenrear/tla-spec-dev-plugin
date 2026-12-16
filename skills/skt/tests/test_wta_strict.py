@@ -483,3 +483,15 @@ def test_mrc51_a_kept_entry_of_the_wrong_type_is_unreadable(bad):
     result["kept"] = [dict({"store": "", "ref": "/h", "sha": None, "kind": "directory", "why": "w"}, **bad)]
     with pytest.raises(wta_mod._Unreadable):
         wta_mod.announcement_of(result, required=True)
+
+
+def test_submodule_index_alarm_does_not_depend_on_local_commits():
+    row = {"gitdir": "/repo/.git/modules/example", "staged": 1, "index": "ab" * 32}
+    src = {"only_here_count": 0, "only_here": [], "only_here_from": [], "module_indexes": [row]}
+    alarm = wta_mod.only_here_alarm(wta_mod.only_here_fields(src, "store"))
+    assert row["gitdir"] in alarm and row["index"] in alarm and "1 STAGED" in alarm
+    row["staged"] = 0
+    assert wta_mod.only_here_alarm(wta_mod.only_here_fields(src, "store")) is None
+    for invalid in (None, {}, [None], [{}], [{**row, "staged": True}], [{**row, "index": ""}]):
+        with pytest.raises(wta_mod._Unreadable):
+            wta_mod.only_here_fields({**src, "module_indexes": invalid}, "store")

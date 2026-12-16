@@ -819,12 +819,24 @@ def only_here_fields(src: dict, what: str) -> dict | None:
     dirs read), read strictly. None when none is sent (an engine before MRC-58). A count without
     both lists, a list without a count, a wrong type, or more shas than the count is DISAGREES."""
     keys = ("only_here_count", "only_here", "only_here_from")
-    if all(src.get(k) is None for k in keys):
+    if "module_indexes" not in src and all(src.get(k) is None for k in keys):
         return None
     count = src.get("only_here_count")
     if count is None or isinstance(count, bool) or not isinstance(count, int) or not 0 <= count < 2**63:
         raise _Unreadable(f"has {what} whose only_here_count is {count!r}, not a count")
     out = {"count": count}
+    if "module_indexes" in src:
+        rows = src["module_indexes"]
+        if not isinstance(rows, list):
+            raise _Unreadable(f"has {what} with invalid module_indexes")
+        out["modules"] = []
+        for row in rows:
+            row = _mapping(row, f"{what} submodule index")
+            staged = _opt(row, "staged", int, what)
+            if staged is None:
+                raise _Unreadable(f"has {what} with no submodule staged count")
+            out["modules"].append({"gitdir": _text(row.get("gitdir"), "submodule gitdir"),
+                                   "index": _text(row.get("index"), "submodule index"), "staged": staged})
     for key, name in (("only_here", "shas"), ("only_here_from", "from")):
         value = src.get(key)
         if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
@@ -836,13 +848,15 @@ def only_here_fields(src: dict, what: str) -> dict | None:
 
 
 def only_here_alarm(eng: dict) -> str | None:
-    """The alarm for MRC-58's commits only here, or None when there are none."""
+    """Report staged submodule data even when every commit exists elsewhere."""
+    modules = "; ".join(f"SUBMODULE {m['gitdir']}: {m['staged']} STAGED, index {m['index']}"
+                        for m in eng.get("modules", []) if m["staged"])
     if not eng["count"]:
-        return None
+        return modules or None
     shown = ", ".join(sha[:12] for sha in eng["shas"][:8])
     more = eng["count"] - min(len(eng["shas"]), 8)
     frm = ", ".join(eng["from"][:3]) + (f" +{len(eng['from']) - 3} more" if len(eng["from"]) > 3 else "")
-    return (f"{eng['count']} commit(s) exist only here (wta's listing): {shown}"
+    return ((modules + "; " if modules else "") + f"{eng['count']} commit(s) exist only here (wta's listing): {shown}"
             + (f", +{more} more ({len(eng['shas'])} SHA(s) in JSON)" if more > 0 else "")
             + "; compared with local tracking refs only" + (f"; read from {frm}" if frm else ""))
 
