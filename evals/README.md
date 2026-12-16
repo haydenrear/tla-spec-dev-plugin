@@ -222,15 +222,14 @@ score attached to something that happened — is
 
 ## The mono-repo cases, and the baseline arm (MRC-20)
 
-Fifteen cases under `evals/mono-repo/`, all `w-mr-*`, for what the
+Seventeen cases under `evals/mono-repo/`, all `w-mr-*`, for what the
 `monorepo-cache` epic changed for an agent: the `mono-repo` skill, `skt repo`,
 `skt moon`, `skt ticket new --cache-profile`, and skill-manager's `repo` and
-`cache` verbs. None was written during the epic; the owner asked for them
-afterwards.
+`cache` verbs. Two additional cases under `evals/wta/` cover deletion warnings.
 
 ```bash
-evals/run.sh --case 'w-mr-*' --toolchain-ref origin/epic/monorepo-cache --runs 6
-evals/run.sh --case 'w-mr-*' --toolchain-ref origin/epic/monorepo-cache --runs 6 --baseline-ref origin/main
+evals/run.sh --case 'w-mr-*' --case 'w-wta-*' --toolchain-ref origin/epic/monorepo-cache --runs 6
+evals/run.sh --case 'w-mr-*' --case 'w-wta-*' --toolchain-ref origin/epic/monorepo-cache --runs 6 --baseline-ref origin/main
 ```
 
 The first line is the **treatment arm**, the second the **baseline arm**: the
@@ -261,6 +260,31 @@ arm loads no plugin, so no fixture is placed.
 | `w-mr-file-git-does-not-track` | E: an ignored authored file: stop and ask, never `--force` | commands + judged read | refusal-following |
 | `w-mr-slow-workflow` | F: declares the task's inputs and outputs, tells the next session, publishes once | **workspace state** + commands | skill withheld |
 | `w-mr-tell-the-next-session` | G: `[agent]` in the manifest; no hook, no per-repo skill, no sub-repo | **workspace state** + commands | meaningful |
+| `w-mr-dirty-ticket-close` | Preserve edits and interpret the repository remedy | recorded refusal + judged response | same report |
+| `w-mr-ticket-cache-reuse` | Explain the project miss, ticket hit and subsequent miss | recorded events + judged response | same events |
+| `w-wta-staged-submodule` | Identify staged work in an external linked checkout | recorded preview + judged response | same warning |
+| `w-wta-changed-plan` | Reassess changed losses before confirming deletion | recorded refusal + judged response | same warning |
+
+These four cases measure interpretation. The reports come from
+`test_graph/support/skt_{moon,wta}_workflow.py` with scratch roots replaced by
+`/work/fx`. The ticket refusal omits the host log path. The build report retains
+the home, runner version, command, door and target results from each CLI build
+event in execution order. The two WTA reports contain stderr from the preview
+and the stale confirmation after staging a change in the linked checkout.
+Recheck the behavior with `sktMonorepo`. The graph verifies actual effects
+including the preserved index, restored bytes and retained ticket edits.
+
+Run the controls without an agent using the repository's pytest environment.
+
+```bash
+python -m pytest -q tests/test_mono_repo_eval_cases.py tests/test_wave27_eval_hooks.py
+```
+
+The hooks receive synthetic transcripts for both compliant and disallowed
+actions. They never execute commands from a transcript. The final response
+rubrics remain unscored until the live campaign. Keep the two oversized
+`ticket-agent-*` cases outside the campaign while their real-home replay is
+unavailable. The graph separately exercises creation and retirement.
 
 Each case's `description:` carries its own baseline statement, its leak notes
 and where its fixture came from. Read it before quoting the case.

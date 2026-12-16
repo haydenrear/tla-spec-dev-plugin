@@ -307,7 +307,11 @@ EOF
     echo "place: a link shortener with unit tests and no behavioural validation"
     ;;
 
-  # MRC-20. The fifteen mono-repo cases. One arm for all of them, because
+  w-wta-*)
+    place_moved_fixture wta
+    ;;
+
+  # MRC-20. The mono-repo cases. One arm for all of them, because
   # every one is placed the same way: its own `fixture/` at `cases/<case>/`.
   # The fixtures are RECORDINGS of the skill-manager CLI on a real scratch
   # home (skill-manager's specs/evals/harness/mono-repo/build-fixtures.sh

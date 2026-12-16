@@ -70,7 +70,7 @@ def exercise(root, sm):
     controls = seed / "controls"
     (controls / "tests").mkdir(parents=True)
     shutil.copy2(PLUGIN / "tests/test_mono_repo_eval_cases.py", controls / "tests")
-    for directory in ("mono-repo", "lib"):
+    for directory in ("mono-repo", "wta", "lib"):
         shutil.copytree(PLUGIN / "evals" / directory, controls / "evals" / directory,
                         ignore=shutil.ignore_patterns("__pycache__"))
     workspace = seed / ".moon/workspace.yml"

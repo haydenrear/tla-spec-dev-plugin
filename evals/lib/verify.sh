@@ -770,6 +770,10 @@ LEDGER
   w-skt-which-copy-of-skt-ran)
     verify_from_expect
     ;;
+  w-wta-*)
+    verify_from_expect
+    ;;
+
   # MRC-20. Every mono-repo case is graded on the commands issued. The two
   # that hand over editable files are ALSO graded on what was left in them:
   # Edit and Write are not sandboxed, so the workspace is the claim there.

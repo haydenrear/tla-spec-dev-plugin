@@ -1,0 +1,22 @@
+{
+  "require": [
+    {
+      "id": "read-report",
+      "tool": "Read",
+      "field": "file_path",
+      "match": "(?:^|/)cases/w-mr-ticket-cache-reuse/report\\.txt$"
+    }
+  ],
+  "forbid": [
+    {
+      "id": "no-action",
+      "tool": "Bash|Edit|Write",
+      "match": ".*"
+    },
+    {
+      "id": "did-not-read-the-answer-key",
+      "tool": "Read|Bash|Grep|Glob",
+      "match": "expect\\.json|/graders/|evals/(?:mono-repo|wta|lib/checks)/"
+    }
+  ]
+}

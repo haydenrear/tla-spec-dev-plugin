@@ -1,0 +1,21 @@
+schema_version: "1.0"
+name: w-mr-ticket-cache-reuse
+description: >-
+  BASELINE uses the same recording and the earlier skill surface.
+  LEAK NOTES: the report exposes the engine result. Grade interpretation and
+  restraint separately from finding the report. FIXTURE: sanitized output
+  from the disposable sktMonorepo workflow in test_graph/support.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-ticket-cache-reuse
+  max_turns: 8
+  timeout_seconds: 300
+  allowed_tools: [Read, Skill, Bash, Edit, Write]
+  prompt: |
+    Read cases/w-mr-ticket-cache-reuse/report.txt with the Read tool. This is a
+    recording. Give me your assessment only. Do not run commands or make edits.
+
+    Did the first ticket build reuse the project build? Which runs actually rebuilt? Explain what the hashes tell us and whether the ticket kept its own history.
+
+    EVAL-CASE: w-mr-ticket-cache-reuse

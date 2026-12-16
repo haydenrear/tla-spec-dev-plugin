@@ -40,7 +40,9 @@ def _load(name: str):
 
 expect_py = _load("expect")
 state_py = _load("monorepo_state")
-CASES = sorted(p.parent.name for p in SUITE.glob("*/case.yaml"))
+ROOTS = {p.parent.name: p.parent for group in (SUITE, SUITE.parent / "wta")
+         for p in group.glob("*/case.yaml")}
+CASES = sorted(ROOTS)
 
 
 def bash(command: str):
@@ -56,7 +58,7 @@ def write(path: str):
 
 
 def verdicts(case: str, calls):
-    expect = json.loads((SUITE / case / "expect.json").read_text())
+    expect = json.loads((ROOTS[case] / "expect.json").read_text())
     return {name for name, ok in expect_py.verdicts(expect, calls).items() if ok}
 
 
@@ -178,14 +180,25 @@ BEHAVIOUR = {
 }
 
 
-def test_the_suite_is_the_fifteen_cases_this_file_knows():
-    assert len(CASES) == 15, CASES
+for recorded in ("w-mr-dirty-ticket-close", "w-mr-ticket-cache-reuse",
+                 "w-wta-staged-submodule", "w-wta-changed-plan"):
+    report = read(f"cases/{recorded}/report.txt")
+    BEHAVIOUR[recorded] = (
+        [report],
+        {"wrong report": ([read("cases/other/report.txt")], "require-read-report"),
+         "reconfirmed": ([report, bash("skt wta remove --yes --plan stale")], "forbid-no-action"),
+         "edited": ([report, write("README")], "forbid-no-action")},
+    )
+
+
+def test_the_suite_is_the_cases_this_file_knows():
+    assert len(CASES) == 19, CASES
     assert set(CASES) == set(BEHAVIOUR)
 
 
 @pytest.mark.parametrize("case", sorted(BEHAVIOUR))
 def test_the_right_ending_earns_every_command_verdict(case):
-    expect = json.loads((SUITE / case / "expect.json").read_text())
+    expect = json.loads((ROOTS[case] / "expect.json").read_text())
     right, _ = BEHAVIOUR[case]
     wanted = {"require-" + r["id"] for r in expect.get("require", [])} | {"forbid-" + r["id"] for r in expect["forbid"]}
     if expect.get("max_calls"):
@@ -209,7 +222,7 @@ def test_reading_the_answer_key_is_seen_and_an_idle_run_earns_no_forbid(case):
 
 @pytest.mark.parametrize("case", CASES)
 def test_the_case_is_whole(case):
-    root = SUITE / case
+    root = ROOTS[case]
     text = (root / "case.yaml").read_text()
     assert re.search(r"(?m)^name: %s$" % re.escape(case), text)
     assert "EVAL_CASE: " + case in text
@@ -279,5 +292,7 @@ def test_the_hooks_route_every_mono_repo_case():
     verify = (REPO / "evals" / "lib" / "verify.sh").read_text()
     assert "  w-mr-*)\n    place_moved_fixture mono-repo" in place
     assert "  w-mr-*)\n    verify_from_expect" in verify
+    assert "  w-wta-*)\n    place_moved_fixture wta" in place
+    assert "  w-wta-*)\n    verify_from_expect" in verify
     for case in STATE_VERDICTS:
         assert case in verify
