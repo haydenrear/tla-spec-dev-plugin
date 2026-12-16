@@ -8,6 +8,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -154,11 +155,22 @@ public final class CodexPluginCopy {
                     if (!Files.isDirectory(dest, LinkOption.NOFOLLOW_LINKS) || !matches(file, dest)) return false;
                 } else if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
                         || !Files.isRegularFile(dest, LinkOption.NOFOLLOW_LINKS)
+                        || executable(file) != executable(dest)
                         || Files.mismatch(file, dest) != -1) return false;
             }
         }
         try (var entries = Files.list(copy)) {
             return entries.filter(p -> !p.getFileName().toString().equals(".git")).count() == expected;
+        }
+    }
+
+    private static boolean executable(Path file) throws IOException {
+        try {
+            // Git records the owner's execute bit, independent of this process's access.
+            return Files.getPosixFilePermissions(file, LinkOption.NOFOLLOW_LINKS)
+                    .contains(PosixFilePermission.OWNER_EXECUTE);
+        } catch (UnsupportedOperationException noPosix) {
+            return Files.isExecutable(file);
         }
     }
 
