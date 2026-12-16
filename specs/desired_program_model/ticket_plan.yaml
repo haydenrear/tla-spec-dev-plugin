@@ -3267,7 +3267,7 @@ tickets:
   - id: MRC-61
     title: "Render branch and index losses, resolve epic role by assignment, verify Codex copy by content"
     status: merged
-    merged: "local integration only (673b4466, a9d818ce, 35c86739, plugin 58a6f77a), no remote PR"
+    merged: "local integration only (673b4466, a9d818ce, 35c86739, plugin 58a6f77a + review 2b35291e), no remote PR"
     role: implementation
     schedule_revision: 18
     wave: 27
@@ -3288,7 +3288,7 @@ tickets:
 
   - id: MRC-34
     github_issue: https://github.com/haydenrear/skill-manager/issues/523
-    title: "Every unit in the root home is a worktree of the repo store: install, uninstall, sync and publish go through wta"
+    title: "Root units use WTA worktrees for install, uninstall, sync and publish"
     status: planned
     role: implementation
     schedule_revision: 18
@@ -3302,10 +3302,14 @@ tickets:
     objective: >
       Skills, plugins, doc-repos and harnesses from a git source are installed
       as a worktree of a store entry instead of a copy (CommitUnitsToStore,
-      Fetcher); a LOCAL_DIR unit is adopted into a local store entry. uninstall
-      is wta release; sync is fetch and checkout through wta, and the recorded
-      baseline is the store's published ref, never a local HEAD (MAN3-4);
-      publish pushes the home's branch. Existing homes are adopted on first use.
+      Fetcher). Import LOCAL_DIR content into a local store entry, preserving
+      the source. For existing clones, fetch all branches into separate store
+      refs, add a worktree alongside the clone, then announce deletion of the
+      original (announce-then-delete §7 Q3). Prove that dirty content left in
+      the original is visible before confirmation. No in-place adopt.
+      Uninstall uses wta release. Keep the existing sync Git operations inside
+      the worktree (§3), fetching into the shared store. The recorded baseline
+      is the published ref, never local HEAD (MAN3-4).
       REVISION 9 (owner, step-1 Q3): FIRST, on today's tip and before its own
       change, adds a git-backed unit to the agentic-cache fixture as a
       separate home row (earlier rows unchanged), makes unitsRow resolve each
@@ -3320,12 +3324,14 @@ tickets:
       1 on edits or unpushed work) are replaced by the announcement. publish
       pushes `home/<id>/<b>:skill/<T>-<u>` by refspec instead of switching (a
       branch is checked out in one worktree only). Close out DEF-MRC48-003
-      here: a close-out caller reports exactly wta's outcome.
+      here: report the actual outcome, including failed and interrupted
+      operations. An announcement never marks a home closed. Exercise mixed
+      versions before changing the legacy --into gate (R2J-24).
     slice: "Removes the copy path for git units and LiveInterpreter.removeFromStore's own delete."
     desired_actions: []
     implementation_scope: ["store/Fetcher", "effects/LiveInterpreter", "lifecycle/UnitSupersession", "effects/SyncGitHandler", "effects/SyncGitPin", "source/GitOps"]
     conflict_keys: {production: ["store/units"], tla: [], adapters: [], test_graph: ["agentic-cache/units-row"], workflow: []}
-    validation: {when: step, repository_unit: "jbang RunTests.java && uv run --project wta pytest wta/tests -q", graphs: ["smoke", "plugin-smoke", "onboard", "home-integrity"], evidence_root: results/epic-monorepo-cache/tickets/MRC-34/}
+    validation: {when: step, repository_unit: "jbang RunTests.java && uv run --project wta pytest wta/tests -q", graphs: ["agentic-cache", "smoke", "plugin-smoke", "onboard", "home-integrity"], evidence_root: results/epic-monorepo-cache/tickets/MRC-34/}
     goals:
       - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "uninstall/sync adapters: 0 violations", local_signal: "uv run --project wta pytest wta/tests/properties -q -k 'uninstall or sync'"}
       - {goal: GOAL-errors-are-cataloged-effects, contribution: direct, expected_effect: "unit lifecycle refusals are cases", local_signal: "jbang RunTests.java"}

@@ -460,3 +460,19 @@ offline_followup:
     effect: The computeq launcher failed its help probe. A partial installer venv without a lock record can block retirement.
     resolution: A disposable pip constraint selected SDK 1.45.3. No external dependency was modified. Unconstrained compatibility remains open.
     pinned_by: full Git installation mode in sktMonorepo
+
+migration_review:
+  - id: R2J-24
+    kind: product
+    origin: tla-spec-dev plugin legacy home close-out consumers
+    introduced_evidence: At 58a6f77a replaying the real WTA preview of an edited home through the sweep gate returned clean=true. The current Java gate still emits safe=false and exit 1 for that home.
+    effect: A mixed-version caller could remove a checkout after a successful preview without any confirmation.
+    resolution: Plugin 2b35291e checks the legacy verdict on sweep, shell close, rehearsal, drift and apply. Keep old clients in the transition tests for MRC-34.
+    pinned_by: test_ticket_sweep.py, test_ticket_lifecycle.py, test_closeout_worktree.py and the deferred w-wta-home-preview recording
+  - id: R2J-25
+    kind: plan
+    origin: MRC-34 objective retained pre-revision 13 adoption and sync wording
+    introduced_evidence: The objective called for first-use adoption and WTA fetch despite the owner decisions in announce-then-delete sections 3 and 7.
+    effect: An implementation could rely on unavailable verbs or overlook uncommitted data when moving branches.
+    resolution: Align MRC-34 with additive branch import, adjacent checkout, explicit deletion preview and existing Git sync. Include agentic-cache in validation.
+    pinned_by: review/step-2j/root_probe.py

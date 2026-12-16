@@ -49,7 +49,11 @@ findings:
   - id: DEF-MRC53-003
     found_at: "2026-12-14"
     severity: minor
-    disposition: deferred
+    disposition: >
+      Measured the preview in sktMonorepo run 20261216-223451 at plugin
+      2b35291e. The installed skt wrapper took 3.148 s for a disposable
+      project home with 17 CLI dependencies and 10,089 directories.
+      One observation only. Confirmation and its repeat walks remain unmeasured.
     owner: engine (wta/src/wta/plan.py), MRC-34 (first production caller)
     summary: >
       The nested-home walk descends into every checkout of the directory it removes (the rule

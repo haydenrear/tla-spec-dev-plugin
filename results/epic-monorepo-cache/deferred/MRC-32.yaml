@@ -23,7 +23,7 @@ findings:
       rsync wta/ (excluding .venv, __pycache__, .pytest_cache, tests) into "${STAGE}/share/"
       beside virtual-mcp-gateway, and add wta/ to the release trigger's path filter. Owner:
       the epic agent, before MRC-34 promotes.
-    disposition: recorded
+    disposition: "fixed by MRC-44 (#543), verified by release-tarball-smoke.sh at d48d7a60"
 
   - id: DEF-MRC32-002
     found_by: MRC-32 writing the version-pin test (WtaClientTest "pinned to this skill-manager's version")
@@ -42,4 +42,4 @@ findings:
     action: >
       add {"type":"toml","path":"wta/pyproject.toml","jsonpath":"$.project.version"} and the
       matching wta/uv.lock entry to extra-files. Owner: the epic agent.
-    disposition: recorded
+    disposition: "fixed by MRC-44 (#543), verified by release-tarball-smoke.sh at d48d7a60"

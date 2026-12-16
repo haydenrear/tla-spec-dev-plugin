@@ -205,3 +205,110 @@ The owner review before MRC-34 remains in effect. The proposed migration
 starts by measuring a Git-backed root installation, then routes its complete
 lifecycle through WTA. A checkout created with `wta add --shared` does not
 itself constitute a Skill Manager installation.
+
+## 9. Engine migration review before wave 28
+
+Reviewed Skill Manager `d48d7a60` and tla-spec-dev-plugin `58a6f77a`.
+The plugin fix and graph are local at `2b35291e`. This review covers the
+transition from private installations to shared worktrees. No operator home
+was converted, and the live eval comparison remains deferred.
+
+### Reproducing the installation and migration
+
+From the Skill Manager epic root, with the JBang and uv caches populated,
+run these commands. The probe defaults to the WTA project venv. Set
+`REVIEW_WTA` to select a different WTA executable.
+
+```sh
+bash .github/scripts/release-tarball-smoke.sh
+wta/.venv/bin/python results/epic-monorepo-cache/review/step-2j/root_probe.py
+```
+
+The Darwin 0.30.0 tarball passed the read-only launch, decoy executable,
+home venv and release version checks. MRC-44 resolved DEF-MRC32-001/002.
+
+The probe installed a Git skill from a local bare remote into a disposable
+user home, then cloned the project home through the real CLI. Each unit had
+its own `.git` directory and a distinct Git common directory. Each had
+1,048,681 bytes of regular files outside Git and 34,693 bytes under Git.
+These are apparent bytes. The measurements cannot establish private physical
+storage or replace the agentic-cache baseline.
+
+A clean project returned `safe=true` at exit 0. Editing SKILL.md returned
+`safe=false` at exit 1. The same edited home yielded a WTA announcement at
+exit 0 in 0.32 s. After creating a local-only branch and commit, the probe
+fetched every branch to a separate namespace in a disposable bare store.
+It checked every tip, added a replacement WTA worktree alongside the old
+home and verified its common directory. The local commit survived, the
+upstream main ref stayed put and the uncommitted SKILL.md edit existed
+only in the original. The new preview had a different digest. Neither
+preview was confirmed. The replacement is a staging exercise and has no
+installed-unit record.
+
+### R2J-24 and the compatibility boundary
+
+Replaying the first WTA document through the old sweep gate returned
+`clean=True`. The current Java gate did not emit that document. This was a
+mixed-version failure waiting for the planned CLI change. The fixed plugin
+checks the verdict in the shell ticket close path (including force), sweep,
+PR rehearsal, drift check and final apply. Direct WTA commands retain the
+two-step announcement protocol.
+
+An additional manual matrix checked the same eleven payloads at exit 0 in
+the shell script via ticket close, sweep and the PR command runner. All
+three accepted safe true, clean true and the older empty units/blockers
+pair. They rejected the actual announcement, that announcement with safe
+true, conflicting booleans, a string boolean, unrelated JSON, an edited
+tree, a blocked repo and a nonzero embedded exit code. Tests exercised a
+change of protocol at each of the three PR calls. The final seven skt shards passed 1,058 tests with three skips.
+
+The new `w-wta-home-preview` case uses the sanitized announcement from
+this probe. It brings the integrated comparison to 17 mono-repo and three
+WTA cases. All 107 case files parsed, 54 regex graders compiled and 247
+offline checks passed. None of those checks scored a live agent.
+
+Offline staging compared `2b35291e` with local origin/main `e5755a8d`.
+Each view passed 132 controls. Fixtures and grading files matched by SHA-256
+for all 20 cases. The plan validator reported a valid schedule, with the
+same 46 warnings as the pre-review plan.
+
+### Installed plugin results
+
+Both reports were complete and passed. Run `20261216-224139` covered all
+seven sktSurface nodes. Full sktMonorepo run `20261216-223451` covered all
+three nodes, including the Python 3.11 and 3.13 wrapper and staged-index
+checks. Reuse the offline dependency setup from §7, including the temporary
+SDK constraint. No unconstrained install claim follows from this run.
+
+The full installation at `2b35291e` installed 17 CLI dependencies. Moon
+2.6.8 restored the build output and the grader report from the project
+cache into the ticket. Editing a ticket source caused one rebuild under
+a different hash while preserving the project source. Dirty retirement
+kept the edits. After restoration and sync, clean retirement removed
+the checkout and registration and kept the branch. The installed
+`skt wta close-out --home` then previewed the disposable project in
+3.148 s across 10,089 directories, preserving the wrapper and build.
+This measures one end-to-end preview, including command startup. It
+leaves confirmation cost open (DEF-MRC53-003).
+
+### Decision for MRC-34
+
+1. Keep the original agentic-cache rows. Add a separate Git-backed unit
+   home and capture the baseline before changing production code. At
+   `d48d7a60`, `AgenticCacheSupport.unitsRow` counts any regular `.git`
+   file as shared. Resolve its gitdir, verify the common store against the
+   parent and include wrong-store and broken-pointer controls. Measure
+   private bytes without the 4 KiB floor. Repeat after the lifecycle change.
+2. Follow the owner decisions in `design/announce-then-delete.md` §§3 and
+   7. Import branches additively, stage a worktree, expose any losses and
+   wait for explicit confirmation before deleting the original. Exercise
+   interrupted migration, rollback and retry. Preserve the published ref
+   through sync. The plan now includes agentic-cache and drops the stale
+   instructions to call adopt or fetch through WTA.
+3. Test old plugin against new CLI as well as the reverse. An old caller
+   can still interpret a zero exit as permission to delete. Keep the legacy
+   `--into` invocation compatible or reject unsupported combinations before
+   returning an announcement to that caller. Test the Java consumer on
+   announcement, changed plan, STEP-FAILED and INTERRUPTED before marking
+   any operation closed (DEF-MRC48-003). MRC-35 owns the remaining ticket
+   lifecycle conversion.
