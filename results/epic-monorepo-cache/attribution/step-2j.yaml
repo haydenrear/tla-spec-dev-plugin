@@ -1,0 +1,221 @@
+epic: monorepo-cache
+reviewed_commits:
+- 6feb141e
+- 7aaeea31
+findings:
+- id: R2I-E1
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Announce
+  effect: confirmed deletion with changed history beyond the display limit
+  introduced_by: unresolved
+  evidence: ../review/step-2i/repros/engine/R2I-E1.sh
+  ticket: MRC-60
+  fix: hash every inside commit
+  pinned_by: test_nested_history_beyond_display_cap_changes_the_plan
+- id: R2I-E2
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Announce
+  effect: grafted parents hide commits
+  introduced_by: unresolved
+  evidence: ../review/step-2i/repros/engine/R2I-E2.sh
+  ticket: MRC-60
+  fix: disable legacy grafts during history traversal
+  pinned_by: test_grafts_and_unconfigured_tracking_refs_cannot_hide_commits
+- id: R2I-E3
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Announce
+  effect: an unconfigured remote hides local work
+  introduced_by: unresolved
+  evidence: ../review/step-2i/repros/engine/R2I-E3.sh
+  ticket: MRC-60
+  fix: count local tracking refs for configured remotes only
+  pinned_by: test_grafts_and_unconfigured_tracking_refs_cannot_hide_commits
+- id: R2I-E4
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Step
+  effect: index-only edit lost during apply
+  introduced_by: unresolved
+  evidence: ../review/step-2i/repros/engine/R2I-E4.sh
+  ticket: MRC-60
+  fix: recheck staged object identities before removal
+  pinned_by: test_directory_removal_detects_a_late_index_only_change
+- id: R2I-E5
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Announce
+  effect: branch-only release drops unnamed reflog commits
+  introduced_by: unresolved
+  evidence: ../review/step-2i/repros/engine/R2I-E5.sh
+  ticket: MRC-60
+  fix: include deleted branch history even without a checkout
+  pinned_by: worktree.homes.deletion
+- id: R2I-E6
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Announce
+  effect: missing gitlink target blocks retirement
+  introduced_by: unresolved
+  evidence: ../review/step-2i/repros/engine/R2I-E6.sh
+  ticket: MRC-60
+  fix: describe dangling gitfiles and preserve unknown states
+  pinned_by: test_missing_gitlink_is_announced_and_rechecked
+- id: R2I-E7
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Kill
+  effect: partial removal leaves an impossible retry
+  introduced_by: MRC-58
+  evidence: ../review/step-2i/repros/engine/R2I-E7.sh
+  ticket: MRC-60
+  fix: inventory incomplete leftovers on retry
+  pinned_by: test_killed_partial_removal_announces_remaining_state_and_retries
+- id: R2I-E8
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Announce
+  effect: a user file named wta.lock vanishes from the plan
+  introduced_by: unresolved
+  evidence: ../review/step-2i/repros/engine/R2I-E8.sh
+  ticket: MRC-60
+  fix: exclude only newly created engine locks
+  pinned_by: test_user_wta_lock_changes_the_plan
+- id: R2I-E9
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Act
+  effect: outside worktree loses staged contents
+  introduced_by: unresolved
+  evidence: ../review/step-2i/repros/engine/R2I-E9.sh
+  ticket: MRC-60
+  fix: bind each affected user index to confirmation
+  pinned_by: worktree.homes.deletion
+- id: R2I-E10
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Announce
+  effect: unreadable reflog silently skipped
+  introduced_by: unresolved
+  evidence: ../review/step-2i/repros/engine/R2I-E10.sh
+  ticket: MRC-60
+  fix: refuse incomplete inventories
+  pinned_by: test_unreadable_reflog_refuses_even_if_git_silently_skips_it
+- id: R2I-C1
+  repo: tla-spec-dev-plugin
+  kind: product
+  channel: independent-review
+  origin: client
+  anchor: UNMODELED
+  effect: branch with no upstream shown as published
+  introduced_by: unresolved
+  evidence: ../review/step-2i/repros/clients/R2I-C1.sh
+  ticket: MRC-61
+  fix: explicitly report missing upstream
+  pinned_by: test_r2i_missing_upstream_is_never_claimed_current
+- id: R2I-C2
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: client
+  anchor: UNMODELED
+  effect: integer overflow silences alarm
+  introduced_by: unresolved
+  evidence: ../review/step-2i/repros/clients/R2I-C2.sh
+  ticket: MRC-61
+  fix: reject unrepresentable counts
+  pinned_by: WtaR2hTest
+- id: R2I-C3
+  repo: both
+  kind: product
+  channel: independent-review
+  origin: client
+  anchor: UNMODELED
+  effect: truncation directs readers to missing JSON entries
+  introduced_by: unresolved
+  evidence: ../review/step-2i/repros/clients/R2I-C3.sh
+  ticket: MRC-61
+  fix: state display limit accurately
+  pinned_by: WtaR2hTest
+- id: R2I-C4
+  repo: tla-spec-dev-plugin
+  kind: product
+  channel: independent-review
+  origin: client
+  anchor: UNMODELED
+  effect: ordinary ticket assigned to absent epic agent
+  introduced_by: MRC-59
+  evidence: ../review/step-2i/repros/clients/R2I-C4.sh
+  ticket: MRC-61
+  fix: read assignment for this issue
+  pinned_by: test_r2i_assignment_matches_only_the_current_ticket
+- id: R2I-C5
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: client
+  anchor: UNMODELED
+  effect: older Codex version selected
+  introduced_by: MRC-59
+  evidence: ../review/step-2i/repros/clients/R2I-C5.sh
+  ticket: MRC-61
+  fix: compare numeric version components
+  pinned_by: CodexPluginCopyTest
+- id: R2I-C6
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: client
+  anchor: UNMODELED
+  effect: symlink repair escapes copy
+  introduced_by: MRC-59
+  evidence: ../review/step-2i/repros/clients/R2I-C6.sh
+  ticket: MRC-61
+  fix: check ancestor containment
+  pinned_by: CodexPluginCopyTest
+- id: R2I-C7
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: client
+  anchor: UNMODELED
+  effect: linked worktree copy goes stale
+  introduced_by: MRC-59
+  evidence: ../review/step-2i/repros/clients/R2I-C7.sh
+  ticket: MRC-61
+  fix: compare copy content independently of shared HEAD
+  pinned_by: CodexPluginCopyTest
+- id: R2I-C8
+  repo: both
+  kind: product
+  channel: independent-review
+  origin: client
+  anchor: UNMODELED
+  effect: clean wording obscures an alarm
+  introduced_by: unresolved
+  evidence: ../review/step-2i/repros/clients/R2I-C8.sh
+  ticket: MRC-61
+  fix: qualify working tree and upstream state
+  pinned_by: test_r2i_unknown_state_and_staged_changes_are_alarms

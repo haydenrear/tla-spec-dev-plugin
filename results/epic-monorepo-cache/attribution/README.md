@@ -25,6 +25,15 @@ origin wrong on one). The evidence is in each row's `introduced_evidence`:
 independent-review finding names a hunk of one PR's own diff, so its ticket is
 that PR's, with four exceptions that were traced by hand (pr-494 #1 to #4).
 
+## Step 2j follow-up
+
+[Step 2j](step-2j.yaml) tracks all ten engine and eight client findings from the
+step-2i review separately from the historical counts below. The engine anchors
+identify the model action being refined. The model abstracts Git internals,
+so the executable checks cover indexes, reflogs and interrupted filesystem operations.
+The introducing ticket is left unresolved where the original review established
+a defect without tracing its first occurrence.
+
 ## 1. Counts
 
 98 counted defects in two repositories, plus 100 model-drift rows counted

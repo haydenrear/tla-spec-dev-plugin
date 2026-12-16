@@ -223,8 +223,10 @@
 #
 # Step: four boundaries, each one review over the whole step (owner: "batch
 # the fixes, then review"). Inside a step tickets run repository_unit only.
+# REVISION 18, step 2j. Generalize state coverage, keep remote checks local,
+# verify shared descendants and reparenting before changing installation defaults.
 version: 1
-schedule_revision: 17
+schedule_revision: 18
 name: monorepo-cache
 slug: monorepo-cache
 branch: epic/monorepo-cache
@@ -232,7 +234,7 @@ base: "15476a04f8f21a3cb732765665cba4e4b0ed200b"
 repository: haydenrear/skill-manager
 epic_issue: https://github.com/haydenrear/skill-manager/issues/463
 ticket_prefix: MRC
-updated: "2026-12-13"
+updated: "2026-12-16"
 
 purpose: >
   Every home, project, unit and worktree carries a cache description an agent
@@ -3240,17 +3242,59 @@ tickets:
     goals:
       - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "no client hides a commit that exists only here or an alarmed row; apply cannot run from the worktree it deletes; ticket rehearsals carry no standing false alarm", local_signal: "uv run --project skills/skt pytest skills/skt/tests -q -k 'closeout or wta'"}
 
+  - id: MRC-60
+    title: "Cover every destructive step with the full deletion state and exercise shared home ancestry"
+    status: planned
+    role: implementation
+    schedule_revision: 18
+    wave: 27
+    depends_on: ["MRC-58", "MRC-59"]
+    blocks: ["MRC-34", "MRC-35", "MRC-40"]
+    promotion_order: 52
+    promotion_predecessor: MRC-59
+    feature_branch: feature/mrc-60-delete-state
+    worktree: /private/tmp/mrc60-work
+    objective: "Cover every destructive step with the full deletion state and exercise shared home ancestry. Findings and checks in results/epic-monorepo-cache/attribution/step-2j.yaml."
+    slice: "Step 2i review, R2I-E1 through E10 and the shared-home path."
+    desired_actions: []
+    implementation_scope: [wta, store/SharedUnitCheckout, store/HomeCloner, bindings/ChildHomeMaterializer, store/ProvisionHomeCheckout]
+    conflict_keys: {production: [wta, store/SharedUnitCheckout, store/HomeCloner, bindings/ChildHomeMaterializer, store/ProvisionHomeCheckout], tla: [], adapters: [], test_graph: [worktree-homes], workflow: []}
+    validation: {when: step, repository_unit: "uv run --project wta pytest wta/tests -q", graphs: [worktree-homes], evidence_root: results/epic-monorepo-cache/review/step-2j/}
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "All step-2i findings covered", local_signal: "python3 test_graph/run-graphs.py --only worktree-homes"}
+
+  - id: MRC-61
+    title: "Render branch and index losses, resolve epic role by assignment, verify Codex copy by content"
+    status: planned
+    role: implementation
+    schedule_revision: 18
+    wave: 27
+    depends_on: ["MRC-58", "MRC-59"]
+    blocks: ["MRC-34", "MRC-35", "MRC-40"]
+    promotion_order: 53
+    promotion_predecessor: MRC-60
+    feature_branch: feature/mrc-61-client-state
+    worktree: /private/tmp/mrc61-work
+    objective: "Render branch and index losses, resolve epic role by assignment, verify Codex copy by content. Findings and checks in results/epic-monorepo-cache/attribution/step-2j.yaml."
+    slice: "Step 2i review, R2I-C1 through C8."
+    desired_actions: []
+    implementation_scope: [wta-clients, agent/CodexPluginCopy, plugin/skt]
+    conflict_keys: {production: [wta-clients, agent/CodexPluginCopy, plugin/skt], tla: [], adapters: [], test_graph: [], workflow: []}
+    validation: {when: step, repository_unit: "jbang RunTests.java and plugin skt tests", graphs: [worktree-homes], evidence_root: results/epic-monorepo-cache/review/step-2j/}
+    goals:
+      - {goal: GOAL-no-silent-loss, contribution: direct, expected_effect: "All step-2i findings covered", local_signal: "python3 test_graph/run-graphs.py --only worktree-homes"}
+
   - id: MRC-34
     github_issue: https://github.com/haydenrear/skill-manager/issues/523
     title: "Every unit in the root home is a worktree of the repo store: install, uninstall, sync and publish go through wta"
     status: planned
     role: implementation
-    schedule_revision: 17
-    wave: 27
-    depends_on: ["MRC-31", "MRC-32", "MRC-42", "MRC-43", "MRC-44", "MRC-45", "MRC-46", "MRC-47", "MRC-48", "MRC-49", "MRC-50", "MRC-51", "MRC-52", "MRC-53", "MRC-54", "MRC-55", "MRC-56", "MRC-57", "MRC-58", "MRC-59"]
+    schedule_revision: 18
+    wave: 28
+    depends_on: ["MRC-31", "MRC-32", "MRC-42", "MRC-43", "MRC-44", "MRC-45", "MRC-46", "MRC-47", "MRC-48", "MRC-49", "MRC-50", "MRC-51", "MRC-52", "MRC-53", "MRC-54", "MRC-55", "MRC-56", "MRC-57", "MRC-58", "MRC-59", "MRC-60", "MRC-61"]
     blocks: ["MRC-36", "MRC-40"]
-    promotion_order: 52
-    promotion_predecessor: MRC-59
+    promotion_order: 54
+    promotion_predecessor: MRC-61
     feature_branch: feature/mrc-34-units-on-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-34
     objective: >
@@ -3289,11 +3333,11 @@ tickets:
     title: "skt's project-repo worktrees go through wta: ticket new, sweep, regress and close-out"
     status: planned
     role: implementation
-    schedule_revision: 17
-    wave: 28
-    depends_on: ["MRC-33", "MRC-43", "MRC-49", "MRC-50", "MRC-51", "MRC-52", "MRC-53", "MRC-54", "MRC-55", "MRC-56", "MRC-57", "MRC-58", "MRC-59"]
+    schedule_revision: 18
+    wave: 29
+    depends_on: ["MRC-33", "MRC-43", "MRC-49", "MRC-50", "MRC-51", "MRC-52", "MRC-53", "MRC-54", "MRC-55", "MRC-56", "MRC-57", "MRC-58", "MRC-59", "MRC-60", "MRC-61"]
     blocks: ["MRC-38", "MRC-39", "MRC-40"]
-    promotion_order: 53
+    promotion_order: 55
     promotion_predecessor: MRC-34
     feature_branch: feature/mrc-35-skt-on-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-35
@@ -3320,11 +3364,11 @@ tickets:
     title: "A mono-repo is an ordinary wta repository; the special custody path is deleted"
     status: planned
     role: implementation
-    schedule_revision: 17
-    wave: 28
+    schedule_revision: 18
+    wave: 29
     depends_on: ["MRC-34"]
     blocks: ["MRC-37", "MRC-40"]
-    promotion_order: 54
+    promotion_order: 56
     promotion_predecessor: MRC-35
     feature_branch: feature/mrc-36-monorepo-on-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-36
@@ -3351,15 +3395,18 @@ tickets:
     title: "A child or ticket home holds worktrees of its parent's repos and copies no unit"
     status: planned
     role: implementation
-    schedule_revision: 17
-    wave: 29
+    schedule_revision: 18
+    wave: 30
     depends_on: ["MRC-36"]
     blocks: ["MRC-38", "MRC-40"]
-    promotion_order: 55
+    promotion_order: 57
     promotion_predecessor: MRC-36
     feature_branch: feature/mrc-37-child-homes-on-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-37
     objective: >
+      Exercise root, project, epic and ticket with a single external store. Require
+      immediate-parent sync, independent indexes and branch histories, explicit
+      reparenting, leaf-first retirement and survival of the last shared store.
       HomeCloner, ProvisionHomeCheckout and ChildHomeMaterializer add a wta
       worktree per repo on the child home's branch instead of copying unit
       trees; home sync to the parent is a merge of that branch and publish is a
@@ -3376,7 +3423,7 @@ tickets:
     desired_actions: []
     implementation_scope: ["store/HomeCloner", "store/ProvisionHomeCheckout", "bindings/ChildHomeMaterializer", "store/HomeCloseOut", "store/HomeSync", "policy/CacheReshaper"]
     conflict_keys: {production: ["store/child-homes"], tla: [], adapters: [], test_graph: [], workflow: []}
-    validation: {when: step, repository_unit: "jbang RunTests.java", graphs: ["home-clone", "agentic-cache", "home-integrity", "ticket-lifecycle"], evidence_root: results/epic-monorepo-cache/tickets/MRC-37/}
+    validation: {when: step, repository_unit: "jbang RunTests.java", graphs: ["worktree-homes", "home-clone", "agentic-cache", "home-integrity", "ticket-lifecycle"], evidence_root: results/epic-monorepo-cache/tickets/MRC-37/}
     goals:
       - {goal: GOAL-child-home-shares-units, contribution: direct, expected_effect: "0 unit copies and 0 own object stores per child home", local_signal: "python3 test_graph/run-graphs.py --only agentic-cache"}
 
@@ -3386,11 +3433,11 @@ tickets:
     title: "tla-spec-dev is a mono-repo built and tested through moon, and so is wta"
     status: planned
     role: implementation
-    schedule_revision: 17
-    wave: 30
+    schedule_revision: 18
+    wave: 31
     depends_on: ["MRC-37", "MRC-35"]
     blocks: ["MRC-40"]
-    promotion_order: 56
+    promotion_order: 58
     promotion_predecessor: MRC-37
     feature_branch: feature/mrc-38-tsd-moon
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-38
@@ -3417,11 +3464,11 @@ tickets:
     status: held
     held: "Owner 2026-12-11: evals skipped until the owner says. Not dispatched; GOAL-evals-pass is undecided until then."
     role: implementation
-    schedule_revision: 17
-    wave: 30
+    schedule_revision: 18
+    wave: 31
     depends_on: ["MRC-35"]
     blocks: ["MRC-40"]
-    promotion_order: 57
+    promotion_order: 59
     promotion_predecessor: MRC-38
     feature_branch: feature/mrc-39-wta-evals
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-39
@@ -3447,11 +3494,11 @@ tickets:
     status: planned
     role: evaluation
     owns_goals: ["GOAL-no-silent-loss", "GOAL-errors-are-cataloged-effects", "GOAL-child-home-shares-units", "GOAL-evals-pass", "GOAL-moon-cache-savings"]
-    schedule_revision: 17
-    wave: 31
-    depends_on: ["MRC-26", "MRC-27", "MRC-28", "MRC-29", "MRC-30", "MRC-31", "MRC-32", "MRC-33", "MRC-34", "MRC-37", "MRC-36", "MRC-35", "MRC-38", "MRC-39", "MRC-41", "MRC-42", "MRC-43", "MRC-44", "MRC-45", "MRC-46", "MRC-47", "MRC-48", "MRC-49", "MRC-50", "MRC-51", "MRC-52", "MRC-53", "MRC-54", "MRC-55", "MRC-56", "MRC-57", "MRC-58", "MRC-59"]
+    schedule_revision: 18
+    wave: 32
+    depends_on: ["MRC-26", "MRC-27", "MRC-28", "MRC-29", "MRC-30", "MRC-31", "MRC-32", "MRC-33", "MRC-34", "MRC-37", "MRC-36", "MRC-35", "MRC-38", "MRC-39", "MRC-41", "MRC-42", "MRC-43", "MRC-44", "MRC-45", "MRC-46", "MRC-47", "MRC-48", "MRC-49", "MRC-50", "MRC-51", "MRC-52", "MRC-53", "MRC-54", "MRC-55", "MRC-56", "MRC-57", "MRC-58", "MRC-59", "MRC-60", "MRC-61"]
     blocks: []
-    promotion_order: 58
+    promotion_order: 60
     promotion_predecessor: MRC-39
     feature_branch: feature/mrc-40-evaluate-wta
     worktree: /Users/hayde/IdeaProjects/skill-manager-worktrees/mrc-40
