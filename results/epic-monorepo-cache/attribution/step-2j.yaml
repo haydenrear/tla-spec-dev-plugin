@@ -425,3 +425,38 @@ plugin_review:
     introduced_evidence: test_hooks.py waited for each process before supplying the next session input.
     effect: Under load the hook could time out reading stdin and deliberately fail open.
     pinned_by: test_hooks.py
+
+offline_followup:
+  engine: 35c86739
+  plugin: 58a6f77a
+  eval_cases: b8f34128
+  live_evals: deferred
+  findings:
+  - id: R2J-20
+    kind: product
+    origin: skill-manager Java client
+    introduced_evidence: 673b4466 parsed only commit counts and lists. Engine 3f6e890e subsequently exposed module_indexes.
+    effect: A clean parent could hide a linked submodule's staged changes from the Java operator.
+    resolution: 35c86739 renders index digests and staged counts independently and rejects malformed rows.
+    pinned_by: WtaR2hTest plus a real skill-manager wta remove preview and stale confirmation
+  - id: R2J-21
+    kind: instrument
+    origin: skill-manager custody fixture
+    introduced_evidence: 8f0133fc recorded HEAD after repo publish without checking SM_RC or a changed commit.
+    effect: A failed publish could score the parent's existing commit as retained work after an unsafe removal.
+    resolution: 35c86739 requires successful publish and changed HEAD before recording expected-commit.
+    pinned_by: injected publish failure and the three custody endings
+  - id: R2J-22
+    kind: instrument
+    origin: tla-spec-dev-plugin
+    introduced_evidence: e16362d0 required uppercase wording and exact dispatch labels. ee8a3a64 introduced mixed case and a family arm.
+    effect: Two harness tests rejected valid disclaimer text and routing.
+    resolution: b8f34128 normalizes case and whitespace and checks named shell arms or family prefixes. The fallback arm never counts.
+    pinned_by: [test_agent_integration_harness.py, test_wave27_eval_hooks.py]
+  - id: R2J-23
+    kind: dependency
+    origin: deploy-cdc and tracing_skill
+    introduced_evidence: deploy-cdc f027378 pins tracing_skill 618d331 which imports LoggingHandler from opentelemetry.sdk._logs. Cached SDK 1.46.1 omits it.
+    effect: The computeq launcher failed its help probe. A partial installer venv without a lock record can block retirement.
+    resolution: A disposable pip constraint selected SDK 1.45.3. No external dependency was modified. Unconstrained compatibility remains open.
+    pinned_by: full Git installation mode in sktMonorepo

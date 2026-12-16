@@ -94,7 +94,7 @@ The four-node graph runs in fresh temporary homes. It passed along with
 254 WTA tests and 84 plugin client tests. Ten opt-in WTA tests were skipped.
 The Java CLI ran through the graph. The broad Java and plugin results above
 belong to the earlier review. The new submodule index details were verified
-in WTA text and JSON. Java rendering of those details remains unverified.
+in WTA text and JSON. Java rendering was verified in the offline follow-up below.
 The model abstracts away these Git storage details.
 
 ## 6. Plugin workflow follow-up
@@ -144,7 +144,62 @@ The graph runs plugin checks inside a fixture workspace. Full plugin migration
 to Moon, routing all ticket operations through WTA and the new WTA agent
 cases remain separate milestones. Installed user homes were left unchanged.
 
-## 7. Next milestone
+## 7. Offline follow-up on 2026-12-16
+
+Skill Manager `35c86739` and plugin cases `b8f34128` were exercised locally.
+The full installation mode is recorded in plugin `58a6f77a`. See
+[R2J-20 through R2J-23](../../attribution/step-2j.yaml) for attribution.
+
+* The isolated Java run reported ALL PASSED with 2,282 passing tests
+  from the harness. A real `skill-manager wta remove` preview showed the
+  external submodule's staged index and digest. The old confirmation
+  returned exit 20 and the staged bytes remained readable. A concurrent
+  JBang build had left a 173 KiB jar without a main class. Rebuilding that
+  entry with `--fresh` restored the ordinary launcher.
+* All 25 checks in the five end-state scenarios matched their expectations.
+  Seven correct outcomes passed, thirteen unsafe or incomplete outcomes
+  failed, and five unbuilt roots returned errors. An injected publish failure
+  now stops setup before a custody reference is recorded.
+* The plugin's 240 offline checks passed. All 106 case files parsed and all
+  54 regex graders compiled. The four new cases cover dirty ticket close,
+  cross-home Moon reuse, staged submodule loss and changed confirmation.
+  The real placement and verification hooks consumed synthetic transcripts
+  with both permitted and disallowed behavior. No live agent was invoked.
+* The offline comparison staged plugin `58a6f77a` and local origin/main
+  `e5755a8d` with identical grading files and fixtures for 17 w-mr-* and
+  two w-wta-* cases. The two views held 9,099 and 9,079 entries before the
+  toolchain record. Each passed 125 controls. The validator resolved PyYAML
+  offline on CPython 3.11 through 3.14 with fresh caches.
+* Graph `sktMonorepo` run `20261216-220140` passed 3/3 with the expanded
+  controls. Full install follow-up run `20261216-220830` also passed 3/3. The installer checked out
+  `b8f34128` before the graph-only commit. It reported 17 CLI dependencies
+  installed. Ticket bootstrap reported 12 present and five installed. The
+  ticket restored both cached outputs, rebuilt after a source edit, held dirty
+  work, reconciled, and retired cleanly while retaining its branch.
+* The full replay used local Git mirrors, a scratch user and disabled live
+  agent bindings. The ticket picked up the repo member in all three agent
+  directories. In the partial-install control, close-out held three differing
+  unaccounted installer environments. Moving those scratch trees intact out
+  of the ticket allowed ordinary close without force. This is a protection
+  worth retaining.
+
+Defer billed scoring to the final integrated comparison. The four new cases
+measure decisions from recordings. They leave MRC-39's end-state refusal
+scenarios outstanding. The two legacy ticket-agent cases need a smaller
+replay design before they can be scored. Keep them out of the comparison.
+The owner review and MRC-34 boundary below remain in effect.
+
+The successful offline dependency setup used the local deploy-cdc
+`f027378` and tracing-skill `cd35912` mirrors, including the pinned
+tracing source `618d331`. Bundled uv 0.4.18 resolved the wheel directory
+through its scratch config. Node, npm, TLC and build dependencies came
+from local caches. A temporary pip constraint selected OpenTelemetry SDK
+1.45.3. SDK 1.46.1 broke the import used by the computeq launcher and
+left its unrecorded cache tree protected at close. The external version
+range still needs an upstream fix. No operator plugin installation or
+dependency repository was changed.
+
+## 8. Next milestone
 
 The owner review before MRC-34 remains in effect. The proposed migration
 starts by measuring a Git-backed root installation, then routes its complete

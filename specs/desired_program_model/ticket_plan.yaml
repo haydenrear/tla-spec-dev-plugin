@@ -666,7 +666,7 @@ eval_budget:
   currency: USD
   limit: 150
   status: DEFERRED
-  deferred: "Owner 2026-12-11: skip the evals until the owner says; the decision is deferred. No billed eval run in this epic until then."
+  deferred: "Owner 2026-12-16: add cases alongside functionality and defer live scoring until the final integrated comparison. No billed run before owner authorization."
   note: "MRC-20 estimated $55-110 per full w-mr-* campaign (~180 runs). Covers MRC-29's baseline arm and MRC-40's campaign over w-mr-* and w-wta-*. Not spent before the owner agrees."
 
 tickets:
@@ -3267,7 +3267,7 @@ tickets:
   - id: MRC-61
     title: "Render branch and index losses, resolve epic role by assignment, verify Codex copy by content"
     status: merged
-    merged: "local integration only (673b4466, a9d818ce, plugin 3f69e120), no remote PR"
+    merged: "local integration only (673b4466, a9d818ce, 35c86739, plugin 58a6f77a), no remote PR"
     role: implementation
     schedule_revision: 18
     wave: 27
@@ -3464,7 +3464,7 @@ tickets:
     github_issue: https://github.com/haydenrear/skill-manager/issues/528
     title: "Evals for an agent working through skt wta refusals"
     status: held
-    held: "Owner 2026-12-11: evals skipped until the owner says. Not dispatched; GOAL-evals-pass is undecided until then."
+    held: "Owner 2026-12-16: live scoring deferred. Two recording-based WTA cases added during wave 27. This ticket still owns the integrated refusal and end-state cases after MRC-35."
     role: implementation
     schedule_revision: 18
     wave: 31
