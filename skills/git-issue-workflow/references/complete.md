@@ -241,7 +241,7 @@ the only one closing and `home sync … --merge` into the project home is the ri
 move. A ticket whose issue carries the `git-epic-workflow` assignment block does not run
 this gate at all (MRC-55, MRC-57; owner Q6 at step 2f, Q3 at step 2g). Its close
 step is to **rehearse** its own worktree's close-out plan, plan only:
-`skt ticket closeout new --ticket <ticket>`, `"push": false` in the draft, then
+`skt ticket closeout new --ticket <ticket> --issue <number>`, `"push": false` in the draft, then
 `skt ticket closeout plan <id>`. The plan dry-runs this same home close-out (it
 only reads) and wta's announcement of the worktree's deletion, and deletes
 nothing; rehearsing it against the real project repository from your own

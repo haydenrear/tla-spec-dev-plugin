@@ -492,9 +492,12 @@ Before you stop, **rehearse the close-out plan and include it in the hand-back**
 and never pass `--yes` to a close-out:
 
 ```bash
-skt ticket closeout new --ticket <ticket>      # prints <id>; set "push": false in its draft.json
+skt ticket closeout new --ticket <ticket> --issue <number>      # prints <id>; set "push": false in its draft.json
 skt ticket closeout plan <id>                  # rehearsal: deletes nothing, never passes --yes
 ```
+
+Use the number of the issue carrying this ticket's assignment. On `closeout new`,
+`--issue` lets the planner check that assignment without scheduling issue closure.
 
 The plan's last two steps are this worktree's close-out, in order: the home
 close-out (`skill-manager home close-out --home <worktree>/.skill-manager --into
