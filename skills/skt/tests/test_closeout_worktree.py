@@ -75,7 +75,7 @@ def ticket(fixture, tmp_path, monkeypatch):  # noqa: F811
     sm.write_text(FAKE_SM.format(python=sys.executable, state=str(tmp_path), wt=str(wt)))
     sm.chmod(0o755)
     monkeypatch.chdir(wt)
-    return {"repo": repo, "wt": wt, "tmp": tmp_path}
+    return {"repo": repo, "wt": wt, "tmp": tmp_path, "state": fixture["state"]}
 
 
 def _sm_calls(t) -> list[list[str]]:
@@ -93,10 +93,21 @@ def _apply(closeout_id, digest) -> int:
     return cli.main(["ticket", "closeout", "apply", closeout_id, "--accept", digest])
 
 
+def _assigned_ticket(ticket, capsys):
+    state = json.loads(ticket["state"].read_text())
+    state["issue_body"] = ("<!-- git-epic-workflow:assignment:start -->\n"
+                           "ticket: x\n<!-- git-epic-workflow:assignment:end -->")
+    ticket["state"].write_text(json.dumps(state))
+    assert cli.main(["ticket", "closeout", "new", "--ticket", "x", "--issue", "9"]) == 0
+    closeout_id = capsys.readouterr().out.split()[0]
+    from test_closeout import _draft
+    _draft(closeout_id, push=False)
+    return closeout_id
+
+
 def test_a_clean_worktree_plans_then_the_epic_agent_applies(ticket, capsys, monkeypatch):
     wt = ticket["wt"]
-    _git(ticket["repo"], "branch", "epic/e1")   # an epic ticket (R2H-C8): the epic agent applies
-    closeout_id = _start(capsys, push=False)
+    closeout_id = _assigned_ticket(ticket, capsys)
 
     code, out, plan = _plan(closeout_id, capsys)
 

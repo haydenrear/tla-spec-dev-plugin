@@ -248,12 +248,12 @@ def out_of_scope(paths) -> list[str]:
 
 TICKET_PLAN = "specs/desired_program_model/ticket_plan.yaml"
 _ITEM = re.compile(r"^(\s*)-\s+(.*)$")
-_KEY = re.compile(r"^\s*(id|status):\s*['\"]?([^'\"#\s]+)")
+_KEY = re.compile(r"^\s*(id|status|feature_branch|github_issue):\s*['\"]?([^'\"#\s]+)")
 
 
-def ticket_statuses(text: str | None) -> dict[str, str]:
-    """{ticket id: status} from a ticket_plan.yaml's `tickets:` list, without a YAML parser."""
-    found: dict[str, str] = {}
+def _tickets(text: str | None) -> dict[str, dict]:
+    """Ticket fields from a ticket_plan.yaml's `tickets:` list, without a YAML parser."""
+    found: dict[str, dict] = {}
     if not text:
         return found
     inside, item = False, None
@@ -268,15 +268,19 @@ def ticket_statuses(text: str | None) -> dict[str, str]:
         begin = _ITEM.match(line)
         if begin and (item is None or len(begin.group(1)) <= item["indent"]):
             if item and item.get("id"):
-                found[item["id"]] = item.get("status", "")
+                found[item["id"]] = item
             item = {"indent": len(begin.group(1))}
             line = " " * (len(begin.group(1)) + 2) + begin.group(2)
         key = _KEY.match(line)
         if item is not None and key and key.group(1) not in item:
             item[key.group(1)] = key.group(2)
     if item and item.get("id"):
-        found[item["id"]] = item.get("status", "")
+        found[item["id"]] = item
     return found
+
+
+def ticket_statuses(text: str | None) -> dict[str, str]:
+    return {tid: item.get("status", "") for tid, item in _tickets(text).items()}
 
 
 def status_flips(before: str | None, after: str | None) -> list[str]:
@@ -547,13 +551,29 @@ CLOSEOUT_ROLE_ORDINARY = ("this plan closes out the worktree. This is not an epi
                           "worktree (apply refuses there).")
 
 
-def epic_ticket(root: Path) -> bool:
-    """R2H-C8: is this ticket part of an epic? True when the repository has any ``epic/*`` branch,
-    local or remote-tracking (the same refs ``skt status`` reads, context.gather). Conservative: a
-    repository with an epic branch keeps the epic rule (only the epic agent applies a close-out)."""
-    refs = _git(["for-each-ref", "--count=1", "--format=%(refname)", "refs/heads/epic/*",
-                 "refs/remotes/*/epic/*"], root, check=False)
-    return bool(refs.strip())
+def epic_ticket(root: Path, issue: int | None = None) -> bool:
+    """Use this checkout's assignment. A stale epic ref is unrelated to an ordinary ticket."""
+    if issue is None:
+        branch = _git(["symbolic-ref", "-q", "--short", "HEAD"], root, check=False)
+        for item in _tickets(_read(root / TICKET_PLAN)).values():
+            if branch and item.get("feature_branch") == branch:
+                match = re.search(r"/issues/(\d+)$", item.get("github_issue", ""))
+                if match:
+                    issue = int(match[1])
+                    break
+    if issue is None:
+        return False
+    view = _gh_json(["issue", "view", str(issue), "--json", "body"], root)
+    body = view.get("body") if view else None
+    if not isinstance(body, str):
+        raise CloseoutError(f"cannot read issue #{issue} to check its epic assignment", code=EXIT_BLOCKED)
+    start = "<!-- git-epic-workflow:assignment:start -->"
+    end = "<!-- git-epic-workflow:assignment:end -->"
+    if start not in body and end not in body:
+        return False
+    if start not in body or end not in body.partition(start)[2]:
+        raise CloseoutError(f"incomplete epic assignment on issue #{issue}", code=EXIT_BLOCKED)
+    return True
 
 
 def inside_worktree(start, worktree: str) -> bool:
@@ -588,7 +608,7 @@ def _case_ids(doc: dict) -> list[str]:
     return [c.get("id") for c in doc.get("cases") or [] if isinstance(c, dict) and c.get("id")]
 
 
-def announce_worktree(step: dict, root: Path) -> dict:
+def announce_worktree(step: dict, root: Path, *, epic: bool = True) -> dict:
     """Rehearse the worktree close-out: wta's announcement, never ``--yes``. Deletes nothing.
 
     Returns the rehearsal entry: the argv run, wta's outcome, the announced set and digest, and a
@@ -627,7 +647,7 @@ def announce_worktree(step: dict, root: Path) -> dict:
     # R2G-C7: the rehearsal is a non-applying agent's output. It shows the set and its digest,
     # never a command that confirms them: only apply does that.
     entry["lines"] = wta_client.announcement_lines("close-out", ann, None,
-                                                   confirmed_by=APPLY_ONLY if epic_ticket(root) else APPLY_ORDINARY)
+                                                   confirmed_by=APPLY_ONLY if epic else APPLY_ORDINARY)
     # R2H-C1: the local refs on no remote-tracking ref, per item, for the hand-back and --json.
     entry["inside_only_here"] = (
         [{"path": i["path"], "source": "wta", "count": i["engine_only_here"]["count"],
@@ -768,7 +788,7 @@ def home_blockers(stdout: str) -> list[dict] | None:
     return out
 
 
-def rehearse(root: Path, steps: list[dict], gates: list[dict], draft: dict, scope: str) -> dict:
+def rehearse(root: Path, steps: list[dict], gates: list[dict], draft: dict, scope: str, *, epic: bool = True) -> dict:
     """Run every local step in a scratch clone and every remote step's dry run or precheck."""
     results: dict[str, dict] = {}
     problems: list[str] = []
@@ -857,7 +877,7 @@ def rehearse(root: Path, steps: list[dict], gates: list[dict], draft: dict, scop
                 problems.append(f"home-close-out: refused (exit {done.returncode}): a blocker, not a step{named}; "
                                 "its output is in the rehearsal")
         else:
-            entry = announce_worktree(step, root)
+            entry = announce_worktree(step, root, epic=epic)
             if entry.get("plan"):
                 step["wta_plan"] = entry["plan"]
             problems += [f"{step['id']}: {p}" for p in entry["problems"]]
@@ -979,7 +999,8 @@ def make_plan(closeout_id: str, start=".") -> tuple[dict, int]:
         (attempt / "pr-body.md").write_text(str(draft["pr_body"]))
     steps = build_steps(root, draft, meta["scope"], attempt)
     gates = audit_gates(root, draft, meta["scope"])
-    rehearsal = rehearse(root, steps, gates, draft, meta["scope"])
+    epic = meta["scope"] == "epic" or epic_ticket(root, meta.get("assignment_issue") or draft.get("issue"))
+    rehearsal = rehearse(root, steps, gates, draft, meta["scope"], epic=epic)
     problems = list(rehearsal["problems"])
     # Scope is measured from the state the close-out started in, on every plan,
     # whoever asks for it (finding 1): `skt ticket closeout plan` after the agent, or
@@ -1006,7 +1027,7 @@ def make_plan(closeout_id: str, start=".") -> tuple[dict, int]:
     status = "ready" if not problems else "blocked"
     plan = {
         "id": closeout_id, "scope": meta["scope"], "target": meta["target"], "root": str(root),
-        "epic_ticket": meta["scope"] == "epic" or epic_ticket(root),
+        "epic_ticket": epic,
         "pr": draft.get("pr"),
         "tree": tree_state(root), "steps": steps, "gates": gates, "rehearsal": rehearsal,
         "owner_decisions": draft.get("owner_decisions", []), "improvements": draft.get("improvements", []),
@@ -1228,7 +1249,7 @@ def apply(closeout_id: str, accept: str, decide: list[str], accept_proposals: bo
         if step["id"] == "worktree-close-out":
             # A fingerprint like any other: wta asked again WITHOUT --yes. It is compared, never
             # confirmed: apply confirms only the digest the plan announced (MRC-55).
-            again = announce_worktree(step, root)
+            again = announce_worktree(step, root, epic=plan.get("epic_ticket", True))
             if again["problems"]:
                 drift += [f"worktree-close-out: {p}" for p in again["problems"]]
                 drift += [f"  {line}" for line in again.get("refusal") or []]
@@ -1644,7 +1665,7 @@ def final_status(episode: dict) -> str:
     return found["status"] if found else "no final status"
 
 
-def new_closeout(scope, target, root: Path, start=".") -> tuple[str, Path]:
+def new_closeout(scope, target, root: Path, start=".", *, assignment_issue=None) -> tuple[str, Path]:
     base = f"{scope}-{''.join(c if c.isalnum() or c in '-_' else '-' for c in target)}"
     state = state_root(start)
     state.mkdir(parents=True, exist_ok=True)
@@ -1654,7 +1675,8 @@ def new_closeout(scope, target, root: Path, start=".") -> tuple[str, Path]:
     closeout_id = f"{base}-{n}"
     attempt = state / closeout_id
     attempt.mkdir()
-    atomic_json(attempt / "closeout.json", {"id": closeout_id, "scope": scope, "target": target, "root": str(root)})
+    atomic_json(attempt / "closeout.json", {"id": closeout_id, "scope": scope, "target": target,
+                                            "root": str(root), "assignment_issue": assignment_issue})
     write_start(attempt, root)
     return closeout_id, attempt
 
@@ -1694,7 +1716,7 @@ def _run_agent(args) -> int:
     if instructions and len(instructions) > MAX_INSTRUCTIONS:
         raise CloseoutError(f"--instructions is over {MAX_INSTRUCTIONS} characters")
     plan = agent_config.resolve("closeout", root, args, model_env="SKT_CLOSEOUT_MODEL")
-    closeout_id, attempt = new_closeout(scope, target, root)
+    closeout_id, attempt = new_closeout(scope, target, root, assignment_issue=args.issue)
     draft = dict(DRAFT_TEMPLATE, scope=scope, pr=args.pr, issue=args.issue,
                  epic=target if scope == "epic" else None)
     atomic_json(attempt / "draft.json", draft)
@@ -1788,6 +1810,7 @@ def ticket_main(argv: list[str], deprecated: bool = False) -> int:
 def _add_verbs(closeout) -> None:
     verbs = closeout.add_subparsers(dest="closeout_verb", required=True)
     new = verbs.add_parser("new", help="start a close-out without an agent; fill draft.json yourself")
+    new.add_argument("--issue", type=int, help="read this issue's epic assignment without scheduling issue closure")
     scope = new.add_mutually_exclusive_group(required=True)
     scope.add_argument("--ticket")
     scope.add_argument("--epic")
@@ -1817,7 +1840,7 @@ def command(args) -> int:
         verb = args.closeout_verb
         if verb == "new":
             scope, target = ("ticket", args.ticket) if args.ticket else ("epic", args.epic)
-            closeout_id, attempt = new_closeout(scope, target, toplevel())
+            closeout_id, attempt = new_closeout(scope, target, toplevel(), assignment_issue=args.issue)
             atomic_json(attempt / "draft.json", dict(DRAFT_TEMPLATE, scope=scope,
                                                      epic=target if scope == "epic" else None))
             print(f"{closeout_id}\nfill {attempt / 'draft.json'}, then: skt ticket closeout plan {closeout_id}")

@@ -146,8 +146,11 @@ main working tree is never closed out.
   says only the epic agent applies (R2H-C7).
 - **`apply` refuses to run inside the worktree the plan closes out** (exit 4,
   nothing ran), whoever runs it (R2H-C7).
-- **Epic or ordinary** (R2H-C8). A ticket is an epic ticket when its repository
-  has any `epic/*` branch, local or remote-tracking; the rule above holds. An
+- **Epic or ordinary** (R2I-C4). The ticket issue's `git-epic-workflow:assignment`
+  block identifies an epic ticket. Use `closeout new --ticket <id> --issue <number>`
+  to identify the issue without scheduling its closure. Otherwise skt uses the draft
+  issue or the current branch's entry in the ticket plan. An unreadable issue
+  blocks planning. Unrelated epic branches have no effect. An
   ordinary ticket has no epic agent: the agent that owns the ticket applies the
   close-out itself, from the main working tree, and the plan says so. Either
   way a plan with local steps (spec closes, the commit) never also closes out

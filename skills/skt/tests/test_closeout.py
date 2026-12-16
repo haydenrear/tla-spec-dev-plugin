@@ -46,7 +46,7 @@ elif args[:2] == ["pr", "merge"]:
     state["pr"]["state"] = "MERGED"
     save()
 elif args[:2] == ["issue", "view"]:
-    print(json.dumps({{"state": state["issue"], "number": 9}}))
+    print(json.dumps({{"state": state["issue"], "number": 9, "body": state.get("issue_body", "")}}))
 elif args[:2] == ["issue", "close"]:
     state["issue"] = "CLOSED"
     save()

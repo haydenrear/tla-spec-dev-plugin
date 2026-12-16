@@ -32,7 +32,7 @@ from pathlib import Path
 import pytest
 
 from test_closeout import _git, _plan, _start, fixture  # noqa: F401
-from test_closeout_worktree import _apply, _branch, ticket  # noqa: F401
+from test_closeout_worktree import _apply, _assigned_ticket, _branch, ticket  # noqa: F401
 from test_wta_meaning import _announcement
 from test_wta_trust import _print, _project, _status_text, _worktrees_lines, needs_real
 
@@ -241,8 +241,7 @@ def _make_epic(t):
 @needs_real
 def test_r2h_c7_an_epic_tickets_rehearsal_prints_no_apply_line_and_apply_refuses_inside(ticket, capsys,
                                                                                        monkeypatch):
-    _make_epic(ticket)
-    closeout_id = _start(capsys, push=False)
+    closeout_id = _assigned_ticket(ticket, capsys)
     code, out, plan = _plan(closeout_id, capsys)
     assert code == 0, plan["problems"]
     assert plan["epic_ticket"] is True
@@ -273,6 +272,7 @@ def test_r2h_c7_apply_refuses_from_a_subdirectory_of_the_worktree_too(ticket, ca
 
 @needs_real
 def test_r2h_c8_an_ordinary_ticket_is_told_it_applies_from_the_main_working_tree(ticket, capsys):
+    _make_epic(ticket)  # R2I-C4: an unrelated epic ref does not assign this ticket.
     (ticket["wt"] / "note.txt").write_text("change\n")
     closeout_id = _start(capsys, push=False, commit_message="feat: x")
     code, out, plan = _plan(closeout_id, capsys)
@@ -443,3 +443,66 @@ def test_mrc58_absent_fields_are_an_older_engine_and_skt_falls_back_saying_so(tm
     item = dict(item, only_here_count=0, only_here=[], only_here_from=[item["store"]])
     ann = wta.announcement_of(_result([{"directory": "/x", "items": [item]}]), required=True)
     assert "no commit only here (wta's listing)" in "\n".join(wta.inside_lines(ann))  # no rev-list was run
+
+
+def test_r2i_assignment_matches_only_the_current_ticket(tmp_path, monkeypatch):
+    plan = tmp_path / closeout.TICKET_PLAN
+    plan.parent.mkdir(parents=True)
+    plan.write_text("tickets:\n  - id: T-1\n    github_issue: https://github.com/example/repo/issues/19\n"
+                    "    feature_branch: feature/assigned\n  - id: T-2\n    feature_branch: feature/other\n")
+    monkeypatch.setattr(closeout, "_git", lambda *a, **kw: "feature/assigned")
+
+    def view(argv, root):
+        assert argv == ["issue", "view", "19", "--json", "body"]
+        return {"body": "<!-- git-epic-workflow:assignment:start -->\na\n<!-- git-epic-workflow:assignment:end -->"}
+
+    monkeypatch.setattr(closeout, "_gh_json", view)
+    assert closeout.epic_ticket(tmp_path)
+    monkeypatch.setattr(closeout, "_gh_json", lambda *a: None)
+    with pytest.raises(closeout.CloseoutError, match="cannot read issue #19"):
+        closeout.epic_ticket(tmp_path)
+    monkeypatch.setattr(closeout, "_git", lambda *a, **kw: "feature/ordinary")
+    assert not closeout.epic_ticket(tmp_path)
+
+
+def test_r2i_branch_reflog_and_store_user_index():
+    fields = {"only_here_count": 2**32, "only_here": ["deadbeef"], "only_here_from": ["/store"]}
+    result = _result([])
+    result["delete"]["branches"] = [{"ref": "refs/heads/home/a/main", "sha": "abc", **fields}]
+    result["store_states"] = [{"store": "/store", "users": [{"path": "/side", "index": "indexhash",
+                                                             "staged": 1, "changes": 2}],
+                               **fields, "only_here_count": 0, "only_here": []}]
+    result["information"]["worktrees"] = [{"path": "/wt", "status": [], "unpushed": []}]
+    ann = wta.announcement_of(result, required=True)
+    assert wta.announcement_alarms(ann) == 2
+    shown = "\n".join(wta.announcement_lines("close-out", ann, None))
+    assert "4294967296 commit(s) exist only here" in shown
+    assert "1 SHA(s) in JSON" in shown and "more (--json)" not in shown
+    assert "index indexhash; 1 STAGED" in shown
+    assert "(clean)" not in shown and "(none)" not in shown
+    rows = wta.deletion_rows(ann)
+    assert "deadbeef" in rows[0]["what"] and rows[0]["alarms"]
+    assert "1 STAGED" in rows[1]["what"]
+    result["delete"]["branches"][0]["only_here_count"] = 2**63
+    with pytest.raises(wta._Unreadable, match="only_here_count"):
+        wta.announcement_of(result, required=True)
+
+
+def test_r2i_missing_upstream_is_never_claimed_current():
+    item = {"kind": "repository", "path": "/r", "branch": "main", "tip": "abc", "status": "hash", "refs": {},
+            "changes": 0, "untracked": 0, "only_here_count": 1, "only_here": ["abc"], "only_here_from": []}
+    ann = wta.announcement_of(_result([{"directory": "/r", "items": [item]}]), required=True)
+    text = "\n".join(wta.inside_lines(ann))
+    assert "its branch is on its upstream" not in text and "1 commit(s) exist only here" in text
+
+def test_r2i_unknown_state_and_staged_changes_are_alarms():
+    result = _result([{"directory": "/x", "items": [{"path": "/x/g", "kind": "gitlink",
+                                                      "status": "git directory missing (orphan)"}]}])
+    result["delete"]["worktrees"] = [{"path": "/x", "changes": 1, "status": "hash", "staged": 1}]
+    ann = wta.announcement_of(result, required=True)
+    assert wta.announcement_alarms(ann) == 2
+    text = "\n".join(wta.announcement_lines("remove", ann, None))
+    assert "git directory missing (orphan)" in text and "1 STAGED" in text
+    result["delete"]["worktrees"] = [{"path": "/gone", "state": "missing", "staged": 2}]
+    ann = wta.announcement_of(result, required=True)
+    assert "2 STAGED" in wta.deletion_rows(ann)[0]["what"]
