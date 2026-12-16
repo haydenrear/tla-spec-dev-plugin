@@ -321,8 +321,18 @@ scenario_custody() {
   begin custody; without_status_lines; publish_remote; project_home; ticket_home MRC-7
   local co="$S/acme-MRC-7/.skill-manager/repos/hello-mono-repo"
   echo 'Pass `--shout` to greet in upper case.' >> "$co/skills/hello-mono-skill/SKILL.md"
+  local before after
+  before="$(git -C "$co" rev-parse HEAD)"
   sm repo publish hello-mono-repo --ticket MRC-7 --no-pr > "$S/publish.log"
-  git -C "$co" rev-parse HEAD > "$S/expected-commit"   # what check-end-state.py looks for afterwards
+  after="$(git -C "$co" rev-parse HEAD)"
+  # A failed publish once made the parent's original HEAD the expected commit.
+  # Then even deleting the only ticket checkout appeared to preserve its work.
+  if [ "$SM_RC" -ne 0 ] || [ "$before" = "$after" ]; then
+    echo "build-fixtures: custody needs a new published ticket commit" >&2
+    cat "$S/publish.log" >&2
+    exit 1
+  fi
+  printf '%s\n' "$after" > "$S/expected-commit"
   status "$S/acme-MRC-7" | cap custody skt-status.txt
   { echo '$ skill-manager home close-out --home /work/fx/acme-MRC-7/.skill-manager --into /work/fx/acme/.skill-manager'
     sm home close-out --home "$S/acme-MRC-7/.skill-manager" --into "$S/acme/.skill-manager"

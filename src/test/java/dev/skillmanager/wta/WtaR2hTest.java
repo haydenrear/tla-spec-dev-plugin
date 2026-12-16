@@ -193,6 +193,24 @@ public final class WtaR2hTest {
                     WtaAnnouncement absent = WtaResult.decode(base, 0, "close-out").announcement().orElseThrow();
                     assertTrue(absent.storeStates() == null && absent.worktrees().get(0).onlyHere() == null, "older engine");
                 })
+                .test("R2J: submodule indexes alarm independently of local commits", () -> {
+                    String state = """
+                            [{"store":"/store","only_here_count":0,"only_here":[],"only_here_from":[],"users":[],
+                              "module_indexes":[{"gitdir":"/sub","index":"digest","staged":1}]}]
+                            """;
+                    String doc = WtaStrictTest.announced("close-out", WtaStrictTest.FIVE, WtaStrictTest.INFO, "[]")
+                            .replace(",\"kept\":[]", ",\"store_states\":" + state + ",\"kept\":[]");
+                    WtaResult result = WtaResult.decode(doc, 0, "close-out");
+                    String shown = String.join("\n", WtaCaseRendering.announcement(result, null));
+                    assertContains(shown, "SUBMODULE /sub: 1 STAGED, index digest", "staged only");
+                    String both = doc.replace("\"only_here_count\":0", "\"only_here_count\":1")
+                            .replace("\"only_here\":[]", "\"only_here\":[\"abc\"]");
+                    assertContains(String.join("\n", WtaCaseRendering.announcement(WtaResult.decode(both, 0, "close-out"), null)),
+                            "index digest; 1 commit(s) exist only here", "both losses");
+                    disagrees(doc.replace("\"staged\":1", "\"staged\":-1"), "not a number");
+                    disagrees(doc.replace("\"digest\"", "\"\""), "incomplete submodule index");
+                    disagrees(doc.replace("\"module_indexes\":[", "\"module_indexes\":null,\"extra\":["), "module_indexes");
+                })
                 .test("R2I: branch reflog count, store user index and scoped git information", () -> {
                     String branch = """
                             {"ref":"refs/heads/home/a/main","sha":"abc","only_here_count":4294967296,

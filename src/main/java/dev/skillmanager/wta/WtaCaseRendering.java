@@ -123,7 +123,8 @@ public final class WtaCaseRendering {
         for (WtaAnnouncement.Branch b : a.branches()) {
             out.add(row("branch", b.ref() + " at " + b.sha() + (b.withStore() ? " (with its store)" : "")
                     + (b.store() == null ? "" : "  [" + b.store() + "]")));
-            if (b.onlyHere() != null && b.onlyHere().count() > 0) out.add("         !! " + b.onlyHere().alarm());
+            String alarm = b.onlyHere() == null ? null : b.onlyHere().alarm();
+            if (alarm != null) out.add("         !! " + alarm);
         }
         for (String st : a.stores()) out.add(row("store", st));
         for (WtaAnnouncement.Record rec : a.records()) {

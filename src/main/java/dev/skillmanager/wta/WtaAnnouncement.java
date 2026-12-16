@@ -53,22 +53,28 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
      * ({@code only_here_count}, the true number), up to 100 {@code shas} ({@code only_here}) and the
      * git dirs read ({@code from}, {@code only_here_from}). Null where the engine sent none (older).
      */
-    public record OnlyHere(long count, List<String> shas, List<String> from) {
-        public OnlyHere { shas = List.copyOf(shas); from = List.copyOf(from); }
+    public record OnlyHere(long count, List<String> shas, List<String> from, List<ModuleIndex> modules) {
+        public OnlyHere { shas = List.copyOf(shas); from = List.copyOf(from); modules = List.copyOf(modules); }
 
-        /** The alarm, or null when there is no commit only here (skt's {@code only_here_alarm}). */
+        /** The alarm, or null when neither commits nor staged submodule changes are at risk (skt's {@code only_here_alarm}). */
         public String alarm() {
-            if (count == 0) return null;
+            List<String> warnings = new ArrayList<>();
+            for (ModuleIndex m : modules) if (m.staged() > 0)
+                warnings.add("SUBMODULE " + m.gitdir() + ": " + m.staged() + " STAGED, index " + m.index());
+            if (count == 0) return warnings.isEmpty() ? null : String.join("; ", warnings);
             List<String> shown = new ArrayList<>();
             for (int i = 0; i < Math.min(8, shas.size()); i++) shown.add(shas.get(i).substring(0, Math.min(12, shas.get(i).length())));
             long more = count - Math.min(shas.size(), 8);
             String frm = String.join(", ", from.subList(0, Math.min(3, from.size())))
                     + (from.size() > 3 ? " +" + (from.size() - 3) + " more" : "");
-            return count + " commit(s) exist only here (wta's listing): " + String.join(", ", shown)
+            warnings.add(count + " commit(s) exist only here (wta's listing): " + String.join(", ", shown)
                     + (more > 0 ? ", +" + more + " more (" + shas.size() + " SHA(s) in JSON)" : "")
-                    + "; compared with local tracking refs only" + (frm.isEmpty() ? "" : "; read from " + frm);
+                    + "; compared with local tracking refs only" + (frm.isEmpty() ? "" : "; read from " + frm));
+            return String.join("; ", warnings);
         }
     }
+
+    public record ModuleIndex(String gitdir, String index, int staged) {}
 
     /** MRC-58: a store the plan deletes, its homes, the worktrees outside that lose it, its commits only here. */
     public record StoreState(String store, List<String> homes, List<User> users, OnlyHere onlyHere) {
@@ -494,7 +500,7 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
      */
     static OnlyHere onlyHere(JsonNode n, String what) throws Unreadable {
         JsonNode c = n.path("only_here_count"), l = n.path("only_here"), f = n.path("only_here_from");
-        if (absent(c) && absent(l) && absent(f)) return null;
+        if (!n.has("module_indexes") && absent(c) && absent(l) && absent(f)) return null;
         if (absent(c) || !c.isIntegralNumber() || !c.canConvertToLong() || c.asLong() < 0) {
             throw new Unreadable("has " + what + " whose only_here_count is " + (absent(c) ? "None" : c.toString())
                     + ", not a count");
@@ -505,7 +511,19 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
             throw new Unreadable("has " + what + " listing " + shas.size() + " commit(s) only here under a count of "
                     + c.asLong());
         }
-        return new OnlyHere(c.asLong(), shas, from);
+        List<ModuleIndex> modules = new ArrayList<>();
+        if (n.has("module_indexes")) {
+            JsonNode rows = n.path("module_indexes");
+            if (!rows.isArray()) throw new Unreadable("has " + what + " with invalid module_indexes");
+            for (JsonNode row : rows) {
+                String dir = optText(row, "gitdir", what), index = optText(row, "index", what);
+                Integer staged = optInt(row, "staged", what);
+                if (dir == null || dir.isEmpty() || index == null || index.isEmpty() || staged == null)
+                    throw new Unreadable("has " + what + " with incomplete submodule index");
+                modules.add(new ModuleIndex(dir, index, staged));
+            }
+        }
+        return new OnlyHere(c.asLong(), shas, from, modules);
     }
 
     private static boolean absent(JsonNode n) { return n.isMissingNode() || n.isNull(); }
@@ -560,7 +578,7 @@ public record WtaAnnouncement(String plan, List<Worktree> worktrees, List<Branch
     /** Every alarmed entry: inside items, deleted worktrees and store states (skt's {@code announcement_alarms}). */
     public int alarms() {
         int n = insideAlarms();
-        for (Branch b : branches) if (b.onlyHere() != null && b.onlyHere().count() > 0) n++;
+        for (Branch b : branches) if (b.onlyHere() != null && b.onlyHere().alarm() != null) n++;
         for (Worktree w : worktrees) if (!w.alarms().isEmpty()) n++;
         if (storeStates != null) for (StoreState st : storeStates) if (!st.alarms().isEmpty()) n++;
         return n;
