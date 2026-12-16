@@ -94,10 +94,57 @@ The four-node graph runs in fresh temporary homes. It passed along with
 254 WTA tests and 84 plugin client tests. Ten opt-in WTA tests were skipped.
 The Java CLI ran through the graph. The broad Java and plugin results above
 belong to the earlier review. The new submodule index details were verified
-in WTA text and JSON. Separate rendering of those details by Java and skt
-remains unverified. The model abstracts away these Git storage details.
+in WTA text and JSON. Java rendering of those details remains unverified.
+The model abstracts away these Git storage details.
 
-## 6. Next milestone
+## 6. Plugin workflow follow-up
+
+On 2026-12-16 the local tla-spec-dev-plugin epic integrated through
+`3f69e120` against Skill Manager `53bc9b0a`. Both plugin graphs reported
+full execution with no missing nodes. See the plugin's `test_graph/README.md`
+for the commands and [R2J-16 through R2J-19](../../attribution/step-2j.yaml)
+for attribution.
+
+| Plugin graph | Run | Passed | Coverage |
+| --- | --- | --- | --- |
+| sktMonorepo | 20261216-162716 | 3/3 | Installed wrappers, external submodule index, real ticket homes and Moon |
+| sktSurface | 20261216-163127 | 7/7 | CPython 3.11 and 3.13, status, workflow roles, hooks, close-out and ticket round trip |
+
+The direct workflow replay and graph used disposable homes and a local Git
+remote for hello-mono-repo. The fixture staged three plugin skills and ran
+the plugin installer. Ticket creation projected the member to Claude, Codex
+and Gemini. Each home provisioned Moon 2.6.8 separately using warm tool
+caches. The ticket restored the project's CLI at the same hash without
+another build and restored a byte-identical report from the plugin's real
+mono-repo grader controls. Changing a declared input produced one additional
+build and a new hash. The two homes had distinct logs and one output store.
+Dirty close preserved edits and printed the repo publish remedy. Clean close
+removed the worktree registration and retained the ticket branch. The fixture
+declares its ignored grader output to Skill Manager as a cache directory.
+Without that declaration clean close correctly refused the unknown bytes.
+
+The skt suite passed 1,053 tests with three skips across seven shards after
+replaying the corrected hook shard. Separately, 157 deterministic eval
+controls passed across test_mono_repo_eval_cases, test_closeout_eval_graders
+and test_eval_controls.
+
+### Live evals remain unmeasured
+
+The local plugin view at `04c3bcd6` selected 15 w-mr-* and two ticket-agent-*
+cases with one run each and the engine override above. All 54 regex graders
+compiled. Both groups stopped at the first authentication error. No agent
+score is usable. The two ticket fixtures also exceed the plugin view's
+20,000-entry limit. See evals/README.md in the plugin. Offline wheels were
+missing and PyPI DNS failed. After the attempt the isolated CLI started at
+the expected SHA using JBANG_REPO pointing to the cached Maven repository.
+Automatic approval review blocked sending workspace content to Claude for
+the rerun at `3f69e120`. Live evals need authorization and sign-in.
+
+The graph runs plugin checks inside a fixture workspace. Full plugin migration
+to Moon, routing all ticket operations through WTA and the new WTA agent
+cases remain separate milestones. Installed user homes were left unchanged.
+
+## 7. Next milestone
 
 The owner review before MRC-34 remains in effect. The proposed migration
 starts by measuring a Git-backed root installation, then routes its complete

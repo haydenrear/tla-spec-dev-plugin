@@ -396,3 +396,32 @@ deep_review:
     REACH: Four graph nodes, default WTA collection, isolated CLI replays and two plugin client modules.
     BLIND: Server freshness, opt-in property campaigns and separate client display of module_indexes were not tested.
     PRICE: The four-node worktree-homes sweep took 44.935 seconds on this host.
+
+plugin_review:
+  engine: 53bc9b0a
+  plugin: 3f69e120
+  findings:
+  - id: R2J-16
+    kind: product
+    origin: git-issue-workflow
+    introduced_evidence: aed55dc02 counted only standalone skills in bootstrap-home.sh
+    effect: Ticket bootstrap rolled back a populated home containing only mono-repo members.
+    pinned_by: skt.moon-ticket
+  - id: R2J-17
+    kind: product
+    origin: git-issue-workflow and skt
+    introduced_evidence: 7f9eb214 rendered trees without repos and e17b9c89 parsed unit blockers alone.
+    effect: Dirty close lost the repo remedy and suggested force despite a valid engine refusal.
+    pinned_by: [skt.moon-ticket, test_ticket_sweep.py, test_closeout_r2h.py]
+  - id: R2J-18
+    kind: product
+    origin: skt
+    introduced_evidence: The client from 14c1bf7d lacked the module_indexes display added to the engine in 3f6e890e.
+    effect: Staged submodule loss was absent from operator warnings with zero local commits.
+    pinned_by: [skt.wta-deletion, test_wta_strict.py]
+  - id: R2J-19
+    kind: instrument
+    origin: skt tests
+    introduced_evidence: test_hooks.py waited for each process before supplying the next session input.
+    effect: Under load the hook could time out reading stdin and deliberately fail open.
+    pinned_by: test_hooks.py

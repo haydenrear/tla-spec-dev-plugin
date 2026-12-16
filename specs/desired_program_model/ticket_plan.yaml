@@ -3267,7 +3267,7 @@ tickets:
   - id: MRC-61
     title: "Render branch and index losses, resolve epic role by assignment, verify Codex copy by content"
     status: merged
-    merged: "local integration only (673b4466, a9d818ce, plugin 04c3bcd6), no remote PR"
+    merged: "local integration only (673b4466, a9d818ce, plugin 3f69e120), no remote PR"
     role: implementation
     schedule_revision: 18
     wave: 27
