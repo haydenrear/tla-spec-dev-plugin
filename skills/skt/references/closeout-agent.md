@@ -112,8 +112,17 @@ main working tree is never closed out.
   (the home's wta, `SKT_WTA` first; no stdin; the older-engine guard). It never
   passes `--yes` and deletes nothing. The plan records the announced set, its
   digest and any refusal verbatim. **A refusal is a blocker in the plan, not a
-  step**: `WTA-HOME-NESTED` names the nested home or foreign worktree to close
-  out first; a home close-out blocker names the unit and its remedy.
+  step**: `WTA-DIR-UNREADABLE` names a path wta cannot read; a home close-out
+  blocker names the unit and its remedy.
+- **What is inside the worktree is listed, not refused** (MRC-56, owner Q1 at
+  step 2g). The rehearsal records wta's `result.inside` verbatim (`inside` in
+  the rehearsal entry) and prints it under the worktree: every home and git
+  entry inside it (the worktree's own `.skill-manager`, its unit and plugin
+  checkouts, any nested home or store), each with its owner and git state.
+  Uncommitted changes, unpushed commits, no upstream, and a store used by a
+  worktree outside are marked `!!`, and the step says how many items carry one.
+  The digest covers the listing, so confirming deletes exactly what was read;
+  anything that changes inside after the plan is `WTA-PLAN-CHANGED` at apply.
 - **A ticket or close-out agent rehearses and never applies.** Its close step
   is "rehearse the close-out plan and include it in the hand-back": the plan id
   and digest, wta's announced set and digest, and the blockers.

@@ -26,7 +26,8 @@ A ticket's plan ends with its close-out (MRC-55, owner Q6 at step 2f), in order:
           directory, plus its branch). REHEARSED as a dry run: the home
           close-out's own verdict, and wta's announcement without --yes. The
           plan records the announced set, its digest and any refusal verbatim; a
-          refusal (WTA-HOME-NESTED, say) is a blocker, never a step. APPLY, the
+          refusal (WTA-DIR-UNREADABLE, say) is a blocker, never a step; what is
+          inside the worktree (MRC-56 ``result.inside``) is recorded and printed. APPLY, the
           epic agent's only, re-announces as part of the drift check, runs the
           home close-out, then confirms with exactly `--yes --plan <the announced
           digest>`, built only there: no plan, rehearsal or failed apply prints
@@ -593,6 +594,10 @@ def announce_worktree(step: dict, root: Path) -> dict:
     entry["announced"] = {kind: result["delete"][kind] for kind in wta_client.DELETE_KINDS}
     entry["kept"] = result.get("kept") or []
     entry["warning"] = ann["warning"]
+    # MRC-56: what is inside the worktree (its own .skill-manager, unit checkouts, other homes),
+    # kept verbatim so the epic agent reads it before applying; the digest covers it.
+    entry["inside"] = result.get("inside")
+    entry["inside_alarms"] = wta_client.inside_alarms(ann)
     # R2G-C7: the rehearsal is a non-applying agent's output. It shows the set and its digest,
     # never a command that confirms them: only apply does that.
     entry["lines"] = wta_client.announcement_lines("close-out", ann, None, confirmed_by=APPLY_ONLY)
@@ -969,6 +974,9 @@ def print_plan(plan: dict) -> None:
         if r.get("committed"):
             print(f"           commits {len(r['committed'])} file(s): {', '.join(r['committed'][:6])}"
                   f"{' …' if len(r['committed']) > 6 else ''}")
+        if r.get("inside_alarms"):
+            print(f"           !! {r['inside_alarms']} item(s) inside hold uncommitted or unpushed work, or are used "
+                  "from outside: confirming deletes them. Read the listing below.")
         for note in [r.get("blocked"), r.get("note"), *(r.get("problems") or [])]:
             if note:
                 print(f"           {note}")
@@ -1463,8 +1471,10 @@ JSON. Fields (leave a field at its default when it does not apply):
                    steps replace it
   close_worktree   ticket scope: leave null. The plan's last steps are the home
                    close-out and `wta close-out --worktree` for this worktree,
-                   rehearsed as wta's announcement. A refusal (WTA-HOME-NESTED,
-                   say) is a blocker: report it as an escalation, never work around
+                   rehearsed as wta's announcement, which lists everything inside
+                   the worktree (its home's checkouts, with uncommitted and
+                   unpushed work marked !!): copy that listing into the
+                   hand-back. A refusal (WTA-DIR-UNREADABLE, say) is a blocker: report it as an escalation, never work around
                    it. null or a JSON boolean only. false when the plan has local
                    steps (spec_tickets, workflow_close, commit_message): they run
                    in their own plan first, never beside the close-out

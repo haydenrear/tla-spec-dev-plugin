@@ -206,22 +206,34 @@ branch shows its ref and tip as before. After `--yes --plan`, `WTA-WT-KEPT`
 (warning, exit 0) says a worktree's directory was kept because it was no longer
 that worktree; skt prints it like `WTA-BRANCH-KEPT`.
 
-**A nested home is refused, never kept** (MRC-53, step-2f owner Q1). If a
-directory the verb would delete holds another home, a worktree not in the plan
-or a directory wta cannot read, the whole answer is `WTA-HOME-NESTED` (refusal,
-exit 20), one case per thing found, its path as the subject and the detail
-saying which it is. Nothing is deleted and no confirm line is printed. skt
-prints every case in words on stderr (since MRC-54):
+**What is inside a deleted directory is listed, then deleted on confirm**
+(MRC-56, step-2g owner Q1; `WTA-HOME-NESTED` is retired). The announcement's
+`result.inside` itemises every home and git entry inside each directory the
+verb removes: `home` (found by layout, descriptor, marker or a record),
+`worktree` (its store, registration and owner), `repository` / `store` (refs,
+and the worktrees OUTSIDE that use it) and `gitlink`, each with git's state.
+skt reads it strictly (an unknown kind, a missing path or a JSON null is
+`SKM-WTA-DISAGREES`, never "nothing inside"; an engine before MRC-56 sends no
+key, and then nothing is listed) and prints it under the set, marking with
+`!!` what an agent must not miss:
 
 ```
-wta close-out refused (exit 20) -- nothing was deleted:
-  WTA-HOME-NESTED: a directory the verb would delete holds another home, ... -- /h/repos/repo/sub/C
-    detail: home C (its record in /s/repo.git) lies inside /h: close it out first
-    remedy: Nothing was deleted. ... Another home: close it out first (`wta close-out --home /h/repos/repo/sub/C`). ...
+  inside    /w/t-12 -- deleted with it, each of these:
+       home       /w/t-12/.skill-manager  [found by layout]
+    !! repository /w/t-12/.skill-manager/plugins/p  [no home recorded]  main at e4d9aef270c9; 1 ref(s)
+         !! 1 UNCOMMITTED change(s)
+         !! 1 UNPUSHED commit(s) (vs origin/main)
+    !! store      /w/t-12/build/s.git  [no home recorded]  2 ref(s)
+         !! USED BY 1 worktree(s) OUTSIDE: deleting it breaks them
+         outside user: /w/outside (home ?, side at eba3d668fe8d, present)
 ```
 
-`skt status` lists each as a case named, and its information line says `not
-known`. Close the child out first, then announce the parent again.
+wta's `deleted with <dir>: …` notes say the same for older clients; skt shows
+them once, as the listing. `skt status` counts each listed item among what a
+close-out would delete (`inside:<kind>` rows). The digest covers the listing:
+a change inside between announce and confirm is `WTA-PLAN-CHANGED`. The only
+refusal left is `WTA-DIR-UNREADABLE` (exit 20): a path wta cannot read cannot
+be listed, so nothing is deleted and no confirm line is printed.
 
 `skt wta explain SKM-WTA-<...>` explains a client case. Each client case's
 remedy is skt's: the catalog's per-client `skt` remedy where the home's wta

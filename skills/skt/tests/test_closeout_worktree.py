@@ -151,7 +151,9 @@ def test_rehearsal_deletes_nothing_and_never_passes_yes(ticket, capsys, monkeypa
     assert not (closeout.state_root() / closeout_id / "apply.json").exists()
 
 
-def test_a_nested_home_makes_the_plan_blocked_and_apply_refuses(ticket, capsys):
+def test_a_nested_home_is_listed_and_goes_only_through_the_digest(ticket, capsys, monkeypatch):
+    """MRC-56 retired WTA-HOME-NESTED (it was a blocker here under MRC-55): the nested home is
+    listed in the rehearsal, verbatim, and apply's confirm of that digest deletes it."""
     nested = ticket["wt"] / "sub" / "child-home"
     (nested / "installed").mkdir(parents=True)
     (nested / "skills").mkdir()
@@ -159,17 +161,14 @@ def test_a_nested_home_makes_the_plan_blocked_and_apply_refuses(ticket, capsys):
 
     code, out, plan = _plan(closeout_id, capsys)
 
-    assert code == 4 and plan["status"] == "blocked"
+    assert code == 0, plan["problems"]
     rehearsed = plan["rehearsal"]["steps"]["worktree-close-out"]
-    assert "WTA-HOME-NESTED" in rehearsed["cases"]
-    assert any("WTA-HOME-NESTED" in line for line in rehearsed["refusal"])
-    assert any(str(nested) in line for line in rehearsed["refusal"]), rehearsed["refusal"]
-    assert any(p.startswith("worktree-close-out: wta refused (WTA-HOME-NESTED)") for p in plan["problems"])
-    assert "WTA-HOME-NESTED" in out and str(nested) in out          # the reader sees it verbatim
-    assert "--yes" not in plan["steps"][-1]["commands"][0]         # a refusal is a blocker, not a step
-
-    assert _apply(closeout_id, plan["digest"]) == 4
-    assert ticket["wt"].is_dir() and nested.is_dir() and _branch(ticket)
+    listed = [i for e in rehearsed["inside"] for i in e["items"]]
+    assert any(i["kind"] == "home" and i["path"] == str(nested) for i in listed), listed
+    assert f"home       {nested}" in out and "WTA-HOME-NESTED" not in out
+    monkeypatch.chdir(ticket["repo"])
+    assert _apply(closeout_id, plan["digest"]) == 0, capsys.readouterr()
+    assert not ticket["wt"].exists() and _branch(ticket) is None
 
 
 def test_a_commit_between_plan_and_apply_stops_with_plan_changed(ticket, capsys, monkeypatch):

@@ -281,6 +281,8 @@ def test_c5_a_nested_home_appearing_before_the_confirm_prints_no_confirm(ticket,
 
     captured = capsys.readouterr()
     assert "--yes" not in captured.err + captured.out
+    # MRC-56: the new home changes the listing, so wta answers WTA-PLAN-CHANGED and deletes nothing.
+    assert "WTA-PLAN-CHANGED" in captured.err and _applied(closeout_id)["failed"]["charge"] == "plan-changed"
     assert not any("--yes" in line for line in _applied(closeout_id)["remaining"])
     assert wt.is_dir() and (wt / "build" / "child").is_dir()
 

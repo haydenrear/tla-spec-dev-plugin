@@ -292,7 +292,7 @@ def test_r2f_c5_status_says_not_known_for_null_kinds(tmp_path, monkeypatch):
     assert "nothing a close-out would delete" not in shown and "SKM-WTA-DISAGREES" in shown, shown
 
 
-# --------------------------------------------------------------------------- MRC-53: WTA-HOME-NESTED
+# ------------------------------------------- MRC-53's nested homes, listed since MRC-56 (WTA-HOME-NESTED retired)
 
 
 def _nested(tmp_path, monkeypatch) -> tuple[Path, Path, Path]:
@@ -316,27 +316,27 @@ def _intact(parent: Path, child: Path) -> None:
 
 
 @needs_real
-def test_mrc53_nested_status_names_each_refusal_and_never_says_nothing(tmp_path, monkeypatch):
+def test_mrc56_nested_status_lists_the_nested_home_and_its_work(tmp_path, monkeypatch):
+    """MRC-56 retired WTA-HOME-NESTED: a home nested inside a deleted directory is LISTED with what it
+    holds (``result.inside``), and status shows each item and its state among what would be deleted."""
     project, parent, child = _nested(tmp_path, monkeypatch)
     report, text = _status_text(project)
     shown = _worktrees_lines(text)
     block = report["worktrees"]
-    nested = [i for i in block["items"] if i["case"] == "WTA-HOME-NESTED"]
-    assert nested, block
+    assert not [i for i in block["items"] if i["case"] == "WTA-HOME-NESTED"], block
     assert "SKM-WTA" not in shown and not block["error_cases"], shown
-    assert "nothing a close-out would delete" not in shown and "not known" in shown, shown
-    assert block["deletes"] == [], "a refusal announces no set"
-    for i in nested:
-        assert i["subject"] in shown and i["detail"] in shown and i["remedy"], (i, shown)
-    assert any(str(child.resolve()) in i["subject"] for i in nested), nested
+    rows = [d for d in block["deletes"] if d["kind"].startswith("inside:")]
+    assert any(d["kind"] == "inside:home" and str(child.resolve()) in d["what"] for d in rows), rows
+    work = [d for d in rows if str((child / "repos" / "repo").resolve()) in d["what"]]
+    assert work and "untracked file(s)" in work[0]["what"], rows
+    assert "inside:home" in shown and "nothing a close-out would delete" not in shown, shown
     _intact(parent, child)
 
 
 @needs_real
 @pytest.mark.parametrize("front", ["skt close-out --home", "skt wta close-out --home", "skt wta close-out --worktree",
                                    "skt wta remove --checkout"])
-def test_mrc53_nested_close_out_and_announce_refuse_with_every_subject_and_delete_nothing(tmp_path, monkeypatch,
-                                                                                         capfd, front):
+def test_mrc56_nested_close_out_and_announce_list_every_item_and_delete_nothing(tmp_path, monkeypatch, capfd, front):
     project, parent, child = _nested(tmp_path, monkeypatch)
     argv = {"skt close-out --home": ["close-out", "--home", str(parent)],
             "skt wta close-out --home": ["wta", "close-out", "--home", str(parent)],
@@ -346,12 +346,14 @@ def test_mrc53_nested_close_out_and_announce_refuse_with_every_subject_and_delet
     rc = cli.main(argv)
     out, err = capfd.readouterr()
     doc = json.loads(out)
-    assert rc == 20 and doc["outcome"] == "refused", (rc, err)
-    assert doc["cases"] and {c["id"] for c in doc["cases"]} == {"WTA-HOME-NESTED"}, doc
-    assert "SKM-WTA" not in err and "--yes --plan" not in err, err
-    assert "nothing was deleted" in err, err
-    for c in doc["cases"]:
-        assert f"WTA-HOME-NESTED: {c['title']} -- {c['subject']}" in err and f"detail: {c['detail']}" in err, (c, err)
+    assert rc == 0 and doc["outcome"] == "announced", (rc, err)
+    assert "SKM-WTA" not in err, err
+    listed = [i for e in doc["result"]["inside"] for i in e["items"]]
+    assert any(i["kind"] == "home" and i["path"] == str(child.resolve()) for i in listed), listed
+    assert "deleted with it, each of these:" in err, err
+    assert f"home       {child.resolve()}" in err, err
+    assert "untracked file(s)" in err, err                          # the child's work stands out
+    assert "note      deleted with" not in err, err                  # said once, not again as notes
     _intact(parent, child)
 
 
