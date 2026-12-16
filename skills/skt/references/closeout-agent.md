@@ -149,8 +149,9 @@ main working tree is never closed out.
 - **Epic or ordinary** (R2I-C4). The ticket issue's `git-epic-workflow:assignment`
   block identifies an epic ticket. Use `closeout new --ticket <id> --issue <number>`
   to identify the issue without scheduling its closure. Otherwise skt uses the draft
-  issue or the current branch's entry in the ticket plan. An unreadable issue
-  blocks planning. Unrelated epic branches have no effect. An
+  issue or the current branch's entry in the ticket plan. An exact branch
+  assignment without a usable issue URL retains the epic role. An unreadable
+  issue blocks planning. Unrelated epic branches have no effect. An
   ordinary ticket has no epic agent: the agent that owns the ticket applies the
   close-out itself, from the main working tree, and the plan says so. Either
   way a plan with local steps (spec closes, the commit) never also closes out

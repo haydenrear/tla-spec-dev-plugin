@@ -558,9 +558,12 @@ def epic_ticket(root: Path, issue: int | None = None) -> bool:
         for item in _tickets(_read(root / TICKET_PLAN)).values():
             if branch and item.get("feature_branch") == branch:
                 match = re.search(r"/issues/(\d+)$", item.get("github_issue", ""))
-                if match:
-                    issue = int(match[1])
-                    break
+                if not match:
+                    # A locally scheduled ticket may not have an issue yet. Its exact
+                    # plan assignment still reserves retirement for the epic agent.
+                    return True
+                issue = int(match[1])
+                break
     if issue is None:
         return False
     view = _gh_json(["issue", "view", str(issue), "--json", "body"], root)

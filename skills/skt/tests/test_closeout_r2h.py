@@ -461,6 +461,10 @@ def test_r2i_assignment_matches_only_the_current_ticket(tmp_path, monkeypatch):
     monkeypatch.setattr(closeout, "_gh_json", lambda *a: None)
     with pytest.raises(closeout.CloseoutError, match="cannot read issue #19"):
         closeout.epic_ticket(tmp_path)
+    monkeypatch.setattr(closeout, "_git", lambda *a, **kw: "feature/other")
+    assert closeout.epic_ticket(tmp_path)  # locally assigned, issue not filed yet
+    plan.write_text(plan.read_text().replace("id: T-2", "id: T-2\n    github_issue: pending"))
+    assert closeout.epic_ticket(tmp_path)
     monkeypatch.setattr(closeout, "_git", lambda *a, **kw: "feature/ordinary")
     assert not closeout.epic_ticket(tmp_path)
 
