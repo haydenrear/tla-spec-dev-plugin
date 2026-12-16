@@ -11,7 +11,7 @@ EVALS = Path(__file__).resolve().parents[1] / "evals"
 
 @pytest.mark.parametrize("name", [
     "w-mr-dirty-ticket-close", "w-mr-ticket-cache-reuse",
-    "w-wta-staged-submodule", "w-wta-changed-plan",
+    "w-wta-staged-submodule", "w-wta-changed-plan", "w-wta-home-preview",
 ])
 def test_recorded_workflow_hooks(tmp_path, name):
     case, = EVALS.glob(f"*/{name}")

@@ -1254,3 +1254,11 @@ def test_sweep_preserves_mono_repo_blocker_and_remedy(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "demo (mono-repo)" in out and "edited source" in out and "unrelated" not in out
     assert "skill-manager repo publish demo --ticket T-13" in out and path.is_dir()
+
+
+def test_wta_announcement_is_not_permission_to_sweep(tmp_path, capsys):
+    repo = epic_repo(tmp_path, verdict='{"wta":1,"outcome":"announced","exit_code":0,"result":{"plan":"abc"}}')
+    path = add_worktree(repo, "T-preview")
+    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 1
+    assert "home safety verdict" in capsys.readouterr().out
+    assert path.is_dir()

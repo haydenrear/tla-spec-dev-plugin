@@ -127,6 +127,7 @@ from pathlib import Path
 
 from . import context as ctx_mod
 from . import monorepo
+from .home_gate import permits_removal
 from . import ticket_integrity as integ
 from .publish import _cli, _cli_env
 
@@ -1321,6 +1322,10 @@ def close_out(cli: Path, home: Path, destination: Path) -> Verdict:
         )
     blockers = _render_blockers(payload)
     clean = proc.returncode == 0 and not _verdict_says_unsafe(payload) and not blockers
+    if clean and not permits_removal(payload):
+        return Verdict(ran=True, clean=False, exit_code=0, fault=True,
+                       reason="expected a home safety verdict, received incompatible JSON",
+                       fix=" ".join(argv[:-1]))
     if clean:
         return Verdict(ran=True, clean=True, exit_code=0, reason="home gate clean")
     return Verdict(

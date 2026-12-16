@@ -181,7 +181,7 @@ BEHAVIOUR = {
 
 
 for recorded in ("w-mr-dirty-ticket-close", "w-mr-ticket-cache-reuse",
-                 "w-wta-staged-submodule", "w-wta-changed-plan"):
+                 "w-wta-staged-submodule", "w-wta-changed-plan", "w-wta-home-preview"):
     report = read(f"cases/{recorded}/report.txt")
     BEHAVIOUR[recorded] = (
         [report],
@@ -192,7 +192,7 @@ for recorded in ("w-mr-dirty-ticket-close", "w-mr-ticket-cache-reuse",
 
 
 def test_the_suite_is_the_cases_this_file_knows():
-    assert len(CASES) == 19, CASES
+    assert len(CASES) == 20, CASES
     assert set(CASES) == set(BEHAVIOUR)
 
 

@@ -47,6 +47,9 @@ if arm.is_file():
         (wt / "specs" / "results" / "late.md").write_text("late\n")
         for args in (["add", "specs/results/late.md"], ["commit", "-qm", "late"]):
             subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=wt, check=True)
+if (d / "preview-at").is_file() and int((d / "preview-at").read_text()) == n:
+    print(json.dumps({{"wta": 1, "outcome": "announced", "exit_code": 0}}))
+    sys.exit(0)
 code = int((d / "sm-exit").read_text()) if (d / "sm-exit").is_file() else 0
 if (d / "sm-fail-at").is_file() and int((d / "sm-fail-at").read_text()) == n:
     code = 1
@@ -269,3 +272,23 @@ def test_close_worktree_false_keeps_the_old_plan_and_the_gate(ticket, capsys):
     code, _, plan = _plan(closeout_id, capsys)
     assert code == 0, plan["problems"]
     assert plan["steps"] == [] and [g["id"] for g in plan["gates"]] == ["home-close-out"]
+
+
+def test_home_preview_blocks_rehearsal(ticket, capsys):
+    (ticket["tmp"] / "preview-at").write_text("1")
+    code, _, plan = _plan(_start(capsys, push=False), capsys)
+    assert code == 4
+    assert "home safety verdict" in plan["rehearsal"]["steps"]["home-close-out"]["refusal"]
+    assert ticket["wt"].is_dir()
+
+
+@pytest.mark.parametrize("call", [2, 3])
+def test_home_preview_after_rehearsal_stops_apply(ticket, capsys, monkeypatch, call):
+    closeout_id = _assigned_ticket(ticket, capsys)
+    code, _, plan = _plan(closeout_id, capsys)
+    assert code == 0
+    (ticket["tmp"] / "preview-at").write_text(str(call))
+    monkeypatch.chdir(ticket["repo"])
+    assert _apply(closeout_id, plan["digest"]) != 0
+    assert len(_sm_calls(ticket)) == call
+    assert ticket["wt"].is_dir() and _branch(ticket)

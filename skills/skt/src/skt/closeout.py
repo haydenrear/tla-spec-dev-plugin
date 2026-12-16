@@ -59,6 +59,7 @@ import time
 from pathlib import Path
 
 from . import agent_config, agent_ledger
+from .home_gate import permits_removal
 from .episode import AgentError, find_meta_harness, run_episode, trace_of
 
 STATE_DIRNAME = "skt-closeout"
@@ -768,6 +769,20 @@ def _output(done: subprocess.CompletedProcess, limit=6000) -> str:
     return text if len(text) <= limit else text[:limit // 2] + "\n…\n" + text[-limit // 2:]
 
 
+def _run_checked(argv, cwd):
+    """Check the home gate on each invocation, including the last one before removal."""
+    done = _run(argv, cwd)
+    if argv[1:3] == ["home", "close-out"] and "--json" in argv and not done.returncode:
+        try:
+            doc = json.loads(done.stdout)
+        except ValueError:
+            doc = None
+        if not permits_removal(doc):
+            return subprocess.CompletedProcess(argv, 1, done.stdout,
+                                               "Expected a home safety verdict despite exit 0.\n" + (done.stderr or ""))
+    return done
+
+
 def home_blockers(stdout: str) -> list[dict] | None:
     """R2H-C5: every blocker ``skill-manager home close-out --json`` names, uncapped:
     ``[{"unit", "status", "detail", "remedy"}]``. None when the output holds no readable
@@ -881,7 +896,7 @@ def rehearse(root: Path, steps: list[dict], gates: list[dict], draft: dict, scop
         if step["phase"] != "closeout":
             continue
         if step["id"] == "home-close-out":
-            done = _run(step["commands"][0], root)
+            done = _run_checked(step["commands"][0], root)
             entry = {"exit": done.returncode, "output": _output(done)}
             if done.returncode:
                 entry["refusal"] = _output(done)
@@ -909,7 +924,7 @@ def rehearse(root: Path, steps: list[dict], gates: list[dict], draft: dict, scop
                         "set teardown null (the close-out steps replace it for a ticket)")
     gate_results = {}
     for gate in gates:
-        done = _run(gate["command"], root)
+        done = _run_checked(gate["command"], root)
         gate_results[gate["id"]] = {"exit": done.returncode, "output": _output(done)}
         if done.returncode:
             problems.append(f"gate {gate['id']}: exit {done.returncode}")
@@ -1262,7 +1277,7 @@ def apply(closeout_id: str, accept: str, decide: list[str], accept_proposals: bo
             drift += [f"{step['id']}: {p}" for p in problems]
         if step["id"] == "teardown" and _teardown_dry(step).returncode:
             drift.append("teardown: `skt ticket close --dry-run` no longer passes")
-        if step["id"] == "home-close-out" and _run(step["commands"][0], root).returncode:
+        if step["id"] == "home-close-out" and _run_checked(step["commands"][0], root).returncode:
             drift.append("home-close-out: `skill-manager home close-out` no longer passes")
         if step["id"] == "worktree-close-out":
             # A fingerprint like any other: wta asked again WITHOUT --yes. It is compared, never
@@ -1275,7 +1290,7 @@ def apply(closeout_id: str, accept: str, decide: list[str], accept_proposals: bo
                 drift.append(f"worktree-close-out: WTA-PLAN-CHANGED: the plan announced {step.get('wta_plan')}; wta "
                              f"now announces {again.get('plan')}. Nothing was deleted; make a new plan")
     for gate in plan["gates"]:
-        if _run(gate["command"], root).returncode:
+        if _run_checked(gate["command"], root).returncode:
             drift.append(f"gate {gate['id']} no longer passes")
     for step in plan["steps"]:
         if step.get("requires_review") and not review_approved(plan_pr(plan), root):
@@ -1476,7 +1491,7 @@ def _run_steps(plan: dict, root: Path, log: list, checks_timeout: int, allow_uns
                 argv = [head if a == "{HEAD}" else a for a in argv]
             if argv[:2] == ["git", "commit"] and not _git(["status", "--porcelain"], root):
                 continue
-            done = _run(argv, cwd)
+            done = _run_checked(argv, cwd)
             log.append({"step": step["id"], "argv": argv, "exit": done.returncode, "output": _output(done)})
             if done.returncode:
                 return {"step": step["id"], "reason": f"exit {done.returncode}", "output": _output(done)}

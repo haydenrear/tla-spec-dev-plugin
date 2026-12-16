@@ -199,3 +199,20 @@ def test_171_a_target_link_inside_the_worktree_is_left_alone(tmp_path, monkeypat
     wt = tmp_path / "wt-S3"
     assert ticket_mod.epic_new("S3", "HEAD", str(wt)) == 0
     assert (wt / "target").is_symlink(), "a link that stays inside the worktree is not shared"
+
+
+def test_force_cannot_turn_a_wta_preview_into_a_home_verdict(tmp_path, monkeypatch):
+    repo = epic_repo(tmp_path)
+    wt = tmp_path / "wt-preview"
+    monkeypatch.chdir(repo)
+    assert ticket_mod.epic_new("T", "epic/slug", str(wt)) == 0
+    edit = wt / ".skill-manager" / "edited"
+    edit.write_text("keep")
+    cli, log = gate_cli(tmp_path)
+    cli.write_text(cli.read_text().replace('{"units": [], "blockers": []}',
+                                           '{"wta":1,"outcome":"announced","exit_code":0}'))
+    monkeypatch.setenv("SKILL_MANAGER_CLI", str(cli))
+    for force in (False, True):
+        assert ticket_mod.run("close", "T", start=repo, force=force) != 0
+        assert edit.read_text() == "keep"
+    assert log.read_text().count("home close-out --home") == 2

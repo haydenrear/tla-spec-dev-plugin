@@ -1,0 +1,81 @@
+wta close-out --home /work/review/project/.skill-manager (exit 0)
+{
+  "wta": 1,
+  "verb": "close-out",
+  "outcome": "announced",
+  "exit_code": 0,
+  "cases": [],
+  "result": {
+    "verb": "close-out",
+    "plan": "16f5b848c7709ff5",
+    "delete": {
+      "worktrees": [],
+      "branches": [
+        {
+          "store": "/work/review/project/.skill-manager/skills/review-unit/.git",
+          "ref": "refs/heads/main",
+          "sha": "e7d35c00eb7ee3a982205c11e23af6b78cd5b4be",
+          "with_store": true
+        }
+      ],
+      "stores": [
+        "/work/review/project/.skill-manager/skills/review-unit/.git"
+      ],
+      "records": [],
+      "directories": [
+        "/work/review/project/.skill-manager"
+      ]
+    },
+    "inside": [
+      {
+        "directory": "/work/review/project/.skill-manager",
+        "items": [
+          {
+            "kind": "repository",
+            "path": "/work/review/project/.skill-manager/skills/review-unit",
+            "store": "/work/review/project/.skill-manager/skills/review-unit/.git",
+            "refs": {
+              "refs/heads/main": "e7d35c00eb7ee3a982205c11e23af6b78cd5b4be"
+            },
+            "unreadable_refs": {},
+            "homes": [],
+            "users": [],
+            "branch": "refs/heads/main",
+            "tip": "e7d35c00eb7ee3a982205c11e23af6b78cd5b4be",
+            "upstream": "origin/main",
+            "unpushed": 0,
+            "changes": 1,
+            "untracked": 0,
+            "status": "260d90571df119d3",
+            "index": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "staged": 0,
+            "diff": "48448d31bb746640",
+            "only_here_count": 0,
+            "only_here": [],
+            "only_here_from": [
+              "/work/review/project/.skill-manager/skills/review-unit/.git"
+            ]
+          }
+        ]
+      }
+    ],
+    "store_states": [],
+    "kept": [],
+    "notes": [
+      "deleted with /work/review/project/.skill-manager: repository /work/review/project/.skill-manager/skills/review-unit: 1 refs; main at e7d35c00eb7e; 1 uncommitted, 0 untracked; 0 unpushed to origin/main; diff 48448d31bb746640; no commit only here"
+    ],
+    "warning": "This will permanently delete everything listed below. Nothing is kept and nothing can be restored. Any work you have not committed and pushed, or saved elsewhere, will be lost. wta does not check this for you. Each repository is described by git's own view (`git status`, `git diff HEAD`) and the commits that exist only in it; files git ignores, and anything git does not report, are not listed and are not checked for changes.",
+    "information": {
+      "note": "For information only, not a guarantee: git's own `status --short` and `log --oneline @{u}..` for each worktree, printed for you to read. wta does not judge them.",
+      "worktrees": [
+        {
+          "path": "/work/review/project/.skill-manager/skills/review-unit",
+          "status": " M SKILL.md",
+          "unpushed": ""
+        }
+      ]
+    },
+    "confirm": "pass `--yes --plan 16f5b848c7709ff5` to confirm you read what will be deleted",
+    "text": "This will permanently delete everything listed below. Nothing is kept and nothing can be restored. Any work you have not committed and pushed, or saved elsewhere, will be lost. wta does not check this for you. Each repository is described by git's own view (`git status`, `git diff HEAD`) and the commits that exist only in it; files git ignores, and anything git does not report, are not listed and are not checked for changes.\nCommits only here are checked against local tracking refs of configured remotes. They may be stale. No network check is made.\n\n  branch     refs/heads/main at e7d35c00eb7ee3a982205c11e23af6b78cd5b4be  (with its store)  [/work/review/project/.skill-manager/skills/review-unit/.git]\n  store      /work/review/project/.skill-manager/skills/review-unit/.git\n  directory  /work/review/project/.skill-manager\n  inside     /work/review/project/.skill-manager (deleted with it):\n    repository /work/review/project/.skill-manager/skills/review-unit: 1 refs; main at e7d35c00eb7e; 1 uncommitted, 0 untracked; 0 unpushed to origin/main; diff 48448d31bb746640; no commit only here\n\nFor information only, not a guarantee: git's own `status --short` and `log --oneline @{u}..` for each worktree, printed for you to read. wta does not judge them.\n  /work/review/project/.skill-manager/skills/review-unit\n    status --short:\n       M SKILL.md\n    log --oneline @{u}..:\n      (none)\n\nplan 16f5b848c7709ff5: pass `--yes --plan 16f5b848c7709ff5` to confirm you read what will be deleted"
+  }
+}

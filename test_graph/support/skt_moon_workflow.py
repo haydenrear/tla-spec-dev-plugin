@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 PLUGIN = Path(__file__).resolve().parents[2]
 REPO = "hello-mono-repo"
@@ -215,6 +216,17 @@ mkdir -p report
             "clean close removes ticket and linked registration")
     run("git", "rev-parse", "--verify", "refs/heads/feature/MRC-7")
     print("PASS ticket branch retained")
+
+    # DEF-MRC53-003. Measure an installed home, including its CLI environments.
+    # Only preview. A zero exit here cannot replace the ticket safety gate.
+    started = time.monotonic()
+    preview = json.loads(run(skt, "wta", "close-out", "--home", home, SKT_WTA=str(sm / "wta")))
+    seconds = time.monotonic() - started
+    require(preview["outcome"] == "announced" and preview["result"]["plan"]
+            and str(home) in preview["result"]["delete"]["directories"]
+            and skt.is_file() and (checkout / output).is_file(),
+            "home preview announces deletion and preserves the installed project")
+    print(f"home preview: {seconds:.3f}s, {sum(1 for _ in os.walk(home))} directories, full={full_install}")
 
 
 if __name__ == "__main__":

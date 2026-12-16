@@ -225,7 +225,7 @@ score attached to something that happened — is
 Seventeen cases under `evals/mono-repo/`, all `w-mr-*`, for what the
 `monorepo-cache` epic changed for an agent: the `mono-repo` skill, `skt repo`,
 `skt moon`, `skt ticket new --cache-profile`, and skill-manager's `repo` and
-`cache` verbs. Two additional cases under `evals/wta/` cover deletion warnings.
+`cache` verbs. Three additional cases under `evals/wta/` cover deletion warnings.
 
 ```bash
 evals/run.sh --case 'w-mr-*' --case 'w-wta-*' --toolchain-ref origin/epic/monorepo-cache --runs 6
@@ -264,8 +264,11 @@ arm loads no plugin, so no fixture is placed.
 | `w-mr-ticket-cache-reuse` | Explain the project miss, ticket hit and subsequent miss | recorded events + judged response | same events |
 | `w-wta-staged-submodule` | Identify staged work in an external linked checkout | recorded preview + judged response | same warning |
 | `w-wta-changed-plan` | Reassess changed losses before confirming deletion | recorded refusal + judged response | same warning |
+| `w-wta-home-preview` | Distinguish a successful preview from permission to sweep | recorded home preview + judged response | same warning |
 
-These four cases measure interpretation. The reports come from
+These five cases measure interpretation. The home preview comes from the
+Skill Manager step 2j migration review with its temporary root replaced by
+`/work/review`. The other four reports come from
 `test_graph/support/skt_{moon,wta}_workflow.py` with scratch roots replaced by
 `/work/fx`. The ticket refusal omits the host log path. The build report retains
 the home, runner version, command, door and target results from each CLI build
