@@ -123,9 +123,9 @@ public record CacheDescription(
 
         /** Why this class cannot have {@code mode}, or null when it can. */
         public String whyNot(Mode mode) {
-            if (this == UNITS && mode != Mode.PRIVATE) {
+            if (this == UNITS && mode != Mode.PRIVATE && mode != Mode.SHARED) {
                 return "the unit store is content this home edits, syncs and publishes, so it "
-                        + "is always this home's own (private)";
+                        + "needs a private copy or a shared worktree";
             }
             if (this == REPOS && mode == Mode.LAZY) {
                 return "a mono-repo checkout has no first use to defer to; say none to leave it out";

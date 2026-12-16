@@ -132,6 +132,10 @@ def skill_manager(remote):
         check(Path(git(units[i], "rev-parse", "--git-common-dir")).samefile(store)
               and git(units[i], "branch", "--show-current") != git(units[i-1], "branch", "--show-current"),
               "home clone creates an independent shared checkout")
+    private = home / "private" / ".skill-manager"
+    cli("clone", layers[0], private, "--cache", "units=private")
+    check((private / "skills/example/.git").is_dir() and not (private / ".wta-home.json").exists(),
+          "explicit private clone has its own Git directory and no shared identity")
     (units[3] / "a").write_text("ticket edit")
     git(units[3], "commit", "-qam", "ticket edit")
     for i in range(3, 0, -1):
@@ -139,6 +143,14 @@ def skill_manager(remote):
         check((units[i-1] / "a").read_text() == "ticket edit"
               and git(units[i-1], "rev-parse", "HEAD") == git(units[3], "rev-parse", "HEAD"),
               "home sync promotes the actual ticket commit")
+    run("jbang", str(ROOT / "SkillManager.java"), "home", "close-out",
+        "--home", layers[3], "--into", layers[2], cwd=ROOT)
+    check(units[3].is_dir(), "Java close-out approves a fully synced leaf without deleting it")
+    git(units[3], "commit", "-qm", "reflog-only", "--allow-empty")
+    git(units[3], "reset", "--hard", "HEAD^")
+    run("jbang", str(ROOT / "SkillManager.java"), "home", "close-out",
+        "--home", layers[3], "--into", layers[2], cwd=ROOT, code=1)
+    check("reflog-only" in git(units[3], "reflog"), "Java close-out preserves reflog-only work")
 
 
 if __name__ == "__main__":

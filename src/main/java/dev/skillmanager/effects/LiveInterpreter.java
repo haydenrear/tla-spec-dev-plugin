@@ -566,6 +566,10 @@ public final class LiveInterpreter implements ProgramInterpreter {
                 }
                 Path dst = ctx.store().unitDir(r.name(), k);
                 if (java.nio.file.Files.exists(dst)) {
+                    if (dev.skillmanager.store.SharedUnitCheckout.managed(dst)) {
+                        throw new IOException("cannot replace a registered checkout by copying over it: " + dst
+                                + ". Review its retirement with skill-manager wta release --checkout " + dst);
+                    }
                     dev.skillmanager.shared.util.Fs.deleteRecursive(dst);
                 }
                 dev.skillmanager.shared.util.Fs.ensureDir(dst.getParent());
@@ -2554,6 +2558,10 @@ public final class LiveInterpreter implements ProgramInterpreter {
         try {
             Path dir = ctx.store().unitDir(e.unitName(), e.kind());
             if (!java.nio.file.Files.exists(dir)) return EffectReceipt.skipped(e, "not in store");
+            if (dev.skillmanager.store.SharedUnitCheckout.managed(dir)) {
+                return EffectReceipt.failed(e, "registered checkout preserved. Review its retirement with "
+                        + "skill-manager wta release --checkout " + dir);
+            }
             dev.skillmanager.shared.util.Fs.deleteRecursive(dir);
             // The checkout kept for a unit installed from a repository
             // subdirectory (MRC-6) goes with it. Never fatal: it is a cache.

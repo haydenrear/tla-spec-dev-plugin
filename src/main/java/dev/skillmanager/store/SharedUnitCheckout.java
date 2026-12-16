@@ -61,6 +61,21 @@ public final class SharedUnitCheckout {
                 "--path", dest.toString()));
     }
 
+    static boolean hasRetirementRisk(SkillStore home, Path path) throws IOException {
+        // Announce only. WTA refuses an intermediate checkout with live children.
+        var plan = WtaClient.forStore(home).runOrThrow(List.of("release", "--checkout", path.toString()));
+        var state = plan.announcement().orElseThrow(() ->
+                new IOException("missing checkout retirement plan for " + path));
+        // Even if the branch tip reached the parent, its reflog may still hold
+        // a discarded commit. Never clear that alarm with a clean status.
+        return state.worktrees().size() != 1 || !state.stores().isEmpty()
+                || state.worktrees().stream().anyMatch(w -> w.onlyHere() == null || w.onlyHere().count() != 0
+                        || w.changes() == null || w.changes() != 0 || w.untracked() == null || w.untracked() != 0
+                        || w.staged() == null || w.staged() != 0)
+                || state.branches().stream().anyMatch(b -> b.onlyHere() == null || b.onlyHere().count() != 0)
+                || state.inside() == null || state.inside().stream().anyMatch(d -> !d.items().isEmpty());
+    }
+
     public static UnitSync sync(SkillStore child, String name, UnitKind kind, Path source, Path dest,
                                 boolean merge, boolean apply) throws IOException {
         if (!managed(source) || !managed(dest)) {

@@ -154,7 +154,7 @@ public final class CacheDescriptionTest {
                     assertContains(refusal("[cache]\nunits = \"none\"\n"), "is refused", "none on units");
                     assertContains(refusal("[cache]\nrepos = \"lazy\"\n"),
                             "no first use to defer to", "lazy on repos, and why");
-                    assertContains(refusal("[cache.profile.p]\nunits = \"shared\"\n"),
+                    assertContains(refusal("[cache.profile.p]\nunits = \"lazy\"\n"),
                             "[cache.profile.p] units", "a profile body is held to the same rule");
                 })
 

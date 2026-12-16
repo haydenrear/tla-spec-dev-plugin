@@ -216,7 +216,13 @@ public final class HomeCloseOut {
                     .filter(r -> dev.skillmanager.bindings.MaterializationMode.CHECKOUT.name()
                             .equals(r.mode()))
                     .isPresent();
-            if (checkout && worktreeSide.isLocallyModified(ref.name(), ref.kind())) {
+            // A WTA checkout has a gitfile and a separate index. The sync
+            // preview above already checked both trees and commit ancestry.
+            // Never apply the legacy clone's all-refs fingerprint to siblings.
+            Path path = home.unitDir(ref.name(), ref.kind());
+            if (SharedUnitCheckout.managed(path)) {
+                if (SharedUnitCheckout.hasRetirementRisk(home, path)) dirtyCheckouts.add(ref.label());
+            } else if (checkout && worktreeSide.isLocallyModified(ref.name(), ref.kind())) {
                 dirtyCheckouts.add(ref.label());
             }
         }

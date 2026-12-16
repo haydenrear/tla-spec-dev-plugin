@@ -823,7 +823,7 @@ public final class HomeCloner {
         } catch (IOException | RuntimeException e) {
             // Preserve any already registered checkout. Deleting the directory here
             // would strand its index and bypass the WTA confirmation protocol.
-            if (!Files.exists(dst.resolve(".wta-home.json"))) discardPartialClone(dst, preexisting);
+            if (!counters.registering && !Files.exists(dst.resolve(".wta-home.json"))) discardPartialClone(dst, preexisting);
             else e.addSuppressed(new IOException("partial WTA home preserved at " + dst));
             throw e;
         }
@@ -859,7 +859,16 @@ public final class HomeCloner {
         // to enumerate, and a drop nobody can name is a drop nobody can undo.
         List<String> droppedRegistrations = registrationsIn(src);
         List<String> deferredTrees = new ArrayList<>();
-        copyTree(src, dst, counters, lazyArtifacts, portable, deferredTrees, shapes);
+        CacheDescription creation = options.creation();
+        var units = decisions.get(CacheClass.UNITS);
+        if (units.layer() == CacheResolver.Layer.DEFAULT && !portable && Files.isRegularFile(
+                src.resolve(".wta-home.json"), LinkOption.NOFOLLOW_LINKS)) {
+            creation = creation.withClass(CacheClass.UNITS, Mode.SHARED);
+            decisions.put(CacheClass.UNITS, new CacheResolver.Decision(Mode.SHARED,
+                    CacheResolver.Layer.CREATION, "inherited WTA home", List.of()));
+        }
+        copyTree(src, dst, counters, lazyArtifacts, portable, deferredTrees, shapes,
+                decisions.get(CacheClass.UNITS).mode() == Mode.SHARED);
         // Links before anything reads the copy: a shim that resolves through
         // one is a shim that runs, so it is neither re-anchored onto nothing
         // nor replaced by a cold entry point below. No later step follows a
@@ -901,7 +910,7 @@ public final class HomeCloner {
         // The key first: that write tolerates a policy file this version
         // cannot read (it always did), and leaves one the table write can.
         HomePolicy.declareLazyArtifacts(copy, options.lazyArtifacts());
-        new CacheDescription.HomeFile(options.creation(), own).write(copy);
+        new CacheDescription.HomeFile(creation, own).write(copy);
         // MRC-11 (#474): the model's `shaped`, written down. The copy records
         // the mode each class was shaped to and the links placed for it, so a
         // declared link is told from a leak by this record, and `cache
@@ -1284,7 +1293,7 @@ public final class HomeCloner {
             }
             for (Path unit : units) {
                 if (!Files.isDirectory(unit, LinkOption.NOFOLLOW_LINKS)) continue;
-                if (!Files.exists(unit.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) continue;
+                if (!Files.isDirectory(unit.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) continue;
                 try {
                     String why = dev.skillmanager.source.GitOps.refreshIndex(unit);
                     if (why != null) {
@@ -1407,12 +1416,13 @@ public final class HomeCloner {
     private static final class Counters {
         int directories, files, symlinks, linksRelativized;
         long bytes;
+        boolean registering;
     }
 
     private static void copyTree(Path src, Path dst, Counters counters,
                                  boolean lazyArtifacts, boolean portable,
                                  List<String> deferredTrees,
-                                 Map<CacheClass, CacheShape.CloneShape> shapes)
+                                 Map<CacheClass, CacheShape.CloneShape> shapes, boolean sharedUnits)
             throws IOException {
         Files.walkFileTree(src, new FileVisitor<Path>() {
             /** The source's class trees that are links its own description declares; read once, on first need. */
@@ -1439,7 +1449,9 @@ public final class HomeCloner {
                 Path relative = src.relativize(dir);
                 if (relative.getNameCount() == 2 && CacheClass.UNITS.paths().contains(relative.getName(0).toString())
                         && Files.isRegularFile(dir.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) {
-                    SharedUnitCheckout.cloneUnit(dir, dst.resolve(rel), new SkillStore(dst), portable);
+                    boolean independent = portable || !sharedUnits;
+                    if (!independent && SharedUnitCheckout.managed(dir)) counters.registering = true;
+                    SharedUnitCheckout.cloneUnit(dir, dst.resolve(rel), new SkillStore(dst), independent);
                     return FileVisitResult.SKIP_SUBTREE;
                 }
                 if (lazyArtifacts && !rel.isEmpty() && deferrableVirtualenv(dir, rel)) {

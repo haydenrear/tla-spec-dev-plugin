@@ -441,6 +441,10 @@ def _add_locked(args: Any, report: Report, spath: Path, path: Path, hid: str) ->
         if parent and (args.start or branch in st.refs or rec):
             raise refuse(WtaCase.USAGE_INVALID, hid, "a child needs a new branch and takes its start from its parent")
         if shared:
+            if args.home:
+                marker = Path(args.home) / HOME_MARKER
+                if marker.is_symlink() or (marker.exists() and not read_home_marker(Path(args.home))):
+                    raise refuse(WtaCase.USAGE_INVALID, str(marker), "invalid home marker")
             st.wta_dir.mkdir(exist_ok=True)
             (st.wta_dir / "shared").touch(exist_ok=True)
         kept = None
@@ -477,6 +481,8 @@ def _add_locked(args: Any, report: Report, spath: Path, path: Path, hid: str) ->
                                "base": rec.data.get("base", head) if rec and not made else head, "added": time.time()})
         if args.home:
             write_home_marker(Path(args.home), hid, st.common)
+            if shared and str(st.common) not in (read_home_marker(Path(args.home)) or {}).get(hid, []):
+                raise refuse(WtaCase.STEP_FAILED, str(path), "checkout registered but home marker was not saved")
     return st, head, branch
 
 

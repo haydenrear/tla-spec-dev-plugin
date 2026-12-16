@@ -16,6 +16,7 @@ call -- an agent reading git's own `status` and `log`, which the announcement ca
 ```
 uv run --project wta wta list        --store S
 uv run --project wta wta add         (--store S | --store-root R --url U) --home-id H --path P [--from REF | --parent-checkout PARENT] [--home DIR] [--shared]
+uv run --project wta wta sync        --source P --checkout DEST [--merge] [--check]
 uv run --project wta wta reparent    --checkout P --parent-checkout PARENT
 uv run --project wta wta remove      (--checkout P | --store S (--worktree P | --home-id H)) [--yes --plan D]
 uv run --project wta wta release     (--checkout P | --store S (--worktree P | --home-id H)) [--yes --plan D]
@@ -53,6 +54,19 @@ for each record. Retire children first, or use `reparent` to attach a child to a
 different live checkout in the same store. Reparenting preserves the checkout,
 branch and original base. Cycles, overlapping home trees and attempts to retire
 a parent with children are refused.
+
+Use `sync --source CHILD --checkout PARENT` to fast-forward one level, or
+reverse the paths to bring parent commits down. Both endpoints must be clean,
+registered and on their recorded branches. Use `--check` for a preview.
+Divergence requires `--merge` and Git 2.38 or newer for a conflict preview.
+The merge refuses to overwrite ignored files. A conflict leaves both indexes
+and branches intact during preview.
+
+For an existing WTA-backed unit, `skill-manager home clone` provisions a new
+branch and `home sync` integrates the commit. Use `--cache units=private` on
+clone for an independent repository. Reparenting changes the relationship
+for one repository only. It does not rewrite home provenance, other unit
+stores or project registrations. Retire homes from the leaves up.
 
 ### Announce, then delete
 
