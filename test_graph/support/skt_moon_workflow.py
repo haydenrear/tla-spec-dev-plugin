@@ -1,6 +1,7 @@
 """Real plugin wrapper, ticket scripts and pinned Moon in a disposable project."""
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,6 +13,7 @@ REPO = "hello-mono-repo"
 
 
 def exercise(root, sm):
+    full_install = os.environ.get("MRC_FULL_PLUGIN") == "1"
     project = root / "acme"
     ticket = root / "acme-MRC-7"
     home = project / ".skill-manager"
@@ -21,7 +23,7 @@ def exercise(root, sm):
         ("GIT_", "SKILL_MANAGER_", "SKT_", "INTEGRATION_", "MOON_", "XDG_"))}
     user = root / "user"
     user.mkdir()
-    env.update(HOME=str(user), JAVA_TOOL_OPTIONS=f"-Duser.home={user}",
+    env.update(HOME=str(user), JAVA_TOOL_OPTIONS=f"-Duser.home={user} -Dskill-manager.harness-cli.disabled=true",
                JBANG_DIR=os.environ.get("JBANG_DIR", str(Path.home() / ".jbang")),
                JBANG_REPO=os.environ.get("JBANG_REPO", str(Path.home() / ".m2/repository")),
                npm_config_cache=os.environ.get("npm_config_cache", str(Path.home() / ".npm")),
@@ -33,13 +35,13 @@ def exercise(root, sm):
                GIT_COMMITTER_NAME="fixture", GIT_COMMITTER_EMAIL="test@example.org",
                MOON_TELEMETRY="false", MOON_BASE="HEAD", HELLO_MONO_BUILD_LOG=str(builds))
 
-    def run(*args, cwd=project, code=0, **extra):
+    def run(*args, cwd=project, code=0, include_stderr=False, **extra):
         print("+", *args, flush=True)
         proc = subprocess.run(args, cwd=cwd, env={**env, **extra}, text=True,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=240)
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=600 if full_install else 240)
         if proc.returncode != code:
             raise RuntimeError(f"{args} exit {proc.returncode}\n{proc.stdout[-2500:]}\n{proc.stderr[-2500:]}")
-        return (proc.stdout + (proc.stderr if code else "")).strip()
+        return (proc.stdout + (proc.stderr if code or include_stderr else "")).strip()
 
     def require(condition, label):
         if not condition:
@@ -112,11 +114,39 @@ mkdir -p report
     run(cli, "install", f"git+file://{bare}", "--yes")
     run(cli, "repo", "provision", REPO)
     run(cli, "home", "shims", "--home", home)
-    for skill in ("skt", "git-issue-workflow", "git-integration-repo"):
-        shutil.copytree(PLUGIN / "skills" / skill, carrier / "skills" / skill,
-                        ignore=shutil.ignore_patterns(".venv", ".git", "__pycache__", ".pytest_cache"))
-    run("bash", PLUGIN / "skill-scripts/install-skt.sh", SKILL_DIR=str(carrier),
-        SKILL_MANAGER_BIN_DIR=str(home / "bin/cli"), SKILL_MANAGER_CACHE_DIR=str(home / "cache"))
+    if full_install:
+        # No operator Git config or live agent bindings. Use the committed plugin
+        # and let Skill Manager run its dependency resolver and script installers.
+        env["GIT_CONFIG_GLOBAL"] = str(user / ".gitconfig")
+        for name, key in (("deploy-cdc", "MRC_DEPLOY_CDC"), ("tracing_skill", "MRC_TRACING_SKILL")):
+            if os.environ.get(key):
+                url = Path(os.environ[key]).resolve().as_uri()
+                for suffix in ("", ".git"):
+                    run("git", "config", "--global", "--add", f"url.{url}.insteadOf",
+                        f"https://github.com/haydenrear/{name}{suffix}")
+        if os.environ.get("MRC_UV_CACHE"):
+            shutil.copytree(os.environ["MRC_UV_CACHE"], home / "pm/uv", symlinks=True, dirs_exist_ok=True)
+        if os.environ.get("MRC_WHEELS"):
+            # Bundled uv 0.4.18 needs a config file for offline tool installs.
+            wheels = str(Path(os.environ["MRC_WHEELS"]).resolve())
+            config = user / ".config/uv/uv.toml"
+            config.parent.mkdir(parents=True, exist_ok=True)
+            config.write_text(f"offline = true\nno-index = true\nfind-links = [{json.dumps(wheels)}]\n")
+            env.update(PIP_NO_INDEX="1", PIP_FIND_LINKS=wheels)
+        distribution = root / "tla-spec-dev.git"
+        run("git", "clone", "--bare", "--single-branch", "--no-local", "-q", PLUGIN, distribution)
+        install = run(cli, "install", "git+" + distribution.as_uri(), "--no-bind-default", "--yes", include_stderr=True)
+        print(install, flush=True)
+        require("cli:" in install and "install failed for" not in install
+                and not re.search(r"\b[1-9]\d* failed\b", install), "plugin CLI dependencies installed")
+        require(run("git", "rev-parse", "HEAD", cwd=carrier) == run("git", "rev-parse", "HEAD", cwd=PLUGIN),
+                "installed plugin matches this commit")
+    else:
+        for skill in ("skt", "git-issue-workflow", "git-integration-repo"):
+            shutil.copytree(PLUGIN / "skills" / skill, carrier / "skills" / skill,
+                            ignore=shutil.ignore_patterns(".venv", ".git", "__pycache__", ".pytest_cache"))
+        run("bash", PLUGIN / "skill-scripts/install-skt.sh", SKILL_DIR=str(carrier),
+            SKILL_MANAGER_BIN_DIR=str(home / "bin/cli"), SKILL_MANAGER_CACHE_DIR=str(home / "cache"))
     skt = home / "bin/cli/skt"
     require(REPO in run(skt, "status"), "project status names installed mono-repo")
     run(skt, "moon", "run", "cli:build", cwd=checkout)
@@ -176,6 +206,9 @@ mkdir -p report
             and "--force" not in refusal and source.read_bytes() != before,
             "dirty ticket retains edits and offers the repository remedy")
     source.write_bytes(before)
+    if full_install:
+        sync = run(cli, "home", "sync", "--from", ticket / ".skill-manager", "--to", home)
+        require("reconciled" in sync and "0 conflicted" in sync, "ticket reconciles with the project")
     run(skt, "ticket", "close", "MRC-7", "--dry-run")
     run(skt, "ticket", "close", "MRC-7")
     require(not ticket.exists() and str(child) not in run("git", "worktree", "list", "--porcelain", cwd=checkout),
