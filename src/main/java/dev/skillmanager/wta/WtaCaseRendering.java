@@ -123,6 +123,7 @@ public final class WtaCaseRendering {
         for (WtaAnnouncement.Branch b : a.branches()) {
             out.add(row("branch", b.ref() + " at " + b.sha() + (b.withStore() ? " (with its store)" : "")
                     + (b.store() == null ? "" : "  [" + b.store() + "]")));
+            if (b.onlyHere() != null && b.onlyHere().count() > 0) out.add("         !! " + b.onlyHere().alarm());
         }
         for (String st : a.stores()) out.add(row("store", st));
         for (WtaAnnouncement.Record rec : a.records()) {
@@ -159,9 +160,9 @@ public final class WtaCaseRendering {
                     : "For information only, not a guarantee -- git's own status, which wta did not judge:");
             for (WtaAnnouncement.Information i : a.information()) {
                 out.add("  " + i.path());
-                out.add("    git status --short:" + (i.status().isEmpty() ? " (clean)" : ""));
+                out.add("    git status --short:" + (i.status().isEmpty() ? " (no working tree changes reported)" : ""));
                 for (String l : i.status()) out.add("      " + l);
-                out.add("    git log --oneline @{u}..:" + (i.unpushed().isEmpty() ? " (none)" : ""));
+                out.add("    git log --oneline @{u}..:" + (i.unpushed().isEmpty() ? " (no commits listed for this upstream comparison)" : ""));
                 for (String c : i.unpushed()) out.add("      " + c);
             }
         }
@@ -197,10 +198,7 @@ public final class WtaCaseRendering {
                         + "  [" + i.owner() + "]" + (state.isEmpty() ? "" : "  " + state));
                 for (String al : alarms) out.add("         !! " + al);
                 for (WtaAnnouncement.User u : i.users()) {
-                    out.add("         outside user: " + u.path() + " (home " + (u.homeId() == null ? "?" : u.homeId())
-                            + (u.branch() == null ? "" : ", " + u.branch().replaceFirst("^refs/heads/", "") + " at "
-                                    + (u.tip() == null ? "?" : u.tip().substring(0, Math.min(12, u.tip().length()))))
-                            + ", " + (u.state() == null ? "?" : u.state()) + ")");
+                    out.add("         outside user: " + WtaAnnouncement.userText(u));
                 }
             }
         }

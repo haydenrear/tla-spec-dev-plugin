@@ -193,6 +193,44 @@ public final class WtaR2hTest {
                     WtaAnnouncement absent = WtaResult.decode(base, 0, "close-out").announcement().orElseThrow();
                     assertTrue(absent.storeStates() == null && absent.worktrees().get(0).onlyHere() == null, "older engine");
                 })
+                .test("R2I: branch reflog count, store user index and scoped git information", () -> {
+                    String branch = """
+                            {"ref":"refs/heads/home/a/main","sha":"abc","only_here_count":4294967296,
+                             "only_here":["deadbeef"],"only_here_from":["/store"]}
+                            """;
+                    String state = """
+                            [{"store":"/store","only_here_count":0,"only_here":[],"only_here_from":[],
+                              "users":[{"path":"/side","index":"indexhash","staged":1,"changes":2}]}]
+                            """;
+                    String doc = WtaStrictTest.announced("close-out",
+                            WtaStrictTest.FIVE.replace("\"branches\":[]", "\"branches\":[" + branch + "]"),
+                            "\"note\":\"n\",\"worktrees\":[{\"path\":\"/w\",\"status\":[],\"unpushed\":[]}]", "[]")
+                            .replace(",\"kept\":[]", ",\"store_states\":" + state + ",\"kept\":[]");
+                    WtaResult result = WtaResult.decode(doc, 0, "close-out");
+                    assertEquals(2, result.announcement().orElseThrow().alarms(), "branch and store");
+                    String shown = String.join("\n", WtaCaseRendering.announcement(result, null));
+                    assertContains(shown, "4294967296 commit(s) exist only here", "no overflow");
+                    assertContains(shown, "1 SHA(s) in JSON", "JSON is bounded");
+                    assertContains(shown, "index indexhash; 1 STAGED", "outside user's index");
+                    assertFalse(shown.contains("(clean)") || shown.contains("(none)"), "scoped git output");
+                    disagrees(doc.replace("4294967296", "9223372036854775808"), "only_here_count");
+                    disagrees(doc.replace("\"staged\":1", "\"staged\":true"), "staged");
+                })
+                .test("R2I: unknown Git state and staged target changes both alarm", () -> {
+                    String doc = WtaStrictTest.announced("close-out",
+                            WtaStrictTest.FIVE.replace("[\"/w\"]", "[{\"path\":\"/w\",\"status\":\"hash\",\"staged\":1,\"changes\":1}]"),
+                            WtaStrictTest.INFO, "[]").replace(",\"kept\":[]",
+                            ",\"inside\":[{\"directory\":\"/w\",\"items\":[{\"kind\":\"gitlink\",\"path\":\"/w/g\","
+                                    + "\"status\":\"git directory missing (orphan)\"}]}],\"kept\":[]");
+                    WtaResult r = WtaResult.decode(doc, 0, "close-out");
+                    assertEquals(2, r.announcement().orElseThrow().alarms(), "both alarm");
+                    String shown = String.join("\n", WtaCaseRendering.announcement(r, null));
+                    assertContains(shown, "1 STAGED", "staged");
+                    assertContains(shown, "git directory missing (orphan)", "unknown");
+                    String missing = doc.replace("\"status\":\"hash\"", "\"state\":\"missing\"");
+                    WtaResult gone = WtaResult.decode(missing, 0, "close-out");
+                    assertEquals(2, gone.announcement().orElseThrow().alarms(), "missing still has its index");
+                })
                 .runAll();
     }
 

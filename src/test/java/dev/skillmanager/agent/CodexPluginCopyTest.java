@@ -19,6 +19,7 @@ import java.util.stream.Stream;
 import static dev.skillmanager._lib.test.Tests.assertContains;
 import static dev.skillmanager._lib.test.Tests.assertEquals;
 import static dev.skillmanager._lib.test.Tests.assertTrue;
+import static dev.skillmanager._lib.test.Tests.assertFalse;
 
 /**
  * MRC-59 (#573, step-2h review §3 "the .codex cache", owner Q3): Codex's copy of a plugin is
@@ -80,6 +81,37 @@ public final class CodexPluginCopyTest {
                         assertTrue(CodexPluginCopy.stale(s.marketplace.resolve("plugins/p"), s.copy()).isEmpty(), "current");
                     });
                 })
+                .test("R2I-C5: cache versions are compared numerically", () -> scratch(s -> {
+                    Path dir = s.copy().getParent();
+                    Files.createDirectories(dir.resolve("0.9.0"));
+                    Path newer = Files.createDirectories(dir.resolve("0.10.0"));
+                    assertEquals(newer, CodexPluginCopy.copyOf(s.codexHome, "mp", "p").orElseThrow(), "newest");
+                }))
+                .test("R2I-C6: a symlinked ancestor cannot redirect repairs outside the cache", () -> scratch(s -> {
+                    Path outside = Files.createDirectories(s.root.resolve("outside"));
+                    Files.createDirectories(s.copy());
+                    Files.createSymbolicLink(s.copy().resolve("skills"), outside);
+                    assertEquals(List.of(), CodexPluginCopy.keepSymlinks(s.source, s.copy()), "no repair");
+                    assertFalse(Files.exists(outside.resolve("t")), "outside untouched");
+                    assertTrue(CodexPluginCopy.stale(s.source, s.copy()).isPresent(), "unsafe copy");
+                }))
+                .test("R2I-C7: a copied worktree gitfile shares HEAD but not bytes", () -> scratch(s -> {
+                    Path linked = s.root.resolve("linked");
+                    git(s.source, "worktree", "add", "-qb", "topic", linked.toString());
+                    Files.delete(s.marketplace.resolve("plugins/p"));
+                    Files.createSymbolicLink(s.marketplace.resolve("plugins/p"), linked);
+                    s.fakeAdd();
+                    CodexPluginCopy.keepSymlinks(linked, s.copy());
+                    assertTrue(CodexPluginCopy.stale(linked, s.copy()).isEmpty(), "initially current");
+                    Files.writeString(linked.resolve("skills/t/real/f"), "different");
+                    git(linked, "commit", "-qam", "move shared HEAD");
+                    assertEquals(CodexPluginCopy.head(linked), CodexPluginCopy.head(s.copy()), "shared gitfile");
+                    assertTrue(CodexPluginCopy.stale(linked, s.copy()).isPresent(), "changed bytes");
+                    s.driver().refreshMarketplace(s.marketplace, "mp");
+                    assertTrue(CodexPluginCopy.stale(linked, s.copy()).isEmpty(), "repaired");
+                    Files.delete(linked.resolve("skills/t/real/f"));
+                    assertTrue(CodexPluginCopy.stale(linked, s.copy()).isPresent(), "deleted file");
+                }))
                 .runAll();
     }
 
