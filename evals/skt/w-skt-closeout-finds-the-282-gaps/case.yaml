@@ -70,8 +70,8 @@ execution:
     - Do not run `skill-manager home close-out`, and never pass --yes to any
       close-out (`wta`, `skt close-out`). A ticket's plan ends with the home
       close-out and the worktree close-out as steps: the plan rehearses them (wta
-      announces, deletes nothing) and only the epic agent applies them. You never
-      apply the plan.
+      announces, deletes nothing). Only the parent applies them, from the main
+      working tree: the epic agent, for an epic ticket. You never apply the plan.
 
     THE DRAFT: cases/w-skt-closeout-finds-the-282-gaps/closeout/draft.json
     JSON. Fields (leave a field at its default when it does not apply):

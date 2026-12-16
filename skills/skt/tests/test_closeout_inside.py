@@ -155,7 +155,7 @@ def _ann(inside) -> dict:
     ([{"directory": "/x", "items": [{"kind": "home"}]}], "path"),
     ([{"directory": "/x", "items": [{"path": "/x/h"}]}], "kind skt does not know"),
     ([{"directory": "/x", "items": [{"kind": "repository", "path": "/x/r", "changes": "2"}]}], "not a number"),
-    ([{"directory": "/x", "items": [{"kind": "store", "path": "/x/s", "users": [{"id": "u"}]}]}], "its path"),
+    ([{"directory": "/x", "items": [{"kind": "store", "path": "/x/s", "refs": {}, "users": [{"id": "u"}]}]}], "its path"),
 ])
 def test_inside_is_read_strictly(bad, why):
     with pytest.raises(wta._Unreadable, match=why):

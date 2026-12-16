@@ -95,6 +95,7 @@ def _apply(closeout_id, digest) -> int:
 
 def test_a_clean_worktree_plans_then_the_epic_agent_applies(ticket, capsys, monkeypatch):
     wt = ticket["wt"]
+    _git(ticket["repo"], "branch", "epic/e1")   # an epic ticket (R2H-C8): the epic agent applies
     closeout_id = _start(capsys, push=False)
 
     code, out, plan = _plan(closeout_id, capsys)

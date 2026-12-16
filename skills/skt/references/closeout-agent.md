@@ -119,14 +119,41 @@ main working tree is never closed out.
   the rehearsal entry) and prints it under the worktree: every home and git
   entry inside it (the worktree's own `.skill-manager`, its unit and plugin
   checkouts, any nested home or store), each with its owner and git state.
-  Uncommitted changes, unpushed commits, no upstream, and a store used by a
-  worktree outside are marked `!!`, and the step says how many items carry one.
-  The digest covers the listing, so confirming deletes exactly what was read;
-  anything that changes inside after the plan is `WTA-PLAN-CHANGED` at apply.
+  Uncommitted changes, unpushed commits, no upstream, a store used by a
+  worktree outside, and **any local ref (a branch, the stash) that no
+  remote-tracking ref contains** are marked `!!`, and the step says how many
+  items carry one (R2H-C1). skt never prints "clean" or "nothing unpushed" from
+  HEAD alone. **Commits that exist only here** come from wta (MRC-58:
+  `only_here_count`, up to 100 `only_here` shas and the git dirs read,
+  `only_here_from`), on every repository, store and gitlink inside, on each
+  deleted worktree (the target itself: its `refs/worktree/*`, stash history,
+  reflogs, submodules) and on each deleted store in `result.store_states`, which
+  also names every worktree outside that loses its store. Any count above 0 is
+  `!! N commit(s) exist only here (wta's listing): <shas>`. An older wta sends no
+  count: skt then asks git itself (`rev-list <tip> --not --remotes` over the
+  listed refs) and says "skt's check"; when git cannot answer, that is an alarm
+  too. The plan entry's `alarms` counts every alarmed item, worktree and store;
+  `inside_only_here` lists the commits per item.
+  The digest covers the listing, so confirming deletes exactly what was read.
+  `WTA-PLAN-CHANGED` covers git's view only: tracked changes (their content too, as a hash of `git diff HEAD`), and the untracked files git reports, in the target worktree and every repository inside it (MRC-58). Ignored files, and anything else git does not report, are not covered: they are not named, and a change to them between announce and confirm is not `WTA-PLAN-CHANGED`.
+- **Every blocker of the home close-out is named** in the plan and in
+  `plan.json` (`blockers` in its rehearsal entry), read from its JSON before
+  the output is capped (R2H-C5).
 - **A ticket or close-out agent rehearses and never applies.** Its close step
   is "rehearse the close-out plan and include it in the hand-back": the plan id
-  and digest, wta's announced set and digest, and the blockers.
-- **Apply is the epic agent's**, at retire, from the main working tree. It
+  and digest, wta's announced set and digest, and the blockers. For an epic
+  ticket the rehearsal prints no apply command: it names the plan digest and
+  says only the epic agent applies (R2H-C7).
+- **`apply` refuses to run inside the worktree the plan closes out** (exit 4,
+  nothing ran), whoever runs it (R2H-C7).
+- **Epic or ordinary** (R2H-C8). A ticket is an epic ticket when its repository
+  has any `epic/*` branch, local or remote-tracking; the rule above holds. An
+  ordinary ticket has no epic agent: the agent that owns the ticket applies the
+  close-out itself, from the main working tree, and the plan says so. Either
+  way a plan with local steps (spec closes, the commit) never also closes out
+  the worktree (R2G-C1: the commit moves the tip wta announced): apply that
+  plan with `close_worktree: false` first, then plan the close-out on its own.
+- **Apply is the epic agent's** for an epic ticket, at retire, from the main working tree. It
   re-checks every fingerprint, wta's announcement included (asked again without
   `--yes` and compared to the plan's digest), runs the home close-out, then
   confirms with exactly `--yes --plan <the announced digest>`.
