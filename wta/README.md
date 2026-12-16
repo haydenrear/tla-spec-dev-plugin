@@ -15,7 +15,8 @@ call -- an agent reading git's own `status` and `log`, which the announcement ca
 
 ```
 uv run --project wta wta list        --store S
-uv run --project wta wta add         (--store S | --store-root R --url U) --home-id H --path P [--from REF] [--home DIR]
+uv run --project wta wta add         (--store S | --store-root R --url U) --home-id H --path P [--from REF | --parent-checkout PARENT] [--home DIR] [--shared]
+uv run --project wta wta reparent    --checkout P --parent-checkout PARENT
 uv run --project wta wta remove      (--checkout P | --store S (--worktree P | --home-id H)) [--yes --plan D]
 uv run --project wta wta release     (--checkout P | --store S (--worktree P | --home-id H)) [--yes --plan D]
 uv run --project wta wta close-out   --home DIR [--home-id H] [--check | --yes --plan D]
@@ -36,6 +37,22 @@ uv run --project wta wta manifest    --root DIR [--out FILE]
   "ok"|"announced"|"refused"|"error", "exit_code", "cases": [...], "result": {...}}`. The
   exit code is the outcome's (ok 0, announced 0, refused 20, error 21); a bad command line is
   `WTA-USAGE-INVALID`, a step that failed `WTA-STEP-FAILED`.
+
+### Shared homes
+
+Pass `--shared` when adding the first home to retain the bare store after the last
+checkout leaves. Give each home a distinct `--home` directory and `--home-id`.
+A child uses the same store and `--parent-checkout` pointing to its immediate
+parent's registered checkout. This also enables retention on an existing store.
+The child's new branch starts at the parent's current commit. Staged or unstaged
+edits stay in the parent. Keep the store outside every home and checkout.
+Ancestry is logical, so sibling and descendant homes must have separate trees.
+
+`list --store S` shows the immediate `parent_home_id` and original `base` commit
+for each record. Retire children first, or use `reparent` to attach a child to a
+different live checkout in the same store. Reparenting preserves the checkout,
+branch and original base. Cycles, overlapping home trees and attempts to retire
+a parent with children are refused.
 
 ### Announce, then delete
 
@@ -98,26 +115,40 @@ What the act guarantees (each is a test in `tests/test_guarantees.py` and a prop
 - **A listed repository's state is git's own view plus every commit that exists only there**
   (MRC-58, owner Q1 at step 2h; no fingerprint of files).
   - **Commits only here.** Every git item in `result.inside` (worktree, repository, store,
-    gitlink), every deleted worktree in `delete.worktrees`, and every deleted store in the new
-    `result.store_states` carries `only_here_count` (exact), `only_here` (at most 100 shas, newest
+    gitlink), worktree in `delete.worktrees`, independently deleted branch in `delete.branches`,
+    and store in `result.store_states` carries `only_here_count` (exact), `only_here` (at most 100 shas, newest
     first) and `only_here_from` (the git dirs asked). They are the commits reachable from what the
     deletion removes -- any branch, tag, stash entry (stash@{n} too), reflog entry, HEAD or
     per-worktree ref (`refs/worktree/*`, `refs/bisect/*`), in the repository and in every
     submodule's git dir below it (`modules/**`, also `worktrees/<id>/modules/**`) -- and from no
-    remote-tracking ref. For a worktree whose store stays, a commit still reachable from a ref the
+    tracking ref of a configured remote. This check uses local refs, which can be stale.
+    WTA never contacts the server to verify them. A branch released after its checkout has
+    gone still includes its reflog. When the list is truncated, `only_here_digest` binds the
+    complete list to the plan and to the final check, including inside nested repositories.
+    For a worktree whose store stays, a commit still reachable from a local ref the
     act keeps (or another worktree's HEAD) is not "only here". A worktree item inside a deleted
     directory whose store lies outside names none: its git data stays.
   - **Changes.** A git item's state, and each deleted worktree's (`tip`, `upstream`, `unpushed`,
     `changes`, `untracked`, `status`, `diff`), is `git status --porcelain=v2
     --untracked-files=all` (every untracked file on its own) plus `diff`, a hash of `git diff
-    HEAD`. The digest covers all of it, and each act step compares it again: a second edit to a
+    HEAD`. The `staged` count and `index` hash describe the staged versions separately,
+    relative to the announced tip. They also cover each linked checkout whose index would
+    disappear with a store, even when its working directory is missing. The digest covers
+    all of it, and each act step compares it again. A second edit to a
     modified file, a new file in an untracked directory, a file written in the target worktree
     itself, or a new commit only here, is `WTA-PLAN-CHANGED` (or stops the act at that step).
-  - **Not looked at:** files git ignores, and anything git does not report (the content of an
-    untracked file). They are not named and a change to them is not PLAN-CHANGED. The warning says so.
+  - **When Git can report status**, files it ignores and anything it does not report (the content of an
+    untracked file) are outside the comparison. User files named `wta.lock` are included
+    like other paths. Only a lock the current act created in a store is excluded.
+  - **Interrupted removal.** A submodule pointer to a missing Git directory is listed as an
+    orphan. A nested repository missing essential Git directories or HEAD is accepted for
+    recovery only in a leftover from a previous removal. These entries report unknown Git
+    state. Their `remnant_digest` covers surviving files, including content, so a retry
+    requires a new announcement if they change. Malformed pointers and unreadable files
+    still refuse.
   - **Refusals.** A `git status`, diff, ref or reflog read that fails refuses
-    `WTA-DIR-UNREADABLE`, as does a directory inside a `.git`, a bare store or a deleted
-    worktree's admin dir that cannot be read, and a path too long to read. Stores and repositories
+    `WTA-DIR-UNREADABLE`, as does an unreadable file or directory inside a `.git`, a bare store or a deleted
+    worktree's admin dir, and a path too long to read. Stores and repositories
     found inside a directory a worktree verb removes are locked through the act.
   - **One level up as one level down.** Removing a repository's main worktree lists the worktrees
     and homes that use it (`store_states[].users`, "loses its store") and goes on confirm;

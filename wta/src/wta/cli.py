@@ -25,7 +25,7 @@ import sys
 import traceback
 from typing import Any
 
-from wta import git, ops, plan
+from wta import git, ops, plan, sync
 from wta.cases import WtaCase
 from wta.outcome import Report, Stop, refuse
 
@@ -84,6 +84,19 @@ def _parser() -> _Parser:
     s.add_argument("--branch", default="main")
     s.add_argument("--home", help="the home directory, recorded for close-out")
 
+    s.add_argument("--parent-checkout", help="start from this registered home checkout in the same bare store")
+    s.add_argument("--shared", action="store_true", help="retain the bare store even after its last home leaves")
+
+    s = sub.add_parser("reparent", help="change a shared checkout's immediate parent without moving its branch")
+    s.add_argument("--checkout", required=True)
+    s.add_argument("--parent-checkout", required=True)
+
+    s = sub.add_parser("sync", help="integrate a commit across one home relationship")
+    s.add_argument("--source", required=True)
+    s.add_argument("--checkout", required=True)
+    s.add_argument("--check", action="store_true")
+    s.add_argument("--merge", action="store_true")
+
     for verb, text in (("remove", "announce, then delete, a home's worktree; its namespace branches stay"),
                        ("release", "announce, then delete, a home's worktree, namespace branches and record; "
                                    "the store too when no other home holds anything in it")):
@@ -120,6 +133,8 @@ def _parser() -> _Parser:
 VERBS = {
     "list": ops.do_list,
     "add": ops.do_add,
+    "reparent": ops.do_reparent,
+    "sync": sync.do_sync,
     "remove": lambda a, r: plan.run_verb("remove", a, r),
     "release": lambda a, r: plan.run_verb("release", a, r),
     "close-out": lambda a, r: plan.run_verb("close-out", a, r),

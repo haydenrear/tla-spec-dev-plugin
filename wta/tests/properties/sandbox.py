@@ -74,7 +74,18 @@ class RealHomeTouched(BaseException):
 def real_home() -> Path:
     """The operator's home from the password database, not from $HOME (which a parent
     process may already have redirected)."""
-    return Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
+    try:
+        return Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
+    except KeyError:
+        # macOS runners can mount the user's files without Directory Services.
+        # Never use HOME (a fixture can redirect it). Fail closed on ambiguity.
+        if os.uname().sysname != "Darwin":
+            raise
+        candidates = [p for p in Path("/Users").iterdir()
+                      if not p.is_symlink() and p.is_dir() and p.stat().st_uid == os.getuid()]
+        if len(candidates) != 1 or not (candidates[0] / "Library").is_dir():
+            raise RealHomeTouched("cannot establish a unique macOS account home")
+        return candidates[0].resolve()
 
 
 def _resolve(value: str) -> Path:

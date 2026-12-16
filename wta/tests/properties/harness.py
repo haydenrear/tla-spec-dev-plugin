@@ -30,7 +30,7 @@ from hypothesis.stateful import run_state_machine_as_test
 
 from ..adapters.base import Adapter
 from .machine import ExampleRecord, OpRecord, Violation, make_machine
-from .sandbox import REPO, Sandbox
+from .sandbox import REPO, Sandbox, real_home
 from .world import Fixtures
 
 CATALOG = REPO / "wta" / "catalog" / "cases.yaml"
@@ -265,8 +265,7 @@ def scrub(text: str, scratch: str) -> str:
     text = re.sub(r"(/private)?/var/folders/[^\s\"'|]*", "<tmp>", text)
     text = text.replace(str(REPO), "<worktree>")
     # ... nor the operator's home, even cut short.
-    import pwd
-    home = pwd.getpwuid(os.getuid()).pw_dir
+    home = str(real_home())
     return re.sub(re.escape(home) + r"[^\s\"'|]*", "<home>", text)
 
 

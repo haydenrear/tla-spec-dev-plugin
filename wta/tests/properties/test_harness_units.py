@@ -189,8 +189,11 @@ def test_the_jvm_probe_catches_a_jvm_that_resolved_the_real_home(sb: Sandbox) ->
     java = os.path.realpath(shutil.which("java"))
     probe = [java, *sb.jvm_scratch_opts(), "-XshowSettings:properties", "-version"]
     sb.guard.check_jvm_properties(sb.run(probe, cwd=sb.root).output)
-    # The MRC-28 harness: scratch $HOME, no -Duser.home. The JVM resolves the real home.
-    hole = [java, "-XshowSettings:properties", "-version"]
+    # Reproduce the MRC-28 escape deterministically. With no directory service
+    # some JDKs fall back to scratch HOME. Use a sibling fixture as the outside home.
+    outside = sb.root.parent / "outside"
+    outside.mkdir()
+    hole = [java, f"-Duser.home={outside}", "-XshowSettings:properties", "-version"]
     out = sb.run(hole, cwd=sb.root).output
     with pytest.raises(RealHomeTouched):
         sb.guard.check_jvm_properties(out)

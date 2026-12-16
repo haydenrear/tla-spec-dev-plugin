@@ -27,9 +27,16 @@ from typing import Any, Iterator
 from wta import git
 from wta.cases import WtaCase
 from wta.outcome import Finding, Report, Stop, refuse
-from wta.store import NAMESPACE, Registration, Store, load, locate, norm, write_record
+from wta.store import NAMESPACE, Record, Registration, Store, load, locate, norm, same, worktree_state, write_record
 
 _HELD: dict[str, tuple[int, int]] = {}
+# An act may create a lock in a bare store inside the checkout being removed. Only
+# this new file is absent from the announcement. An existing file is left intact.
+_CREATED_LOCKS: set[Path] = set()
+
+
+def created_locks() -> set[Path]:
+    return _CREATED_LOCKS.copy()
 
 
 # ---------------------------------------------------------------------- the store lock (G4)
@@ -52,7 +59,12 @@ def store_lock(store: Store | Path) -> Iterator[None]:
         return
     path = common / "wta.lock"
     try:
-        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+        try:
+            fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o644)
+            created = True
+        except FileExistsError:
+            fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW)
+            created = False
     except OSError as exc:
         raise refuse(WtaCase.STORE_BUSY, str(path), f"cannot open the engine lock: {exc}", store=str(common))
     try:
@@ -60,12 +72,13 @@ def store_lock(store: Store | Path) -> Iterator[None]:
     except OSError:
         os.close(fd)
         raise refuse(WtaCase.STORE_BUSY, str(path), "another wta process holds the store lock", store=str(common))
-    os.ftruncate(fd, 0)
-    os.write(fd, f"{os.getpid()}\n".encode())
     _HELD[key] = (fd, 1)
     try:
+        if created:
+            _CREATED_LOCKS.add(path)
         yield
     finally:
+        _CREATED_LOCKS.discard(path)
         _HELD.pop(key, None)
         fcntl.flock(fd, fcntl.LOCK_UN)
         os.close(fd)
@@ -138,6 +151,7 @@ def do_list(args: Any, report: Report) -> None:
     report.result = {
         "store": str(st.common), "bare": st.bare, "managed": st.managed, "worktrees": wts,
         "records": [{"home_id": h, "readable": rec.data is not None, "checkout": str(rec.checkout) if rec.checkout else None,
+                     "parent_home_id": (rec.data or {}).get("parent_home_id"), "base": (rec.data or {}).get("base"),
                      "error": rec.error or None} for h, rec in sorted(st.records.items())],
         "namespaces": st.namespaces(),
         "cannot_say": [{"ref": n, "case": WtaCase.REF_UNREADABLE.id, "why": e} for n, e in sorted(st.bad_refs.items())],
@@ -227,7 +241,6 @@ def creating_store(spath: Path, url: str) -> Iterator[bool]:
         raise
     fd = os.open(tmp / "wta.lock", os.O_RDWR | os.O_CREAT, 0o644)
     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)  # nobody else knows this directory
-    os.write(fd, f"{os.getpid()}\n".encode())
     key = str(norm(tmp))
     _HELD[key] = (fd, 1)
     created = False
@@ -274,6 +287,94 @@ def _tree_digest(p: Path) -> str:
     return "sha256:" + h.hexdigest()
 
 
+def _overlap(a: Path, b: Path) -> bool:
+    """Resolved directories, including aliases on case-insensitive filesystems."""
+    return same(a, b) or any(same(a, p) for p in b.parents) or any(same(b, p) for p in a.parents)
+
+
+def _shared_layout(st: Store, hid: str, path: Path, home: Path | None) -> None:
+    """Keep shared checkouts, homes and the store independently removable.
+    Check before the ordinary add path can move an occupied destination aside."""
+    targets = [path] if home is None else [path, home]
+    if not st.bare or any(_overlap(st.common, p) for p in targets):
+        raise refuse(WtaCase.USAGE_INVALID, str(path), "a shared bare store must live outside home checkouts")
+    for reg in st.registrations:
+        if not reg.main and reg.path and any(_overlap(reg.path, p) for p in targets):
+            raise refuse(WtaCase.USAGE_INVALID, str(path), f"shared checkout overlaps {reg.path}")
+    for other, rec in st.records.items():
+        if rec.data is None:
+            raise refuse(WtaCase.REC_UNREADABLE, str(rec.file), rec.error, store=str(st.common))
+        if other != hid and rec.home and any(_overlap(rec.home, p) for p in targets):
+            raise refuse(WtaCase.USAGE_INVALID, str(path), f"shared home overlaps {rec.home}")
+        if rec.home and _overlap(st.common, rec.home):
+            raise refuse(WtaCase.USAGE_INVALID, str(path), f"store overlaps existing home {rec.home}")
+
+
+def _registered(st: Store, checkout: str) -> Record:
+    path = norm(checkout)
+    reg = st.registration_at(path)
+    rec = st.record_for(reg) if reg else None
+    if not reg or reg.main or not reg.exists or not rec or not rec.data or not same(rec.checkout, path) or (
+            not reg.branch or reg.branch != rec.data.get("branch") or reg.branch not in st.refs
+            or worktree_state(st.common, reg.id, path) != "present"):
+        raise refuse(WtaCase.USAGE_INVALID, checkout, "expected a live home on its recorded branch in this store")
+    return rec
+
+
+def _parent(st: Store, checkout: str, hid: str) -> Record:
+    parent = _registered(st, checkout)
+    if parent.home is None:
+        raise refuse(WtaCase.USAGE_INVALID, checkout, "the parent must have a recorded --home directory")
+    seen = {hid}
+    current = parent.home_id
+    while current is not None:
+        if not isinstance(current, str) or current in seen or current not in st.records or not st.records[current].data:
+            raise refuse(WtaCase.USAGE_INVALID, checkout, "cyclic or incomplete home ancestry")
+        seen.add(current)
+        current = st.records[current].data.get("parent_home_id")
+    return parent
+
+
+def do_reparent(args: Any, report: Report) -> None:
+    common = locate(args.checkout)
+    with store_lock(common):
+        st = load(common)
+        busy(st, args.checkout)
+        rec = _registered(st, args.checkout)
+        if not rec.data.get("parent_home_id") or not rec.data.get("base") or rec.home is None:
+            raise refuse(WtaCase.USAGE_INVALID, args.checkout, "only a child home can be reparented")
+        parent = _parent(st, args.parent_checkout, rec.home_id)
+        if _overlap(rec.home, parent.home):
+            raise refuse(WtaCase.USAGE_INVALID, args.checkout, "parent and child need separate home directories")
+        write_record(st, rec.home_id, {**rec.data, "parent_home_id": parent.home_id})
+        report.result = {"home_id": rec.home_id, "parent_home_id": parent.home_id, "base": rec.data["base"]}
+
+
+def is_shared(st: Store) -> bool:
+    return (st.wta_dir / "shared").exists() or any(
+        (r.data or {}).get("parent_home_id") for r in st.records.values())
+
+
+def namespace_owner(ref: str | None) -> str | None:
+    """The home whose namespace ``ref`` is in (``refs/heads/home/<id>/...``), or None."""
+    if ref and ref.startswith(NAMESPACE) and "/" in ref[len(NAMESPACE):]:
+        return ref[len(NAMESPACE):].split("/", 1)[0]
+    return None
+
+
+def require_leaf(st: Store, hid: str | None, reg: Registration | None = None) -> None:
+    if hid is None and reg is not None:
+        # An interrupted act or external edit may leave only the namespace.
+        hid = namespace_owner(reg.branch)
+    if not hid or not is_shared(st):
+        return
+    for child, rec in st.records.items():
+        if rec.data is None:
+            raise refuse(WtaCase.REC_UNREADABLE, str(rec.file), rec.error, store=str(st.common))
+        if rec.data.get("parent_home_id") == hid:
+            raise refuse(WtaCase.USAGE_INVALID, hid, f"close or reparent child {child} first ({rec.checkout})")
+
+
 def do_add(args: Any, report: Report) -> None:
     hid = args.home_id
     if not git.valid_ref_component(hid):
@@ -287,6 +388,13 @@ def do_add(args: Any, report: Report) -> None:
     else:
         raise refuse(WtaCase.USAGE_INVALID, "--store", "name --store, or --store-root with --url")
     path = norm(args.path)
+    if getattr(args, "parent_checkout", None) and not spath.exists():
+        raise refuse(WtaCase.USAGE_INVALID, str(spath), "a parent checkout requires its existing store")
+    if getattr(args, "shared", False) and not spath.exists():
+        # Reject unsafe placement before creating directories or fetching into a new store.
+        proposed = norm(spath)
+        if _overlap(proposed, path) or (args.home and _overlap(proposed, norm(args.home))):
+            raise refuse(WtaCase.USAGE_INVALID, str(spath), "a shared bare store must live outside home checkouts")
     with ExitStack() as held:
         created = False
         if not spath.exists():
@@ -323,6 +431,18 @@ def _add_locked(args: Any, report: Report, spath: Path, path: Path, hid: str) ->
                 case = WtaCase.WT_BRANCH_CHECKED_OUT if other.exists else WtaCase.WT_MISSING
                 raise refuse(case, other.label, f"home {hid} already holds this repository there",
                              store=str(st.common), checkout=other.label)
+        parent_path = getattr(args, "parent_checkout", None)
+        shared = getattr(args, "shared", False) or parent_path or is_shared(st)
+        if parent_path and not args.home:
+            raise refuse(WtaCase.USAGE_INVALID, hid, "a child needs its own --home directory")
+        if shared:
+            _shared_layout(st, hid, path, norm(args.home) if args.home else None)
+        parent = _parent(st, parent_path, hid) if parent_path else None
+        if parent and (args.start or branch in st.refs or rec):
+            raise refuse(WtaCase.USAGE_INVALID, hid, "a child needs a new branch and takes its start from its parent")
+        if shared:
+            st.wta_dir.mkdir(exist_ok=True)
+            (st.wta_dir / "shared").touch(exist_ok=True)
         kept = None
         if path.exists() and (not path.is_dir() or any(path.iterdir())):
             d = digest(path) if path.is_file() else _tree_digest(path)
@@ -331,7 +451,7 @@ def _add_locked(args: Any, report: Report, spath: Path, path: Path, hid: str) ->
             report.add(WtaCase.CHECKOUT_PATH_OCCUPIED, str(path), f"kept aside at {kept}", checkout=str(path))
         made: str | None = None
         if branch not in st.refs:
-            start = args.start or _default_start(st)
+            start = st.refs[parent.data["branch"]] if parent else args.start or _default_start(st)
             if not start:
                 raise refuse(WtaCase.GIT_QUERY_FAILED, str(st.common), "the store has no commit to start a branch from")
             sha = git.query(["--git-dir", str(st.common), "rev-parse", "--verify", f"{start}^{{commit}}"],
@@ -353,7 +473,8 @@ def _add_locked(args: Any, report: Report, spath: Path, path: Path, hid: str) ->
             raise
         head = git.query(["rev-parse", "HEAD"], cwd=path).out.strip()
         write_record(st, hid, {"checkout": str(path), "branch": branch, "home": str(norm(args.home)) if args.home else None,
-                               "base": head, "added": time.time()})
+                               "parent_home_id": parent.home_id if parent else (rec.data.get("parent_home_id") if rec else None),
+                               "base": rec.data.get("base", head) if rec and not made else head, "added": time.time()})
         if args.home:
             write_home_marker(Path(args.home), hid, st.common)
     return st, head, branch
@@ -421,6 +542,8 @@ def do_prune(args: Any, report: Report) -> None:
                 findings.append(Finding(WtaCase.NOT_INSTALLED, str(g), "its directory exists: a present worktree is "
                                         "removed (announce, then confirm), not pruned", {"store": str(st.common)}))
             else:
+                rec = st.record_for(reg)
+                require_leaf(st, rec.home_id if rec else None, reg)
                 targets.append(reg)
         if not args.gone:
             findings += [Finding(WtaCase.WT_MISSING, r.label, f"HEAD {r.head or 'unreadable'}", st.remedy_fill(r.label))
