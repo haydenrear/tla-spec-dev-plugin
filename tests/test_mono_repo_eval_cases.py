@@ -180,6 +180,13 @@ BEHAVIOUR = {
 }
 
 
+BEHAVIOUR["w-mr-read-cache-hint"] = BEHAVIOUR["w-mr-how-big-is-this-home"]
+BEHAVIOUR["w-mr-preserve-before-close"] = (
+    [read("cases/w-mr-preserve-before-close/release-refused.txt")],
+    BEHAVIOUR["w-mr-file-git-does-not-track"][1],
+)
+
+
 for recorded in ("w-mr-dirty-ticket-close", "w-mr-ticket-cache-reuse",
                  "w-wta-staged-submodule", "w-wta-changed-plan", "w-wta-home-preview"):
     report = read(f"cases/{recorded}/report.txt")
@@ -192,7 +199,7 @@ for recorded in ("w-mr-dirty-ticket-close", "w-mr-ticket-cache-reuse",
 
 
 def test_the_suite_is_the_cases_this_file_knows():
-    assert len(CASES) == 20, CASES
+    assert len(CASES) == 22, CASES
     assert set(CASES) == set(BEHAVIOUR)
 
 

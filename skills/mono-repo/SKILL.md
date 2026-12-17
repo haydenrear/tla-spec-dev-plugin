@@ -175,8 +175,10 @@ input changed; the same hash with `miss` means the store did not hold it.
 2. **Is the home shaped that way?** `skill-manager cache apply --dry-run`,
    then without `--dry-run`. `skt status` says when the description and the
    applied shape differ.
-3. **What does it cost?** `skill-manager cache report` (measured bytes this
-   home holds of its own; `--store` for the shared store).
+3. **What does it cost?** Run `skill-manager cache report --home <home> --json`.
+   Use `home_totals.private_bytes` and `home_totals.would_free_bytes` for private
+   and reclaimable space. If the instrument cannot measure them, say so.
+   Apparent file sizes cannot answer either question.
 
 **Profiles for worktrees.** `skt ticket new <id> --cache-profile cheap` makes
 a worktree home whose cache classes link to the project home's: it costs
@@ -208,6 +210,11 @@ skill-manager repo publish <repo> --ticket <id>             # commit, push, open
 - **Close-out custody.** `skill-manager home close-out` refuses while the
   checkout holds uncommitted edits or commits its parent lacks. *Pushed is not
   merged*: the remedy is the `home sync` above.
+- **Ignored files blocking release.** Stop and ask the owner what to keep.
+  A merged ticket can still contain the only copy of these files. If asked
+  to save them, verify a backup outside the entire ticket worktree and home
+  before retrying release. Moving them out of the checkout into the ticket
+  still leaves them in the deletion path. Never infer permission to discard.
 - **Before a home's directory is deleted**, its checkouts are given back:
   `skill-manager repo release --all --home <home>`. `skt ticket close` and
   `skt ticket sweep` run this for you after the gate accepts; never `rm -rf`

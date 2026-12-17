@@ -1,0 +1,3 @@
+$ skill-manager repo release hello-mono-repo --home /work/fx/acme-MRC-7/.skill-manager
+✗ mono-repo 'hello-mono-repo' cannot leave /work/fx/acme-MRC-7/.skill-manager: its checkout holds 1 path(s) git ignores that are not known generated output, so no commit or remote holds them (scratch/). Run: ask the owner what to keep from hello-mono-repo (scratch/) before removal. Save ignored files outside the checkout, the Skill Manager home and the entire ticket worktree. Verify the saved copy before moving the originals out and retrying release. --force permanently deletes ignored files and requires explicit permission to discard them. Nothing was changed.
+exit 1

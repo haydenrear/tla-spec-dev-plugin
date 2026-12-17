@@ -200,7 +200,7 @@ def _cache_lines(block: dict | None) -> list[str]:
         parts.append(f"applied {_modes(block['applied'])}")
     elif block.get("declared"):
         parts.append(f"declared {_modes(block['declared'])}, nothing recorded as applied")
-    line = "cache      " + "; ".join(parts)
+    line = "cache      " + "; ".join(parts) + " — private and reclaimable bytes: `skill-manager cache report`"
     if block.get("differs"):
         line += (
             f" — description and applied shape DIFFER for {', '.join(block['differs'])}: "

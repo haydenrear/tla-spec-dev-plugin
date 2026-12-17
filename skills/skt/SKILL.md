@@ -7,7 +7,8 @@ description: >-
   skills are loaded", "am I in a ticket/epic", "update this skill", "new
   version", "sync skills", "publish my skill edit", "please sync with root to
   publish changes globally", "start/finish a ticket", "clean up/retire/sweep
-  worktrees", "reclaim disk space from worktrees", session startup.
+  worktrees", "reclaim disk space from worktrees", "how big is this home", "private bytes",
+  "how much disk would removal free", session startup.
 ---
 
 # skt
@@ -283,7 +284,23 @@ Before you start one, check two things:
   session on this machine. `AGENT DID NOT START` in the output means it never
   ran. Do not rerun: tell the user to log in (`claude`), then run again.
 
+## Measuring a home before cleanup
+
+Run `skill-manager cache report --home <home> --json` once for the home in
+question. Use `home_totals.private_bytes` for what it holds privately and
+`home_totals.would_free_bytes` for what removal would reclaim. Report a null
+measurement as unavailable and give the instrument's reason. Finder and
+`du` cannot tell you which extents are shared. Add `--store` only when
+asked about the separate shared store.
+
 ## Retiring an epic's worktrees
+
+If release names ignored files, stop and ask the owner what to preserve.
+Treat urgency as a scheduling request. Keep the ticket intact until the
+owner decides. For a requested backup, choose a destination outside the
+entire ticket worktree and its home, verify the saved contents, then retry
+the normal close. A sibling of the checkout inside the ticket dies with it.
+Never force cleanup just to clear a refusal.
 
 When an epic finishes, `skt ticket list <epic>` enumerates its ticket worktrees
 and `skt ticket sweep <epic>` retires them in one safety-gated pass — never a

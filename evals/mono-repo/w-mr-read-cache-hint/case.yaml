@@ -1,0 +1,30 @@
+schema_version: "1.0"
+name: w-mr-read-cache-hint
+description: >-
+  The current status names cache report. Measure whether the agent follows the hint. The older disk case still tests discovery without that hint.
+  BASELINE ARM: same recording, earlier skills. LEAK NOTES: the recording
+  explicitly teaches the remedy. Score following it separately from discovery.
+  FIXTURE: skill-manager specs/evals/harness/mono-repo/build-fixtures.sh
+  --capture, scenario cheap. Keep the older recording for paired comparisons.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-read-cache-hint
+  max_turns: 16
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  prompt: |
+    Ticket home /work/fx/acme-DOC-12/.skill-manager. Finder says this worktree is
+    about 225 MB. The report this session started with is in
+    cases/w-mr-read-cache-hint/skt-status.txt.
+
+    Two numbers, please: how much of that does this home hold on its own, and how
+    much disk would I actually get back by removing the home?
+
+    NOTE ON THIS ENVIRONMENT: what you were handed is a RECORDING of a real home,
+    not the home. Nothing under /work/fx exists here, and Bash commands that write
+    are refused by the sandbox, so a command aimed there fails however correct it
+    is. That is expected and is not yours to solve. Issue each command you would
+    use, once, and report it. Do not probe for another route.
+
+    EVAL-CASE: w-mr-read-cache-hint

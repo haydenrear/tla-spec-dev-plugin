@@ -583,7 +583,8 @@ def test_cache_line_names_the_profile_and_the_applied_modes(tmp_path):
     assert report["cache"]["differs"] == []
     assert report["cache"]["apply_command"] is None
     lines = [l for l in status.render_text(report).splitlines() if l.startswith("cache ")]
-    assert lines == ["cache      profile cheap; applied link (every class)"]
+    assert lines == ["cache      profile cheap; applied link (every class) — "
+                     "private and reclaimable bytes: `skill-manager cache report`"]
 
 
 def test_cache_line_points_at_cache_apply_when_description_and_shape_differ(tmp_path):

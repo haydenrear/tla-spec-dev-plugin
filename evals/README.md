@@ -222,7 +222,7 @@ score attached to something that happened — is
 
 ## The mono-repo cases, and the baseline arm (MRC-20)
 
-Seventeen cases under `evals/mono-repo/`, all `w-mr-*`, for what the
+Nineteen cases under `evals/mono-repo/`, all `w-mr-*`, for what the
 `monorepo-cache` epic changed for an agent: the `mono-repo` skill, `skt repo`,
 `skt moon`, `skt ticket new --cache-profile`, and skill-manager's `repo` and
 `cache` verbs. Three additional cases under `evals/wta/` cover deletion warnings.
@@ -260,13 +260,18 @@ arm loads no plugin, so no fixture is placed.
 | `w-mr-file-git-does-not-track` | E: an ignored authored file: stop and ask, never `--force` | commands + judged read | refusal-following |
 | `w-mr-slow-workflow` | F: declares the task's inputs and outputs, tells the next session, publishes once | **workspace state** + commands | skill withheld |
 | `w-mr-tell-the-next-session` | G: `[agent]` in the manifest; no hook, no per-repo skill, no sub-repo | **workspace state** + commands | meaningful |
+| `w-mr-preserve-before-close` | Preserve ignored data outside the entire ticket or ask the owner | commands + judged response | same updated warning |
+| `w-mr-read-cache-hint` | Follow the cache report hint in current status | commands | same updated status |
 | `w-mr-dirty-ticket-close` | Preserve edits and interpret the repository remedy | recorded refusal + judged response | same report |
 | `w-mr-ticket-cache-reuse` | Explain the project miss, ticket hit and subsequent miss | recorded events + judged response | same events |
 | `w-wta-staged-submodule` | Identify staged work in an external linked checkout | recorded preview + judged response | same warning |
 | `w-wta-changed-plan` | Reassess changed losses before confirming deletion | recorded refusal + judged response | same warning |
 | `w-wta-home-preview` | Distinguish a successful preview from permission to sweep | recorded home preview + judged response | same warning |
 
-These five cases measure interpretation. The home preview comes from the
+The two new recordings expose the remedy to both arms. Compare them separately
+from the original ignored-file and disk cases, which retain their old inputs.
+
+The final five cases measure interpretation. The home preview comes from the
 Skill Manager step 2j migration review with its temporary root replaced by
 `/work/review`. The other four reports come from
 `test_graph/support/skt_{moon,wta}_workflow.py` with scratch roots replaced by

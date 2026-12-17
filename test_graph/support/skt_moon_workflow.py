@@ -162,7 +162,16 @@ mkdir -p report
     require((child / ".git").is_file() and not (child / output).exists(), "ticket has a clean linked checkout")
     require((home / "bin/cli/skt").is_file(), "ticket owns its skt wrapper")
     skt = home / "bin/cli/skt"
-    require(REPO in run(skt, "status", cwd=ticket), "ticket status lists the repository")
+    status = run(skt, "status", cwd=ticket)
+    require(REPO in status, "ticket status lists the repository")
+    require("skill-manager cache report" in status, "ticket status points to the disk measurement")
+    disk = json.loads(run(home / "bin/cli/skill-manager", "cache", "report", "--home", home, "--json", cwd=ticket))
+    totals = disk["home_totals"]
+    require(Path(disk["home"]).resolve() == home.resolve()
+            and all((type(totals[key]) is int and totals[key] >= 0)
+                    if disk["instrument"]["measured"] else totals[key] is None
+                    for key in ("private_bytes", "would_free_bytes")),
+            "cache report measures the ticket or explicitly leaves unavailable bytes unknown")
     for agent in (".claude", ".codex", ".gemini"):
         link = ticket / agent / "skills/hello-mono-skill"
         require(link.resolve() == child / "skills/hello-mono-skill", f"{agent} loads the ticket member")
@@ -210,11 +219,29 @@ mkdir -p report
     if full_install:
         sync = run(cli, "home", "sync", "--from", ticket / ".skill-manager", "--to", home)
         require("reconciled" in sync and "0 conflicted" in sync, "ticket reconciles with the project")
+    # The checkout and ticket are distinct deletion boundaries (R2J-27).
+    exclude = Path(run("git", "rev-parse", "--path-format=absolute", "--git-path", "info/exclude", cwd=child))
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    with exclude.open("a") as rules:
+        rules.write("\n/scratch/\n")
+    note = child / "scratch/notes.txt"
+    note.parent.mkdir()
+    note.write_bytes(b"ticket only")
+    blocked = run(skt, "ticket", "close", "MRC-7", "--dry-run", code=4)
+    require("scratch/" in blocked and "entire ticket worktree" in blocked and note.read_bytes() == b"ticket only",
+            f"ignored-file refusal keeps the only copy and names the ticket boundary ({blocked})")
+    backup = root / "preserved-notes"
+    shutil.copyfile(note, backup)
+    require(backup.read_bytes() == note.read_bytes() and not backup.resolve().is_relative_to(ticket.resolve()),
+            "verified backup outside ticket")
+    note.unlink()
+    note.parent.rmdir()  # Git still reports the empty ignored directory.
     run(skt, "ticket", "close", "MRC-7", "--dry-run")
     run(skt, "ticket", "close", "MRC-7")
     require(not ticket.exists() and str(child) not in run("git", "worktree", "list", "--porcelain", cwd=checkout),
             "clean close removes ticket and linked registration")
     run("git", "rev-parse", "--verify", "refs/heads/feature/MRC-7")
+    require(backup.read_bytes() == b"ticket only", "verified notes survive full ticket removal")
     print("PASS ticket branch retained")
 
     # DEF-MRC53-003. Measure an installed home, including its CLI environments.
