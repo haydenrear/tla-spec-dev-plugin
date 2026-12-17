@@ -476,3 +476,28 @@ migration_review:
     effect: An implementation could rely on unavailable verbs or overlook uncommitted data when moving branches.
     resolution: Align MRC-34 with additive branch import, adjacent checkout, explicit deletion preview and existing Git sync. Include agentic-cache in validation.
     pinned_by: review/step-2j/root_probe.py
+
+live_eval_attempts:
+  - id: R2J-26
+    kind: environment
+    found_by: Claude plugin eval, treatment smoke, w-wta-home-preview
+    origin: Claude CLI authentication in the runner session
+    engine: 8c62cead963dd63353a814a6dcef87900dc4f70d
+    plugin: 2b35291e39ed67056b1207800c43e7394ba24054
+    pre_eval:
+      graphs: {sktMonorepo: "20261216-223451", sktSurface: "20261216-224139"}
+      manual: review/step-2j/review.md section 9, root_probe.py and eleven compatibility controls
+      attribution: [R2J-24, R2J-25]
+    report: evals/results/2026-12-17T20-51-46-855Z/aggregate-result.json
+    evidence: >
+      Claude 2.1.352 reported loggedIn false in both homes. The selected CLI
+      reported 0.30.0+g8c62cead963d. The agent and judge each reported Not
+      logged in. The aggregate marked partial true, partialReason auth_failed,
+      costUsd 0. The runner stopped before any valid sample.
+    disposition: undecided
+    valid_samples: 0
+    score: null
+    action: >
+      Restore Claude CLI sign-in, check it in the scratch eval home, then run
+      the 17 w-mr-* and three w-wta-* cases against both skill views with
+      the same engine pin. Exclude this attempt from both arms.
