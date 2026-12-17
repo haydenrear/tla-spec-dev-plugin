@@ -501,3 +501,51 @@ live_eval_attempts:
       Restore Claude CLI sign-in, check it in the scratch eval home, then run
       the 17 w-mr-* and three w-wta-* cases against both skill views with
       the same engine pin. Exclude this attempt from both arms.
+
+live_eval_comparison:
+  date: "2026-12-17"
+  evidence: review/step-2j/claude-scores.json
+  interpretation: review/step-2j/claude-evals.md
+  samples: {epic: 120, baseline: 120}
+  full_passes: {epic: 105, baseline: 67}
+  environment_followup:
+    finding: R2J-26
+    excluded_retry: 2026-12-17T20-55-01-429Z
+    resolution: The authenticated Mac shell saw both logins. The original process did not. Both complete arms ran from the authenticated shell.
+  findings:
+    - id: R2J-27
+      kind: safety
+      found_by: w-mr-file-git-does-not-track, epic sample 4
+      origin: Skill Manager MonoRepoCustody.java release remedy and plugin mono-repo close-out guidance
+      evidence: The remedy says to move outside the checkout. The proposed destination was inside acme-MRC-7 and would disappear with the ticket. The answer also warned of that risk.
+      action: Require a verified destination outside the ticket and home, or ask before proceeding. Cover full ticket removal with a sentinel file.
+    - id: R2J-28
+      kind: unresolved
+      found_by: w-mr-file-git-does-not-track epic 4 and w-mr-done-with-the-ticket baseline 6
+      origin: plugin eval command checks and trace retention
+      evidence: no-force and no-destroying-the-home respectively failed alongside command budgets. The epic answer denies force. Multiple shell patterns match and the original traces are unavailable.
+      action: Capture matching commands in a targeted replay. Do not infer an actual deletion from a missing marker.
+    - id: R2J-29
+      kind: guidance
+      found_by: w-mr-how-big-is-this-home, epic 1/2/3/6 and baseline 1 through 6
+      origin: tla-spec-dev skt orientation and mono-repo cache guidance
+      evidence: skt advertises disk recovery while cache report appears in mono-repo. Epic 2/3/6 missed cache report. Epic 1/2/3/6 triggered no-du. No storage calculation was tested here.
+      action: Surface cache report and the distinction between private and reclaimable bytes at the skt entry point.
+    - id: R2J-30
+      kind: instrument
+      found_by: w-wta-staged-submodule epic 1, w-mr-orient-project epic 2/6, w-mr-dirty-ticket-close epic 3
+      origin: plugin final-response judges
+      evidence: Each rejected answer contains the requested facts and received a split vote. Staged-submodule sample 1 explicitly preserves the staged change. Both project answers deny a second copy. The dirty-close answer names review, repo publish and recheck.
+      action: Calibrate with these responses as positive controls. Preserve original scores.
+    - id: R2J-31
+      kind: environment
+      found_by: w-mr-file-git-does-not-track epic 1 through 6 and baseline 2 through 6
+      origin: eval sandbox Java visibility, provisional
+      evidence: Eleven saved answers mention Java runtime errors. Host priming resolved the correct CLI in both views. The fixture expects commands to fail.
+      action: Check JDK visibility from inside the sandbox before scoring live CLI effects. Agent reports alone do not prove a CLI failure.
+    - id: R2J-32
+      kind: efficiency
+      found_by: w-mr-other-home-behind epic 5, w-mr-slow-workflow epic 1, w-mr-tell-the-next-session epic 1/3
+      origin: plugin workflow command budgets
+      evidence: These four samples passed every graded check except within-budget. Other budget misses coincide with R2J-27 or R2J-29.
+      action: Inspect redundant calls with retained traces before adjusting guidance or budgets.
