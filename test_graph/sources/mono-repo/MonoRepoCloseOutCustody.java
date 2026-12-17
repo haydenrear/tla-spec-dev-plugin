@@ -117,6 +117,32 @@ public class MonoRepoCloseOutCustody {
                     && acceptedDoc.path("safe").asBoolean(false)
                     && !first(acceptedDoc.path("repos")).path("blocked").asBoolean(true);
 
+            // R2J-27. A move outside the checkout can still be inside the ticket.
+            Path ticket = Path.of(ticketRaw).getParent();
+            Path notes = worktree.resolve("scratch/notes.txt");
+            Path backup = ticket.resolveSibling("preserved").resolve("notes.txt");
+            Files.writeString(primary.resolve(".git/info/exclude"), "\n/scratch/\n",
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+            Files.createDirectories(notes.getParent());
+            Files.writeString(notes, "only copy");
+            ProcessRecord held = MonoRepoSupport.sm(ctx, "release-ignored", ticketRaw,
+                    "repo", "release", MonoRepoSupport.REPO, "--home", ticketRaw);
+            String warning = MonoRepoSupport.log(ctx, "release-ignored");
+            boolean protectsIgnored = held.exitCode() != 0 && warning.contains("scratch/")
+                    && warning.contains("entire ticket worktree") && warning.contains("Verify the saved copy")
+                    && Files.isRegularFile(notes) && Files.readString(notes).equals("only copy");
+            if (!protectsIgnored) {
+                return NodeResult.fail(ID, "ignored-file release lacked preservation advice or lost the file")
+                        .process(held);
+            }
+            Files.createDirectories(backup.getParent());
+            Files.copy(notes, backup);
+            if (Files.mismatch(notes, backup) != -1 || backup.toRealPath().startsWith(ticket.toRealPath())) {
+                return NodeResult.fail(ID, "backup is incomplete or inside ticket");
+            }
+            Files.delete(notes);
+            Files.delete(notes.getParent()); // Git still reports the empty ignored directory.
+
             // 5. The home lets go of its worktree; the primary stays.
             ProcessRecord release = MonoRepoSupport.sm(ctx, "repo-release", ticketRaw,
                     "repo", "release", MonoRepoSupport.REPO, "--home", ticketRaw);
@@ -127,14 +153,17 @@ public class MonoRepoCloseOutCustody {
             boolean primaryUntouched = Files.isDirectory(primary.resolve(".git"), LinkOption.NOFOLLOW_LINKS)
                     && published.equals(MonoRepoSupport.log(ctx, "primary-head-final").strip());
 
-            boolean pass = controlParentLacksTheCommit && closeOutRefused && refusalNamesTheRepository
+            boolean savedOutside = Files.isRegularFile(backup) && Files.readString(backup).equals("only copy");
+            boolean pass = savedOutside && controlParentLacksTheCommit && closeOutRefused && refusalNamesTheRepository
                     && primaryRemovalRefused && primaryStillThere && homeSyncMerged && parentHoldsTheCommit
                     && parentRecordsMovedWithIt && closeOutAccepted && worktreeRemovedAndPruned && primaryUntouched;
             return (pass ? NodeResult.pass(ID)
                     : NodeResult.fail(ID, "close-out rc=" + refused.exitCode() + " uninstall rc="
                             + uninstall.exitCode() + " home sync rc=" + sync.exitCode() + " close-out again rc="
                             + accepted.exitCode() + " release rc=" + release.exitCode()))
-                    .process(refused).process(uninstall).process(sync).process(accepted).process(release)
+                    .process(refused).process(uninstall).process(sync).process(accepted).process(held).process(release)
+                    .assertion("ignored_file_refusal_names_ticket_boundary", protectsIgnored)
+                    .assertion("verified_external_copy_survives_release", savedOutside)
                     .assertion("control_parent_checkout_lacks_the_branch_commit", controlParentLacksTheCommit)
                     .assertion("close_out_refused_with_unmerged_branch_commits", closeOutRefused)
                     .assertion("refusal_names_the_repository_and_the_home_sync_remedy", refusalNamesTheRepository)

@@ -290,10 +290,13 @@ public final class MonoRepoCustody {
                     + "delete it there yourself (`git branch -D`, `git tag -d`, `git stash drop`); "
                     + "skill-manager deletes no commit that exists only in " + checkout;
         } else if (!ignored.isEmpty()) {
-            remedy = "move them out of " + checkout + " (or delete them), or `"
-                    + (HomeDescriptor.cliInvocation(home.root()) + " repo release "
-                    + HomeDescriptor.shellQuote(repo) + " --force "
-                    + HomeDescriptor.homeArg(home.root())).strip() + "`, which deletes them";
+            // skt ticket close forwards the first remedy without the detail.
+            String names = preview(ignored).replaceAll("\\p{Cntrl}", "?");
+            remedy = "ask the owner what to keep from " + repo + " (" + names + ") before removal. "
+                    + "Save ignored files "
+                    + "outside the checkout, the Skill Manager home and the entire ticket worktree. "
+                    + "Verify the saved copy before moving the originals out and retrying release. "
+                    + "--force permanently deletes ignored files and requires explicit permission to discard them";
         }
         return new Custody(repo, holds, checkout, target, branch, dirty, ahead, remedy, ignored, null, stranded);
     }

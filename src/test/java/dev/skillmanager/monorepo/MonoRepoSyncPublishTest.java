@@ -424,11 +424,17 @@ public final class MonoRepoSyncPublishTest {
                                 "the authored files are counted; generated output is not");
                         assertTrue(custody.blocked(), "and they block: close-out reads this");
                         assertContains(custody.detail(), ".env", "the detail names them");
+                        assertContains(custody.remedy(), "local/", "ticket close displays only the remedy");
+                        assertContains(custody.remedy(), REPO, "identify the owner of the ignored paths");
 
                         MonoRepoRemover.Outcome refused = quiet(() -> MonoRepoRemover.remove(child, null, REPO, false));
                         assertEquals(MonoRepoRemover.REFUSED_EXIT_CODE, refused.exitCode(), "the worktree is not removed");
                         assertContains(refused.detail(), ".env", "the refusal names the file");
-                        assertContains(refused.detail(), "--force", "and the override");
+                        assertContains(refused.detail(), "entire ticket worktree", "a backup inside the ticket dies with it");
+                        assertContains(refused.detail(), "Verify the saved copy", "verify preservation before retry");
+                        assertContains(refused.detail(), "--force permanently deletes", "explain the loss");
+                        assertFalse(refused.detail().contains("repo release " + REPO + " --force"),
+                                "do not prescribe a destructive command as the remedy");
                         assertEquals("TOKEN=only-on-this-machine\n", Files.readString(worktree.resolve(".env")), "the file is there");
                         assertTrue(MonoRepos.isInstalled(child, REPO), "and so is every record");
                         assertEquals(2, MonoRepos.memberRecords(child, REPO).size(), "members included");
