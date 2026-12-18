@@ -473,16 +473,16 @@ def epic_new(
                 print("fix:   the declared base disagrees with an earlier pin — reconcile with the epic owner")
                 return 1
     branch = f"feature/{ticket_id}"
-    added = git("worktree", "add", path, "-b", branch, commit_oid)
-    if added.returncode != 0:
-        print(f"error: git worktree add failed: {added.stderr.strip().splitlines()[-1] if added.stderr.strip() else added.returncode}")
-        print(f"fix:   git worktree add {path} -b {branch} {commit_oid[:12]}   # then bootstrap-home.sh --root {path}")
-        return 1
+    from . import project_checkout, wt
+    try:
+        project_checkout.create(".", path, branch, commit_oid)
+    except wt.WtError as exc:
+        print(exc.reason, file=sys.stderr)
+        return exc.exit_code
     bootstrap = _bootstrap_script()
     if bootstrap is None:
-        git("worktree", "remove", "--force", path)
-        git("branch", "-D", branch)
-        print("error: bootstrap-home.sh not found in this home; worktree rolled back")
+        print(f"checkout retained for review: skt close-out --worktree {path}")
+        print("error: bootstrap-home.sh not found in this home; worktree kept")
         # Same fault, same distinction: a home that never installed the
         # unit cannot sync it. See _giw_remedy.
         for line in _giw_remedy(homes.find_home(".")):
@@ -496,22 +496,14 @@ def epic_new(
         capture_output=True, text=True,
     )
     if proc.returncode != 0:
-        git("worktree", "remove", "--force", path)
-        git("branch", "-D", branch)
-        # The rollback above is right and always was; what was wrong is what
-        # got PRINTED after it. This was the child's LAST line and nothing
-        # else — `tail[-1]` — which for a shell `die` is its final
-        # consequence, never its cause: skill-manager#264 rendered a
-        # five-line bootstrap failure as the dangling fragment "against the
-        # operator's global home.", and the diagnosis, plus the log path the
-        # script had already written, were both gone. Relaying keeps them.
+        print(f"checkout retained for review: skt close-out --worktree {path}")
         relay_mod.emit(
             relay_mod.relay(
                 relay_mod.label_for(bootstrap),
                 proc,
                 reason=(
                     f"home bootstrap failed (exit {proc.returncode}); "
-                    "worktree and branch rolled back"
+                    "worktree and branch retained"
                 ),
                 fix=f"{bootstrap} --root <repo-root>   # once per repository, then re-run",
                 refusal_fix=(
@@ -571,6 +563,7 @@ def run(
     target: str | None = None,
     into: str | None = None,
     yes: bool = False,
+    plan: str | None = None,
     as_json: bool = False,
     force: bool = False,
     dry_run: bool = False,
@@ -608,12 +601,15 @@ def run(
             file=sys.stderr,
         )
         return 2
+    if plan is not None and verb not in ("close", "sweep"):
+        print("--plan applies to close or sweep only", file=sys.stderr)
+        return 2
     # Fleet flags on a one-ticket verb are refused, never dropped (#157):
     # `close --into <home>` used to close into the PRIMARY's home while the
     # operator believed they had named another one.
     if verb in ("new", "info", "close"):
         stray = [flag for flag, given in (
-            ("--epic", epic), ("--target", target), ("--yes", yes),
+            ("--epic", epic), ("--target", target), ("--yes", yes and verb != "close"),
             ("--into", into if verb != "close" else None),
         ) if given]
         if stray:
@@ -636,7 +632,7 @@ def run(
                 start=start, epic=epic, target=target, into=into, as_json=as_json
             )
         return sweep_mod.run_sweep(
-            start=start, epic=epic, target=target, into=into, yes=yes, as_json=as_json
+            start=start, epic=epic, target=target, into=into, yes=yes, as_json=as_json, digest=plan
         )
     if not verb or not ticket_id:
         print(USAGE, file=sys.stderr)
@@ -671,79 +667,13 @@ def run(
                     )
             return 0
         if verb == "close":
-            from . import publish as publish_mod
-
-            # Forwarded to close-change.sh, which honours `--into HOME`.
-            into_kw = {"into": into} if into else {}
-
-            # The advisory must inspect the TARGET worktree's home, not
-            # cwd's — `skt ticket close <T>` runs from anywhere, and the
-            # edited skills at risk live in the home being torn down.
-            target_home = None
-            try:
-                info = giw.wt_info(ticket_id)
-                candidate = Path(info.worktree) / ".skill-manager"
-                if candidate.is_dir():
-                    target_home = candidate
-            except giw.WtError:
-                pass
-            leftovers = publish_mod.edited_units(target_home or homes.find_home("."))
-            if leftovers:
-                names = ", ".join(u["unit"] for u in leftovers)
-                print(f"note: edited unit(s) in this home before close: {names}")
-                print("      (`skt publish <unit>` moves them out; the gate below enforces it)")
-            # MONO-REPO CHECKOUTS GO BACK FIRST (skill-manager DEF-MRC12-001).
-            # A worktree home holds a mono-repo as a git worktree of the
-            # primary clone in its parent; deleting the home's directory
-            # leaves the primary naming a worktree that is gone. Read from
-            # the home's records, so a home with none runs nothing extra.
-            held = monorepo.names(target_home) if target_home else []
-            release_cli = _release_cli(target_home, into) if held else None
-            if dry_run:
-                result = giw.wt_close(ticket_id, dry_run=True, **into_kw)
-                if held:
-                    _show_release(release_cli, target_home, held)
-                if result.dry_run_clean:
-                    print(f"would close {result.worktree} — the gate holds nothing back")
-                    return 0
-                print(f"gate refuses {result.worktree}; nothing was removed")
-                return 1
-            if held:
-                # The release only runs once the gate has accepted. Without
-                # --force that is asked first (the gate reads; a refusal
-                # falls through to the real close, which prints its reasons
-                # and removes nothing).
-                accepted = force or giw.wt_close(ticket_id, dry_run=True, **into_kw).dry_run_clean
-                if accepted:
-                    refused = _release(release_cli, target_home, held)
-                    if refused and not force:
-                        print(f"error: close refused — {refused}")
-                        print(f"fix:   {' '.join(sweep_release_command(release_cli, target_home))}"
-                              "   # run it yourself to see why; nothing was removed")
-                        return 4
-                    if refused:
-                        print(f"warning: --force — {refused}; the primary clone may still name "
-                              "this home's git worktree (`git worktree prune` there)")
-            if force:
-                # Say what is being overridden, in the transcript, before doing
-                # it. A forced close that leaves no record of the refusal it
-                # walked past is indistinguishable from a clean one afterwards.
-                print(
-                    "warning: --force — the close-out gate will run; any refusal will be "
-                    "printed before removal and overridden, not cleared."
-                )
-                print(
-                    "         Each reason must already be established as not real unpublished "
-                    "work. If you have not read them, stop and run --dry-run.",
-                    flush=True,
-                )
-            result = giw.wt_close(ticket_id, force=force, **into_kw)
-            print(f"closed {result.worktree}" + (" (forced)" if force else ""))
-            if result.branch:
-                print(f"branch {result.branch} kept — delete once the change has landed")
-            if result.home_work:
-                print(f"home-work: {result.home_work}")
-            return 0
+            from . import project_checkout
+            if force or into or (dry_run and (yes or plan)):
+                print("Use a separate home sync before close. Confirm with --yes --plan DIGEST only.", file=sys.stderr)
+                return 2
+            info = giw.wt_info(ticket_id)
+            return project_checkout.close(start, info.worktree, ["skt", "ticket", "close", ticket_id],
+                                          yes=yes, plan=plan)[0]
         print(
             f"skt ticket: unknown verb {verb!r} (expected new, close, info, list or sweep)",
             file=sys.stderr,

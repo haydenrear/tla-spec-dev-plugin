@@ -1,0 +1,9 @@
+[repo]
+name = "tla-spec-dev"
+version = "0.1.0"
+description = "TLA+ program models, workflow skills and their CLIs"
+members = [".", "skills/*"]
+
+[build]
+runner = "moon"
+version = "2.6.8"

@@ -178,6 +178,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="sweep: actually remove. Without it the sweep is a dry run that "
         "prints the plan and changes nothing.",
     )
+    ticket.add_argument("--plan", help="Confirm one displayed WTA deletion digest with --yes.")
     ticket.add_argument("--json", action="store_true", help="list/sweep: machine-readable output")
 
     build_cmd = sub.add_parser(
@@ -301,6 +302,8 @@ def build_parser() -> argparse.ArgumentParser:
     decision = regress.add_mutually_exclusive_group()
     decision.add_argument("--accept", metavar="DIGEST", help="close: apply the inspected batch from the owner checkout")
     decision.add_argument("--reject", metavar="DIGEST", help="close: record rejection and retain evidence")
+    regress.add_argument("--yes", action="store_true")
+    regress.add_argument("--plan", help="Digest of the reviewed regression checkout deletion.")
     regress.add_argument("--keep-state", action="store_true",
                          help="close: remove the worktree, keep the results")
     regress.add_argument("--json", action="store_true", help="run: machine-readable result")
@@ -530,6 +533,7 @@ def main(argv: list[str] | None = None) -> int:
             target=args.target,
             into=args.into,
             yes=args.yes,
+            plan=args.plan,
             as_json=args.json,
             force=args.force,
             dry_run=args.dry_run,

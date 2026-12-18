@@ -18,7 +18,7 @@ def exercise(root, sm):
     project = root / "acme"
     ticket = root / "acme-MRC-7"
     home = project / ".skill-manager"
-    carrier = home / "plugins/tla-spec-dev"
+    carrier = home / ("repos/tla-spec-dev" if full_install else "plugins/tla-spec-dev")
     builds = root / "real-builds"
     env = {k: v for k, v in os.environ.items() if not k.startswith(
         ("GIT_", "SKILL_MANAGER_", "SKT_", "INTEGRATION_", "MOON_", "XDG_"))}
@@ -29,7 +29,7 @@ def exercise(root, sm):
                JBANG_REPO=os.environ.get("JBANG_REPO", str(Path.home() / ".m2/repository")),
                npm_config_cache=os.environ.get("npm_config_cache", str(Path.home() / ".npm")),
                PATH=f"{sm}:{env['PATH']}", SKILL_MANAGER_SHARED_STORE=str(root / "shared"),
-               SKILL_MANAGER_INSTALL_DIR=str(sm),
+               SKILL_MANAGER_INSTALL_DIR=str(sm), SKT_WTA=str(sm / "wta"),
                CLAUDE_HOME=str(user / ".claude"), CLAUDE_CONFIG_DIR=str(user / ".claude"),
                CODEX_HOME=str(user / ".codex"), GEMINI_HOME=str(user / ".gemini"),
                GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="fixture", GIT_AUTHOR_EMAIL="test@example.org",
@@ -211,10 +211,14 @@ mkdir -p report
     require(build_result(second, "miss") != original, "changed input has a new task hash")
     select(project)
     skt = home / "bin/cli/skt"
-    refusal = run(skt, "ticket", "close", "MRC-7", "--dry-run", code=4)
-    require("close refused" in refusal and "repo publish" in refusal and REPO in refusal
-            and "--force" not in refusal and source.read_bytes() != before,
-            "dirty ticket retains edits and offers the repository remedy")
+    def preview():
+        text = run(skt, "ticket", "close", "MRC-7", "--dry-run", include_stderr=True)
+        digest = re.search(r"--yes --plan ([^\s]+)", text)
+        require(digest and "nothing was deleted" in text, "ticket close provides a reviewable plan")
+        return digest.group(1), text
+
+    dirty_plan, refusal = preview()
+    require(source.read_bytes() != before and REPO in refusal, "dirty ticket retains edits during preview")
     source.write_bytes(before)
     if full_install:
         sync = run(cli, "home", "sync", "--from", ticket / ".skill-manager", "--to", home)
@@ -227,22 +231,26 @@ mkdir -p report
     note = child / "scratch/notes.txt"
     note.parent.mkdir()
     note.write_bytes(b"ticket only")
-    blocked = run(skt, "ticket", "close", "MRC-7", "--dry-run", code=4)
-    require("scratch/" in blocked and "entire ticket worktree" in blocked and note.read_bytes() == b"ticket only",
-            f"ignored-file refusal keeps the only copy and names the ticket boundary ({blocked})")
+    stale = run(skt, "ticket", "close", "MRC-7", "--yes", "--plan", dirty_plan, code=20)
+    require("WTA-PLAN-CHANGED" in stale and note.read_bytes() == b"ticket only",
+            "a stale confirmation cannot remove an ignored note")
     backup = root / "preserved-notes"
     shutil.copyfile(note, backup)
     require(backup.read_bytes() == note.read_bytes() and not backup.resolve().is_relative_to(ticket.resolve()),
             "verified backup outside ticket")
     note.unlink()
     note.parent.rmdir()  # Git still reports the empty ignored directory.
-    run(skt, "ticket", "close", "MRC-7", "--dry-run")
-    run(skt, "ticket", "close", "MRC-7")
+    home_plan, _ = preview()
+    run(skt, "ticket", "close", "MRC-7", "--yes", "--plan", home_plan)
+    require(ticket.exists() and not (ticket / ".skill-manager").exists(), "only the approved home was removed")
+    checkout_plan, text = preview()
+    require("feature/MRC-7" in text and checkout_plan != home_plan, "branch has a distinct reviewed plan")
+    run(skt, "ticket", "close", "MRC-7", "--yes", "--plan", checkout_plan)
     require(not ticket.exists() and str(child) not in run("git", "worktree", "list", "--porcelain", cwd=checkout),
             "clean close removes ticket and linked registration")
-    run("git", "rev-parse", "--verify", "refs/heads/feature/MRC-7")
+    run("git", "show-ref", "--verify", "--quiet", "refs/heads/feature/MRC-7", code=1)
     require(backup.read_bytes() == b"ticket only", "verified notes survive full ticket removal")
-    print("PASS ticket branch retained")
+    print("PASS announced ticket branch removed")
 
     # DEF-MRC53-003. Measure an installed home, including its CLI environments.
     # Only preview. A zero exit here cannot replace the ticket safety gate.

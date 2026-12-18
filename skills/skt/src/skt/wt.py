@@ -46,6 +46,7 @@ is imposed here.
 from __future__ import annotations
 
 import os
+import sys
 import subprocess
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -71,12 +72,13 @@ _CONTRACT_KEYS = {
 class WtError(RuntimeError):
     """A wt invocation failed. Carries the printed reason/fix/log."""
 
-    def __init__(self, reason: str, fix: str = "", log: str = "", exit_code: int = 1):
+    def __init__(self, reason: str, fix: str = "", log: str = "", exit_code: int = 1, cases=()):
         super().__init__(reason)
         self.reason = reason
         self.fix = fix
         self.log = log
         self.exit_code = exit_code
+        self.cases = tuple(cases)
 
 
 class BootstrapFailed(WtError):
@@ -276,7 +278,14 @@ def wt_new(
         args.append("--stale-base-ok")
     if dirty_ok:
         args.append("--dirty-ok")
-    proc = _run(args, cwd=cwd, env=cache_env(cache_profile, cache))
+    from . import wta
+    try:
+        engine = wta.locate(wta._session_home(cwd or "."))
+    except wta.WtaNotFound as exc:
+        raise WtError(exc.message(), exit_code=21) from exc
+    env = cache_env(cache_profile, cache)
+    env.update(WT_WTA_PROJECT=str(engine.root), WT_WTA_PYTHON=sys.executable)
+    proc = _run(args, cwd=cwd, env=env)
     if proc.returncode != 0:
         raise _parse_failure(_combined(proc), proc.returncode)
     # KEYS ONLY. The branch point is on THIS run's output and on no other, so it
