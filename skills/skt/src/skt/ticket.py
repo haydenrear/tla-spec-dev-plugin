@@ -668,10 +668,20 @@ def run(
             return 0
         if verb == "close":
             from . import project_checkout
-            if force or into or (dry_run and (yes or plan)):
+            if force or into or (dry_run and (yes or plan)) or (bool(plan) != yes):
                 print("Use a separate home sync before close. Confirm with --yes --plan DIGEST only.", file=sys.stderr)
                 return 2
-            info = giw.wt_info(ticket_id)
+            try:
+                info = giw.wt_info(ticket_id)
+            except giw.WtError:
+                # wt info needs a valid pointer. Use the owning repository's
+                # registrations for a repair hint only, never for deletion.
+                from .sweep import list_worktrees
+                for wt in list_worktrees(start):
+                    if wt.ticket == ticket_id and not (wt.path / ".git").exists():
+                        print(f"pointer_missing: inspect {wt.path} and use git worktree repair", file=sys.stderr)
+                        return 20
+                raise
             return project_checkout.close(start, info.worktree, ["skt", "ticket", "close", ticket_id],
                                           yes=yes, plan=plan)[0]
         print(

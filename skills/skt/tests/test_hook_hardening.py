@@ -116,7 +116,7 @@ def test_network_budget_yields_unverifiable_not_late(tmp_path, monkeypatch):
     assert len(report["unverifiable"]) >= 1, "budget-exceeded units become unverifiable"
 
 
-def test_close_note_inspects_target_worktree_home(tmp_path, monkeypatch, capsys):
+def test_close_refuses_unrelated_checkout_with_edited_home(tmp_path, monkeypatch, capsys):
     # The worktree being closed has an edited unit; cwd is somewhere else
     # with a clean home. The note must name the worktree's edited unit.
     elsewhere = make_repo(tmp_path / "elsewhere")
@@ -134,9 +134,9 @@ def test_close_note_inspects_target_worktree_home(tmp_path, monkeypatch, capsys)
         launch=None, if_exit_8=None, propagate=None,
     )
     monkeypatch.chdir(elsewhere)
-    assert ticket_mod.run("close", "T-1") == 0
-    out = capsys.readouterr().out
-    assert "edited unit(s) in this home before close: alpha" in out
+    assert ticket_mod.run("close", "T-1") == 20
+    assert "Cannot verify" in capsys.readouterr().err
+    assert (unit_dir / "SKILL.md").read_text() == "# improved\n"
 
 
 def test_post_tool_drains_large_stdin_payload_within_timeout(tmp_path):

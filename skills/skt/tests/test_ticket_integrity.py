@@ -161,7 +161,7 @@ def test_list_text_names_each_kind_and_a_non_destructive_recovery(tmp_path, caps
 def test_sweep_refuses_every_damaged_worktree_and_keeps_the_pointer_metadata(tmp_path, capsys):
     fx = fixture(tmp_path)
     capsys.readouterr()
-    rc = ticket_mod.run("sweep", None, start=fx["root"], yes=True, as_json=True)
+    rc = ticket_mod.run("sweep", None, start=fx["root"], as_json=True)
     payload = json.loads(capsys.readouterr().out)
     assert rc == 0
     steps = {s["ticket"]: s for s in payload["steps"]}
@@ -188,7 +188,7 @@ def test_sweep_refuses_to_delete_intact_retained_evidence(tmp_path, capsys):
     wt = add_worktree(repo, "T-R")
     write_manifest(root, wt, home=True, evidence=_held(wt, "keep.bin"))
 
-    assert ticket_mod.run("sweep", None, start=root, yes=True) == 0
+    assert ticket_mod.run("sweep", None, start=root) == 0
     out = capsys.readouterr().out
     assert "retained evidence" in out
     assert (wt / "raw" / "keep.bin").is_file()
@@ -200,9 +200,10 @@ def test_skill_gates_off_forces_past_evidence_but_git_still_refuses_a_broken_tre
     fx = fixture(tmp_path)
     monkeypatch.setenv("SKILL_GATES", "off")
     capsys.readouterr()
-    ticket_mod.run("sweep", None, start=fx["root"], yes=True, as_json=True)
+    ticket_mod.run("sweep", None, start=fx["root"], as_json=True)
     steps = {s["ticket"]: s for s in json.loads(capsys.readouterr().out)["steps"]}
-    assert steps["T-E"]["action"] == "removed"
+    assert steps["T-E"]["action"] == "planned"
+    assert fx["trees"]["T-E"].exists()
     assert any("FORCED" in n for n in steps["T-E"]["notes"]), "the override is on the record"
     assert fx["trees"]["T-P"].is_dir(), "git refuses a worktree with no pointer; nothing forced it"
 
@@ -299,7 +300,8 @@ def test_close_refuses_a_worktree_missing_tracked_source(giw, tmp_path, capsys):
     (wt / "src.txt").unlink()
     capsys.readouterr()
     rc = ticket_mod.run("close", "CS", start=giw)
-    out = capsys.readouterr().out
+    captured = capsys.readouterr()
+    out = captured.out + captured.err
     assert rc != 0, out
     assert "integrity recheck" in out, out
     assert "checkout-index" in out, "the fix names the non-destructive recovery"

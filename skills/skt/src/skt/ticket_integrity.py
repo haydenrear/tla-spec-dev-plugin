@@ -202,7 +202,7 @@ def _expand(worktree: Path, paths: list[str]) -> list[str]:
     return out
 
 
-def declare(root: str | Path, worktree: str | Path, evidence: list[str] = ()) -> dict:
+def declare(root: str | Path, worktree: str | Path, evidence: list[str] = (), *, home_closed: bool = False) -> dict:
     """Record (or extend) the worktree's retained-evidence manifest.
 
     The home is recorded as present when it is present now. Evidence is
@@ -228,7 +228,7 @@ def declare(root: str | Path, worktree: str | Path, evidence: list[str] = ()) ->
         "worktree": str(wt),
         "branch": branch.stdout.strip() if branch is not None and branch.returncode == 0 else None,
         "declared_at": _now(),
-        "home": bool((previous or {}).get("home")) or (wt / HOME_DIR).is_dir(),
+        "home": (not home_closed and bool((previous or {}).get("home"))) or (wt / HOME_DIR).is_dir(),
         "evidence": [entries[k] for k in sorted(entries)],
     }
     if previous is not None:

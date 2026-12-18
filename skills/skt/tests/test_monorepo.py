@@ -397,112 +397,40 @@ def hold_repo(worktree: Path, name: str = "acme") -> Path:
     return home
 
 
-def test_sweep_releases_a_homes_mono_repos_after_the_gate_and_before_removal(tmp_path, capsys):
-    repo = epic_repo(tmp_path)
-    path = add_worktree(repo, "T-80")
-    home = hold_repo(path)
-    log = releasing_cli(repo["home"])
-
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True, as_json=True) == 0
-    payload = json.loads(capsys.readouterr().out)
-    step = next(s for s in payload["steps"] if s["action"] == "removed")
-    assert step["mono_repos"] == ["acme"]
-    assert step["release"]["exit_code"] == 0
-    assert step["release"]["command"].endswith(f"repo release --all --home {home}")
-    calls = log.read_text()
-    assert calls.index("home close-out") < calls.index(f"repo release --all --home {home}")
-    assert not path.is_dir(), "then the worktree is removed"
-    assert any("released mono-repo acme" in note for note in step["notes"])
-
-
-def test_a_sweep_dry_run_shows_the_release_and_runs_nothing(tmp_path, capsys):
-    repo = epic_repo(tmp_path)
-    path = add_worktree(repo, "T-81")
-    home = hold_repo(path)
-    log = releasing_cli(repo["home"])
-
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=False) == 0
-    out = capsys.readouterr().out
-    assert f"would run: skill-manager repo release --all --home {home}" in out
-    assert "holds mono-repo acme" in out
-    assert not log.exists() or "repo release" not in log.read_text()
-    assert path.is_dir()
-
-
-def test_a_refused_release_leaves_the_worktree_and_fails_the_step(tmp_path, capsys):
-    repo = epic_repo(tmp_path)
-    path = add_worktree(repo, "T-82")
-    hold_repo(path)
-    releasing_cli(repo["home"], release_exit=1)
-
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 1
-    out = capsys.readouterr().out
-    assert "FAILED" in out and "`repo release --all` exited 1 for acme" in out
-    assert "the worktree was NOT removed" in out
-    assert path.is_dir()
-
-
-def test_a_home_with_no_mono_repo_runs_no_release(tmp_path):
-    repo = epic_repo(tmp_path)
-    path = add_worktree(repo, "T-83")
-    log = releasing_cli(repo["home"])
-    result = sweep_mod.sweep(start=repo["root"], yes=True)
-    assert result.count("removed") == 1 and not path.is_dir()
-    assert "repo release" not in log.read_text()
-    assert sweep_mod.sweep_json(result)["steps"][-1]["release"] is None
-
-
-def _closing(monkeypatch, tmp_path, *, clean: bool = True):
+@pytest.mark.parametrize("verb", ["sweep", "close"])
+@pytest.mark.parametrize("action", ["preview", "stale", "confirm", "missing"])
+def test_managed_mono_repo_retirement(tmp_path, monkeypatch, capsys, verb, action):
+    """The reviewed home and its checkout are distinct WTA operations."""
+    import re
     repo = epic_repo(tmp_path)
     path = add_worktree(repo, "T-90")
     home = hold_repo(path)
-    calls: list[dict] = []
+    log = releasing_cli(repo["home"], release_exit=1)
+    contract = types.SimpleNamespace(worktree=str(path), branch="feature/T-90")
+    fake_giw(monkeypatch, wt_info=lambda t, **k: contract)
 
-    def close(ticket, **kwargs):
-        calls.append(kwargs)
-        return types.SimpleNamespace(worktree=str(path), branch="feature/T-90", delete=None,
-                                     home_work=None, dry_run_clean=clean)
+    def invoke(**options):
+        return ticket_mod.run(verb, "T-90" if verb == "close" else None,
+                              start=repo["root"], **options)
 
-    contract = types.SimpleNamespace(worktree=str(path), branch="feature/T-90", close="wt close T-90",
-                                     launch="", if_exit_8=None, propagate=None)
-    fake_giw(monkeypatch, wt_close=close, wt_info=lambda t, **k: contract)
-    monkeypatch.setattr(publish_mod, "edited_units", lambda *_: [])
-    return repo, home, calls
-
-
-def test_ticket_close_releases_after_the_gate_accepts(tmp_path, monkeypatch, capsys):
-    repo, home, calls = _closing(monkeypatch, tmp_path)
-    log = releasing_cli(repo["home"])
-    assert ticket_mod.run("close", "T-90") == 0
-    assert calls == [{"dry_run": True}, {"force": False}], "the gate is asked, then the close runs"
-    assert f"repo release --all --home {home}" in log.read_text()
-    assert "released mono-repo acme" in capsys.readouterr().out
-
-
-def test_ticket_close_dry_run_shows_the_release(tmp_path, monkeypatch, capsys):
-    repo, home, calls = _closing(monkeypatch, tmp_path)
-    log = releasing_cli(repo["home"])
-    assert ticket_mod.run("close", "T-90", dry_run=True) == 0
-    out = capsys.readouterr().out
-    assert f"repo release --all --home {home}" in out and "would run" in out
-    assert calls == [{"dry_run": True}]
-    released = [line for line in log.read_text().splitlines() if line.startswith("repo release")]
-    assert released and all(line.endswith("--dry-run") for line in released), "only ever a dry run"
-
-
-def test_ticket_close_does_not_release_when_the_gate_refuses(tmp_path, monkeypatch):
-    repo, home, calls = _closing(monkeypatch, tmp_path, clean=False)
-    log = releasing_cli(repo["home"])
-    ticket_mod.run("close", "T-90")
+    assert invoke() == 0
+    text = capsys.readouterr().out
+    digest = re.search(r"--yes --plan ([0-9a-f]{16})", text)[1]
+    assert (home / "installed/acme.json").exists()
+    if action == "stale":
+        note = home / "saved.txt"
+        note.write_text("mine")
+        assert invoke(yes=True, plan=digest) != 0
+        assert note.read_text() == "mine"
+    elif action == "confirm":
+        assert invoke(yes=True, plan=digest) == 0
+        assert path.is_dir() and not home.exists()
+        assert invoke(yes=True, plan=digest) != 0
+    elif action == "missing":
+        assert invoke(yes=True) != 0
+        assert home.is_dir()
+    assert path.is_dir()
     assert not log.exists() or "repo release" not in log.read_text()
-
-
-def test_ticket_close_stops_when_the_release_is_refused(tmp_path, monkeypatch, capsys):
-    repo, home, calls = _closing(monkeypatch, tmp_path)
-    releasing_cli(repo["home"], release_exit=1)
-    assert ticket_mod.run("close", "T-90") == 4
-    assert calls == [{"dry_run": True}], "the removal never ran"
-    assert "close refused" in capsys.readouterr().out
 
 
 def _install_runner(home: Path, repo: str, version: str) -> None:

@@ -165,7 +165,7 @@ def test_bootstrap_failure_relays_the_cause_not_the_last_line(tmp_path, capsys):
     fake_bootstrap(home, exit_code=1, says=BOOTSTRAP_DIE)
     assert run_epic_new(repo, "12-slug", tmp_path / "wt-12-slug") == 3
     out = capsys.readouterr().out
-    assert "rolled back" in out, "the rollback report is unchanged"
+    assert "retained for review" in out and "skt close-out --worktree" in out
     assert "no skill-manager CLI with a `home` subcommand was found" in out
     # #264 asked for this by name: the script writes a log and says so.
     assert "log:   /tmp/bootstrap-home-A3Uj8x.log" in out
@@ -186,7 +186,7 @@ def test_a_seeded_cross_home_refusal_survives_provisioning(tmp_path, capsys):
     assert "upgrading changes nothing" in out
 
 
-def test_bootstrap_failure_rolls_back(tmp_path, capsys):
+def test_bootstrap_failure_retains_checkout_for_review(tmp_path, capsys):
     repo = make_repo(tmp_path / "repo")
     _ignore_home(repo)
     home = make_home(repo, units={})
@@ -194,13 +194,13 @@ def test_bootstrap_failure_rolls_back(tmp_path, capsys):
     declared = tmp_path / "wt-9-slug"
     assert run_epic_new(repo, "9-slug", declared) == 3
     out = capsys.readouterr().out
-    assert "rolled back" in out
-    assert not declared.exists()
+    assert "retained for review" in out
+    assert (declared / ".git").is_file()
     branches = subprocess.run(
         ["git", "-C", str(repo), "branch", "--list", "feature/9-slug"],
         capture_output=True, text=True,
     ).stdout
-    assert not branches.strip(), "branch deleted on rollback"
+    assert "feature/9-slug" in branches
 
 
 def test_retention_ref_conflict_refused(tmp_path, capsys):

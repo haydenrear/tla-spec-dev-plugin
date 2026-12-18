@@ -1518,11 +1518,16 @@ def sweep(
         if candidate.excluded:
             step.action, step.reasons = "excluded", (candidate.excluded,)
             continue
+        step.integrity_kinds = _kinds(candidate.status)
+        status = candidate.status
+        if status.integrity and not status.integrity_forced and status._integrity_reasons():
+            step.action = "skipped"
+            step.reasons = tuple(status._integrity_reasons() + status.integrity.fixes())
+            continue
         reviewed = []
         code, _, lines = project_checkout.retirement(start, wt.path, command, reviewed=reviewed)
         step.digest = reviewed[0] if reviewed else None
         step.reasons = candidate.status.blockers
-        step.integrity_kinds = _kinds(candidate.status)
         step.notes = candidate.status.warnings + tuple(lines)
         if code:
             step.action, step.reasons = "failed", tuple(lines)

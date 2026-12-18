@@ -38,7 +38,13 @@ def retirement(start, path, command, *, yes=False, plan=None, reviewed=None):
     """Close a nested home and the worktree in separate, individually reviewed steps."""
     target = Path(path).absolute()
     home = target / ".skill-manager"
-    if target.is_symlink() or home.is_symlink() or not (target / ".git").is_file():
+    from . import ticket_integrity
+    from .sweep import gates_off
+    pointer = target / ".git"
+    if not pointer.exists():
+        return 20, False, [f"pointer_missing: inspect {target} and use git worktree repair"]
+    if (target.is_symlink() or home.is_symlink() or pointer.is_symlink()
+            or not pointer.is_file() or (home.exists() and not home.is_dir())):
         return 20, False, ["Cannot verify the linked checkout at " + str(target)]
     def identity(directory, flag):
         proc = subprocess.run(["git", "-C", str(directory), "rev-parse", "--path-format=absolute", flag],
@@ -51,6 +57,12 @@ def retirement(start, path, command, *, yes=False, plan=None, reviewed=None):
         return 20, False, ["Refusing a foreign checkout or a close from inside its target."]
     if bool(plan) != yes:
         return 2, False, ["Confirmation requires both --yes and --plan DIGEST."]
+    check = ticket_integrity.check(start, target)
+    if not gates_off() and (not check.intact or check.retained):
+        lines = ["integrity recheck", *check.summary_lines(), *check.fixes()]
+        if check.retained:
+            lines.append("Move retained evidence outside the ticket before retirement.")
+        return 20, False, lines
     nested = home.is_dir()
     args = ["close-out", "--home", str(home)] if nested else ["close-out", "--worktree", str(target)]
     if yes:
@@ -67,6 +79,8 @@ def retirement(start, path, command, *, yes=False, plan=None, reviewed=None):
     if not yes or doc["outcome"] != "ok" or (home if nested else target).exists():
         return 21, False, ["WTA did not confirm removal of the selected path."]
     if nested:
+        if check.manifest:
+            ticket_integrity.declare(start, target, home_closed=True)
         return 0, False, ["Home closed. Review the remaining checkout with " + shlex.join(command)]
     return 0, True, [f"Closed {target}"]
 

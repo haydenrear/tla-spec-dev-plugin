@@ -64,7 +64,7 @@ def exercise(root, sm):
         return json.loads(run(sm / "skill-manager", "repo", "show", REPO, "--json", cwd=home.parent))["build"]
 
     project.mkdir()
-    (project / ".gitignore").write_text(".skill-manager/\n.claude/skills/\n.codex/skills/\n.gemini/skills/\n")
+    (project / ".gitignore").write_text(".skill-manager/\n.claude/skills/\n.codex/skills/\n.gemini/skills/\n.claude/.claude.json\n.codex/config.toml\n.gemini/settings.json\n")
     init(project)
     seed = root / "seed"
     shutil.copytree(sm / "examples" / REPO, seed, ignore=shutil.ignore_patterns(".git", "build", "cache"))
