@@ -53,19 +53,16 @@ public final class MonoRepoCustodyKeepsGitWorkTest {
                         String stash = MonoRepoFixture.git(primary, "rev-parse", "refs/stash").strip();
 
                         MonoRepoRemover.Outcome dry = quiet(() -> MonoRepoRemover.remove(f.root, null, REPO, true));
-                        assertEquals(MonoRepoRemover.REFUSED_EXIT_CODE, dry.exitCode(),
-                                "the dry run already says it would refuse: " + dry.detail());
-                        MonoRepoRemover.Outcome refused = quiet(() -> MonoRepoRemover.remove(f.root, null, REPO, false));
-                        assertEquals(MonoRepoRemover.REFUSED_EXIT_CODE, refused.exitCode(),
-                                "uninstall refuses: " + refused.detail());
-                        assertContains(refused.detail(), "no remote has", "naming the unpublished commits");
-                        assertTrue(Files.isDirectory(primary.resolve(".git")), "nothing was removed");
+                        assertEquals(0, dry.exitCode(), "dry run announces");
+                        MonoRepoRemover.Outcome preview = quiet(() -> MonoRepoRemover.remove(f.root, null, REPO, false));
+                        assertContains(preview.detail(), "nothing removed", "unconfirmed release only announces");
+                        assertTrue(Files.isRegularFile(primary.resolve(".git")), "nothing was removed");
                         assertEquals(stash, MonoRepoFixture.git(primary, "rev-parse", "refs/stash").strip(),
                                 "and the stash is there");
 
                         // Control: with the stash gone there is nothing to lose, and it goes.
                         MonoRepoFixture.git(primary, "stash", "clear");
-                        MonoRepoRemover.Outcome gone = quiet(() -> MonoRepoRemover.remove(f.root, null, REPO, false));
+                        MonoRepoRemover.Outcome gone = quiet(() -> MonoRepoFixture.confirm(f.root, REPO));
                         assertEquals(0, gone.exitCode(), "no stash, nothing unpushed: removed: " + gone.detail());
                         assertFalse(Files.exists(primary), "the clone is gone");
                     }
@@ -175,6 +172,7 @@ public final class MonoRepoCustodyKeepsGitWorkTest {
                         SkillStore child = f.childHome(f.root, "ticket", Mode.SHARED, Holding.WORKTREE);
                         Path worktree = MonoRepos.homeCheckout(child, REPO);
                         String before = MonoRepoFixture.head(worktree);
+                        MonoRepoFixture.git(worktree, "checkout", "-q", "--detach", before);
                         String lost = commit(worktree, "cli/detached.txt", "detached work\n");
                         MonoRepoFixture.git(worktree, "checkout", "-q", "--detach", before);
 
@@ -182,7 +180,7 @@ public final class MonoRepoCustodyKeepsGitWorkTest {
                         assertTrue(custody.blocked(), "the reflog-only commit blocks: " + custody.detail());
                         assertContains(custody.detail(), lost.substring(0, 7), "and is named");
                         MonoRepoRemover.Outcome refused = quiet(() -> MonoRepoRemover.remove(child, null, REPO, false));
-                        assertEquals(MonoRepoRemover.REFUSED_EXIT_CODE, refused.exitCode(), "release refuses");
+                        assertContains(refused.detail(), "nothing removed", "release preview preserves work");
                         assertTrue(Files.isDirectory(worktree), "the worktree is there");
                     }
                 })
@@ -205,8 +203,8 @@ public final class MonoRepoCustodyKeepsGitWorkTest {
                         assertEquals(MonoRepoRemover.REFUSED_EXIT_CODE, refused.exitCode(),
                                 "uninstall refuses: " + refused.detail());
                         assertContains(refused.detail(), worktree.toString(), "naming where git recorded the worktree");
-                        assertContains(refused.detail(), "worktree repair", "and how to find it again");
-                        assertTrue(Files.isDirectory(primary.resolve(".git")), "the primary is there");
+                        assertContains(refused.detail(), "close or reparent child", "resolve the child first");
+                        assertTrue(Files.isRegularFile(primary.resolve(".git")), "the primary is there");
                         assertEquals(work, MonoRepoFixture.head(movedTree), "and the moved home still reads its commit");
                     }
                 })
@@ -224,7 +222,7 @@ public final class MonoRepoCustodyKeepsGitWorkTest {
                         SkillStore child = f.childHome(f.root, "ticket", Mode.SHARED, Holding.WORKTREE);
                         Path primary = MonoRepos.homeCheckout(f.root, REPO);
                         Path worktree = MonoRepos.homeCheckout(child, REPO);
-                        Files.writeString(primary.resolve(".git/info/exclude"), "cache/\n.env\n");
+                        Files.writeString(GitOps.unitGitIdentity(primary).commonDir().resolve("info/exclude"), "cache/\n.env\n");
                         Files.createDirectories(worktree.resolve("cache"));
                         Files.writeString(worktree.resolve("cache/blob"), "generated\n");
                         Files.createDirectories(worktree.resolve("services/cache"));
@@ -235,7 +233,7 @@ public final class MonoRepoCustodyKeepsGitWorkTest {
                         assertEquals(List.of("services/cache/"), custody.ignored(),
                                 "the declared root cache is generated; the same name deeper is not");
                         MonoRepoRemover.Outcome refused = quiet(() -> MonoRepoRemover.remove(child, null, REPO, false));
-                        assertEquals(MonoRepoRemover.REFUSED_EXIT_CODE, refused.exitCode(), "release refuses");
+                        assertContains(refused.detail(), "nothing removed", "release preview preserves work");
                         assertTrue(Files.isRegularFile(worktree.resolve("services/cache/.env")), "the file is there");
                     }
                 })
@@ -248,7 +246,7 @@ public final class MonoRepoCustodyKeepsGitWorkTest {
                         SkillStore child = f.childHome(f.root, "ticket", Mode.SHARED, Holding.WORKTREE);
                         Path primary = MonoRepos.homeCheckout(f.root, REPO);
                         Path worktree = MonoRepos.homeCheckout(child, REPO);
-                        Files.writeString(primary.resolve(".git/info/exclude"), ".env\n");
+                        Files.writeString(GitOps.unitGitIdentity(primary).commonDir().resolve("info/exclude"), ".env\n");
                         Files.writeString(worktree.resolve(".env"), "TOKEN=only-here\n");
                         Files.writeString(worktree.resolve("cli/main.py"), "print('edited')\n");
                         Path index = Path.of(MonoRepoFixture.git(worktree, "rev-parse", "--path-format=absolute",
@@ -265,10 +263,10 @@ public final class MonoRepoCustodyKeepsGitWorkTest {
                                 "the tracked edit either");
 
                         // The primary: the same.
-                        Files.writeString(primary.resolve(".git/index"), "corrupt");
+                        Files.writeString(GitOps.unitGitIdentity(primary).gitDir().resolve("index"), "corrupt");
                         MonoRepoRemover.Outcome kept = quiet(() -> MonoRepoRemover.remove(f.root, null, REPO, false, true));
                         assertEquals(MonoRepoRemover.REFUSED_EXIT_CODE, kept.exitCode(), "the primary is kept");
-                        assertTrue(Files.isDirectory(primary.resolve(".git")), "and is there");
+                        assertTrue(Files.isRegularFile(primary.resolve(".git")), "and is there");
                     }
                 })
 
@@ -395,15 +393,15 @@ public final class MonoRepoCustodyKeepsGitWorkTest {
                         SkillStore child = f.childHome(f.root, "ticket", Mode.SHARED, Holding.WORKTREE);
                         Path worktree = MonoRepos.homeCheckout(child, REPO);
                         String before = MonoRepoFixture.head(worktree);
+                        MonoRepoFixture.git(worktree, "checkout", "-q", "--detach", before);
                         String kept = commit(worktree, "cli/kept.txt", "kept only by a worktree ref\n");
                         MonoRepoFixture.git(worktree, "update-ref", "refs/worktree/keep", kept);
                         MonoRepoFixture.git(worktree, "checkout", "-q", "--detach", before);
                         MonoRepoFixture.git(worktree, "reflog", "expire", "--expire=now", "--all");
 
                         MonoRepoRemover.Outcome refused = quiet(() -> MonoRepoRemover.remove(child, null, REPO, false));
-                        assertEquals(MonoRepoRemover.REFUSED_EXIT_CODE, refused.exitCode(),
-                                "repo release refuses: " + refused.detail());
-                        assertContains(refused.detail(), "refs/worktree/keep", "naming the ref");
+                        assertContains(refused.detail(), "nothing removed", "unconfirmed release preserves the ref");
+                        assertEquals(kept, MonoRepoFixture.git(worktree, "rev-parse", "refs/worktree/keep").strip(), "ref intact");
                         assertTrue(GitOps.hasCommit(worktree, kept), "the commit is there");
                     }
                 })

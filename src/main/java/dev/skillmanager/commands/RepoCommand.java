@@ -300,6 +300,12 @@ public final class RepoCommand implements Callable<Integer> {
                         + "repository.")
         boolean force;
 
+        @Option(names = "--yes", description = "Confirm exactly the reviewed WTA release.")
+        boolean yes;
+
+        @Option(names = "--plan", description = "Digest from repo release.")
+        String plan;
+
         private final SkillStore injectedStore;
 
         public ReleaseCmd() { this(null); }
@@ -324,10 +330,15 @@ public final class RepoCommand implements Callable<Integer> {
                 return 2;
             }
             List<String> repos = all ? MonoRepos.names(store) : List.of(name);
+            if (all && (yes || plan != null || repos.stream().anyMatch(repo ->
+                    dev.skillmanager.store.SharedUnitCheckout.managed(MonoRepos.homeCheckout(store, repo))))) {
+                Log.error("review and release each managed repository by name; --all cannot confirm separate plans");
+                return 1;
+            }
             int worst = 0;
             for (String repo : repos) {
                 var removed = dev.skillmanager.effects.MonoRepoRemover.remove(store,
-                        dev.skillmanager.mcp.GatewayConfig.resolve(store, null), repo, dryRun, force);
+                        dev.skillmanager.mcp.GatewayConfig.resolve(store, null), repo, dryRun, force, yes, plan);
                 if (removed.exitCode() == 0) Log.ok("%s: %s", repo, removed.detail());
                 else Log.error("%s", removed.detail());
                 worst = Math.max(worst, removed.exitCode());

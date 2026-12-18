@@ -1553,9 +1553,7 @@ public final class CacheReshaper {
      * <p>Nothing of the operator's is removed: a link is a record, and the
      * checkout is placed only where {@code repos/<name>} is absent or empty
      * ({@link ProvisionHomeCheckout} refuses otherwise, before it writes).
-     * The one thing this deletes is a checkout it has itself just placed,
-     * when stating the records afterwards fails, so the home is not left
-     * holding a checkout its records do not name.
+     * A placement whose records failed is retained for explicit review.
      */
     private static void provisionCheckout(SkillStore store, Step step) throws IOException {
         String repo = step.path().substring(step.path().lastIndexOf('/') + 1);
@@ -1573,17 +1571,12 @@ public final class CacheReshaper {
             done = dev.skillmanager.store.ProvisionHomeCheckout.provision(
                     new SkillStore(parent), store, repo, mode);
         } catch (IOException | RuntimeException failed) {
-            // Only what this step placed, and only while the records still say link.
+            // A failed placement may already be registered with a shared
+            // store. Never erase the checkout or its pointer as compensation.
             if (!stoodBefore && Files.exists(dest, LinkOption.NOFOLLOW_LINKS)
                     && MonoRepos.recordSaysLink(store, repo)) {
-                try {
-                    if (Files.isRegularFile(dest.resolve(".git"), LinkOption.NOFOLLOW_LINKS) && read != null) {
-                        dev.skillmanager.source.GitOps.worktreeRemove(read, dest, true);
-                    }
-                    if (Files.exists(dest, LinkOption.NOFOLLOW_LINKS)) Fs.deleteRecursive(dest);
-                } catch (IOException | RuntimeException leftover) {
-                    failed.addSuppressed(leftover);
-                }
+                throw new IOException(failed.getMessage() + ". Checkout retained for review at " + dest
+                        + ". Inspect with skill-manager wta release --checkout " + dest, failed);
             }
             throw failed;
         }

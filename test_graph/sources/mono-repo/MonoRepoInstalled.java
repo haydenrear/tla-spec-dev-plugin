@@ -74,7 +74,7 @@ public class MonoRepoInstalled {
             List<Path> gitUnderRepos = MonoRepoSupport.gitEntries(repos);
             boolean oneCheckout = gitUnderRepos.size() == 1
                     && gitUnderRepos.get(0).equals(checkout.resolve(".git"))
-                    && Files.isDirectory(checkout.resolve(".git"));
+                    && Files.isRegularFile(checkout.resolve(".git"));
             boolean noCopyApart = MonoRepoSupport.gitEntries(root.resolve("skills")).isEmpty()
                     && MonoRepoSupport.gitEntries(root.resolve("plugins")).isEmpty()
                     && !Files.exists(root.resolve("skills").resolve(MonoRepoSupport.SKILL))

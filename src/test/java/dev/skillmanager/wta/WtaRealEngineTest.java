@@ -33,8 +33,11 @@ public final class WtaRealEngineTest {
                         Path repo = WtaFixtures.repoRoot();
                         WtaClient client = WtaClient.locate(
                                 n -> WtaClient.ENV_INSTALL_DIR.equals(n) ? repo.toString() : null, home, uv);
-                        assertEquals(List.of(uv, "run", "--frozen", "--no-dev", "--quiet", "--project",
-                                repo.resolve("wta").toString(), "wta"), client.command(), "the bundled project via uv");
+                        assertEquals(List.of(uv, "run", "--no-sync", "--no-dev", "--quiet", "--project",
+                                repo.resolve("wta").toString(), "python", "-I", "-B", "-S", "-c"),
+                                client.command().subList(0, 12), "isolated bundled interpreter");
+                        assertEquals(repo.resolve("wta/src").toAbsolutePath().normalize().toString(),
+                                client.command().get(13), "source is pinned to the installed bundle");
 
                         Path tree = Files.createDirectories(scratch.resolve("tree"));
                         Files.writeString(tree.resolve("a.txt"), "a\n");

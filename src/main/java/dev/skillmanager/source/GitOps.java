@@ -945,6 +945,14 @@ public final class GitOps {
      * name (e.g. {@code "main"}). Used as the implicit ref when an install was
      * sha-detached and didn't record a {@code gitRef}.
      */
+    /** WTA populates this reference when creating a store. Reads must stay offline. */
+    public static String storedOriginBranch(Path dir) {
+        Result result = run(dir, List.of("git", "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"));
+        String name = result.stdout.trim();
+        return result.exit == 0 && name.startsWith("refs/remotes/origin/")
+                ? name.substring("refs/remotes/origin/".length()) : null;
+    }
+
     public static String remoteDefaultBranch(Path dir, String remote) {
         Result r = run(dir, List.of("git", "ls-remote", "--symref", remote, "HEAD"));
         if (r.exit != 0 || r.stdout.isBlank()) return null;

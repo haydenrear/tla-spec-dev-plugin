@@ -225,10 +225,7 @@ public final class SkillScriptBackend implements InstallerBackend {
             if (shared != null) return shared;
         }
 
-        Fs.makeExecutable(script);
-
-        List<String> cmd = new ArrayList<>();
-        cmd.add(script.toString());
+        List<String> cmd = scriptCommand(script);
         if (target.args() != null) cmd.addAll(target.args());
 
         Map<String, String> env = scriptEnv(store, skillName, store.root(), store.cliBinDir(),
@@ -565,9 +562,7 @@ public final class SkillScriptBackend implements InstallerBackend {
 
         try {
             Path script = viewOf(home, staging, resolved.script);
-            Fs.makeExecutable(resolved.script);
-            List<String> cmd = new ArrayList<>();
-            cmd.add(script.toString());
+            List<String> cmd = scriptCommand(script);
             if (target.args() != null) cmd.addAll(target.args());
             Map<String, String> env = scriptEnv(store, skillName, staging, bin, cache,
                     viewOf(home, staging, resolved.skillRoot),
@@ -1030,5 +1025,23 @@ public final class SkillScriptBackend implements InstallerBackend {
             if (Platform.matches(e.getKey())) return e.getValue();
         }
         return dep.install().get("any");
+    }
+
+    // chmod would dirty a tracked installer and block the subsequent WTA sync.
+    private static List<String> scriptCommand(Path script) throws IOException {
+        List<String> command = new ArrayList<>();
+        if (!Files.isExecutable(script)) {
+            try (var reader = Files.newBufferedReader(script)) {
+                String first = reader.readLine();
+                if (first != null && first.startsWith("#!")) {
+                    String[] parts = first.substring(2).strip().split("\\s+", 2);
+                    command.addAll(List.of(parts));
+                } else {
+                    command.add("/bin/sh");
+                }
+            }
+        }
+        command.add(script.toString());
+        return command;
     }
 }

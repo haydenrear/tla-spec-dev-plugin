@@ -73,10 +73,20 @@ public final class SourceProvenanceRecorder {
                 if (below.isEmpty() && !GitOps.isGitRepo(unitDir) && bundledUrl.isPresent()) {
                     GitOps.initLocalSnapshot(unitDir, bundledUrl.get());
                 }
-                if (GitOps.isGitRepo(unitDir)) {
+                if (r.sourceKind() == ResolvedGraph.SourceKind.LOCAL && bundledUrl.isEmpty()
+                        && dev.skillmanager.store.SharedUnitCheckout.managed(unitDir)
+                        && GitOps.originUrl(unitDir) == null) {
+                    // The managed snapshot has no upstream. Keep sync and publish
+                    // pointing to the operator's source, never the staging path.
+                    kind = InstalledUnit.Kind.LOCAL_DIR;
+                    origin = r.source();
+                } else if (GitOps.isGitRepo(unitDir)) {
                     kind = InstalledUnit.Kind.GIT;
                     String resolvedUrl = bundledUrl.orElse(gitUrlFromSource(r.source()));
-                    if (resolvedUrl != null) {
+                    boolean shared = dev.skillmanager.store.SharedUnitCheckout.managed(unitDir);
+                    if (shared) {
+                        origin = GitOps.originUrl(unitDir);
+                    } else if (resolvedUrl != null) {
                         GitOps.setOrigin(unitDir, resolvedUrl);
                         origin = resolvedUrl;
                     } else {
@@ -89,7 +99,7 @@ public final class SourceProvenanceRecorder {
                         }
                     }
                     hash = GitOps.headHash(unitDir);
-                    gitRef = GitOps.detectInstallRef(unitDir);
+                    gitRef = GitOps.detectInstallRef(shared ? r.unit().sourcePath() : unitDir);
                 } else {
                     kind = InstalledUnit.Kind.LOCAL_DIR;
                     origin = r.source();
@@ -108,7 +118,7 @@ public final class SourceProvenanceRecorder {
         }
     }
 
-    private static Optional<String> bundledGithubUrl(ResolvedGraph.Resolved r, EffectContext ctx) {
+    static Optional<String> bundledGithubUrl(ResolvedGraph.Resolved r, EffectContext ctx) {
         if (r.sourceKind() != ResolvedGraph.SourceKind.LOCAL) {
             return Optional.empty();
         }

@@ -71,6 +71,18 @@ public final class MonoRepoRemover {
      */
     public static Outcome remove(SkillStore store, GatewayConfig gw, String repo, boolean dryRun,
                                  boolean force) {
+        return remove(store, gw, repo, dryRun, force, false, null);
+    }
+
+    public static Outcome remove(SkillStore store, GatewayConfig gw, String repo, boolean dryRun,
+                                 boolean force, boolean yes, String digest) {
+        if (!dev.skillmanager.model.MonoRepoParser.validName(repo))
+            return new Outcome(NOT_FOUND_EXIT_CODE, repo, Holding.NONE, List.of(), "invalid repository name");
+        try {
+            new dev.skillmanager.source.UnitStore(store).readKnown(repo);
+        } catch (IOException damaged) {
+            return new Outcome(REFUSED_EXIT_CODE, repo, Holding.NONE, List.of(), damaged.getMessage());
+        }
         if (!MonoRepos.isInstalled(store, repo)) {
             return new Outcome(NOT_FOUND_EXIT_CODE, repo, Holding.NONE, List.of(),
                     "no mono-repo named '" + repo + "' is installed in " + store.root());
@@ -81,7 +93,14 @@ public final class MonoRepoRemover {
         try {
             // The checkout's own custody first: it is the refusal that says what
             // would be LOST, and it does not depend on who else names a member.
-            Optional<String> refusal = MonoRepoCustody.releaseRefusal(store, repo, force);
+            var checkout = MonoRepos.homeCheckout(store, repo);
+            boolean managed = dev.skillmanager.store.SharedUnitCheckout.managed(checkout);
+            if (!managed && digest != null) throw new IOException("plan does not name a managed checkout");
+            if (managed && (force || !MonoRepoCustody.recordedLinkers(checkout).isEmpty())) {
+                return new Outcome(REFUSED_EXIT_CODE, repo, holds, names,
+                        "other homes may link to it. Remove linked users first and review the release without --force: " + MonoRepoCustody.recordedLinkers(checkout) + "");
+            }
+            Optional<String> refusal = managed ? Optional.empty() : MonoRepoCustody.releaseRefusal(store, repo, force);
             if (refusal.isPresent()) {
                 return new Outcome(REFUSED_EXIT_CODE, repo, holds, names, refusal.get());
             }
@@ -98,6 +117,21 @@ public final class MonoRepoRemover {
                 return new Outcome(REFUSED_EXIT_CODE, repo, holds, names, "mono-repo '" + repo
                         + "' cannot be removed: " + String.join("; ", claims)
                         + " (remove the project lock or the child home first). Nothing was changed.");
+            }
+            String warning = "";
+            if (managed) {
+                var ignored = MonoRepoCustody.authoredIgnoredIfKnown(store, repo, checkout);
+                if (ignored.isEmpty()) throw new IOException("cannot inspect ignored files at " + checkout);
+                if (!ignored.get().isEmpty()) {
+                    warning = " Ignored paths deleted with the checkout: " + ignored.get()
+                            + ". Save them outside the entire ticket worktree. Verify the saved copy first.";
+                    Log.warn("%s", warning);
+                }
+            }
+            if (managed && !dev.skillmanager.store.SharedUnitCheckout.confirm(store, checkout,
+                    List.of("skill-manager", "repo", "release", repo, "--home", store.root().toString()),
+                    yes, digest, dryRun)) {
+                return new Outcome(0, repo, holds, names, "announced, nothing removed" + warning);
             }
             if (dryRun) {
                 return new Outcome(0, repo, holds, names, "dry run: would unproject " + names.size()
@@ -134,7 +168,13 @@ public final class MonoRepoRemover {
             }
             MonoRepoCustody.Released released;
             try {
-                released = MonoRepoCustody.release(store, repo, force);
+                if (managed) {
+                    dev.skillmanager.store.SharedUnitCheckout.release(store, checkout, digest);
+                    MonoRepos.forget(store, repo);
+                    released = new MonoRepoCustody.Released(repo, holds, checkout, true, "released " + checkout);
+                } else {
+                    released = MonoRepoCustody.release(store, repo, force);
+                }
             } catch (IOException | RuntimeException failed) {
                 if (!MonoRepos.isInstalled(store, repo)) throw failed;
                 boolean restored = restoreLockRows(lockPath, lockBefore, names);
@@ -142,6 +182,9 @@ public final class MonoRepoRemover {
                         "its checkout could not be removed: " + failed.getMessage(), unprojected, restored));
             }
             return new Outcome(0, repo, holds, names, released.detail());
+        } catch (dev.skillmanager.wta.WtaCaseException refused) {
+            return new Outcome(REFUSED_EXIT_CODE, repo, holds, names, String.join("\n",
+                    dev.skillmanager.wta.WtaCaseRendering.refusal(refused.result())));
         } catch (IOException | RuntimeException failed) {
             return new Outcome(FAILED_EXIT_CODE, repo, holds, names, failed.getMessage());
         }

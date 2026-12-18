@@ -117,8 +117,11 @@ public final class WtaClientTest {
                         Files.writeString(install.resolve("wta/pyproject.toml"), "[project]\nname = \"wta\"\n");
                         Path home = install.resolve("home");
                         WtaClient c = WtaClient.locate(env(WtaClient.ENV_INSTALL_DIR, install.toString()), home, "/opt/uv");
-                        assertEquals(List.of("/opt/uv", "run", "--frozen", "--no-dev", "--quiet", "--project",
-                                install.resolve("wta").toString(), "wta"), c.command(), "uv run --project <install>/wta wta");
+                        assertEquals(List.of("/opt/uv", "run", "--no-sync", "--no-dev", "--quiet", "--project",
+                                install.resolve("wta").toString(), "python", "-I", "-B", "-S", "-c"),
+                                c.command().subList(0, 12), "isolated bundled interpreter");
+                        assertEquals(install.resolve("wta/src").toAbsolutePath().normalize().toString(),
+                                c.command().get(13), "source is pinned to the installed bundle");
                         assertEquals(home.resolve("cache/wta/" + WtaClient.version() + "/venv").toString(),
                                 c.environment().get("UV_PROJECT_ENVIRONMENT"), "the venv is the home's, per version");
                     } finally { WtaFixtures.delete(install); }

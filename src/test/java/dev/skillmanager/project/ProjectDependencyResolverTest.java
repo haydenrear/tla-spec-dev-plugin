@@ -943,6 +943,9 @@ public final class ProjectDependencyResolverTest {
                         int rc = cmd.call();
 
                         assertEquals(0, rc, "global sync exits cleanly");
+                        assertFalse(Files.isExecutable(h.store().root().resolve(
+                                "skills/global-project-cli-skill/skill-scripts/install-project-global-auto-cli.sh")),
+                                "installer must preserve the tracked script mode");
                         assertTrue(Files.isExecutable(h.store().cliBinDir().resolve("project-global-auto-cli")),
                                 "parent CLI shim installed by global sync");
                         assertTrue(Files.isExecutable(repoRoot.resolve(".skill-manager/bin/cli/project-global-auto-cli")),

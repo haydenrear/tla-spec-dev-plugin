@@ -1,4 +1,5 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
+//SOURCES ../../lib/ReviewedRemoval.java
 //SOURCES ../../../sdk/java/src/main/java/com/hayden/testgraphsdk/sdk/*.java
 //SOURCES ../../lib/TgMcp.java
 //SOURCES ../../lib/SmEnv.java
@@ -78,7 +79,7 @@ public class PluginUninstalledMixedOrphans {
             ProcessBuilder pb = new ProcessBuilder(
                     sm.toString(), "uninstall", pluginName);
             SmEnv.apply(ctx, pb, home);
-            ProcessRecord proc = Procs.run(ctx, "uninstall", pb);
+            ProcessRecord proc = ReviewedRemoval.run(ctx, "uninstall", pb);
             int rc = proc.exitCode();
 
             // Plugin store dir + installed record + marketplace entry

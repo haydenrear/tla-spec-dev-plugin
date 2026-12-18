@@ -836,7 +836,9 @@ public sealed interface SkillEffect permits
      * plugins/ for PLUGIN) and best-effort delete its installed-source
      * record.
      */
-    record RemoveUnitFromStore(String unitName, UnitKind kind) implements SkillEffect {}
+    record RemoveUnitFromStore(String unitName, UnitKind kind, String releasePlan) implements SkillEffect {
+        public RemoveUnitFromStore(String unitName, UnitKind kind) { this(unitName, kind, null); }
+    }
 
     /**
      * Remove {@code unitName}'s CLI lock claim for {@code dep}. If no

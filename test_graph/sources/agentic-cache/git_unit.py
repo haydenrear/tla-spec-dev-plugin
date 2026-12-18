@@ -102,11 +102,30 @@ def fixture(base):
             raise RuntimeError(result.stdout + result.stderr)
     try:
         sm("install", "git+" + source.as_uri(), "--yes", "--no-bind-default")
+        local = base / "ac-local-unit"
+        local.mkdir()
+        for file in ("SKILL.md", "skill-manager.toml"):
+            (local / file).write_text((source / file).read_text().replace(name, local.name))
+        (local / ".gitignore").write_text("ignored.txt\n")
+        (local / "ignored.txt").write_text("original")
+        sm("install", local, "--yes", "--no-bind-default")
         sm("home", "clone", "--from", root, "--to", child, "--cache", "units=shared")
+        snapshot, imported = (h / "skills" / local.name for h in (child, root))
+        if (not registered(snapshot, imported) or (local / ".git").exists()
+                or (snapshot / "ignored.txt").read_text() != "original"):
+            raise RuntimeError("plain-directory source or shared snapshot was not preserved")
+        (snapshot / "ignored.txt").write_text("independent")
+        if any((p / "ignored.txt").read_text() != "original" for p in (local, imported)):
+            raise RuntimeError("ticket edit reached its parent or the operator's local directory")
         unit, parent = [home / "skills" / name for home in (child, root)]
         if (unit / "SKILL.md").read_bytes() != (source / "SKILL.md").read_bytes():
             raise RuntimeError("missing or altered child content")
-        return measure(unit, parent)
+        result = measure(unit, parent)
+        if (result["shape"] != "worktree" or result["own_object_stores"] or result["unit_trees_copied"]
+                or common(parent) == common(source)
+                or git(unit, "rev-parse", "--absolute-git-dir") == git(parent, "rev-parse", "--absolute-git-dir")):
+            raise RuntimeError(f"expected independent worktrees in one external store: {result}")
+        return result
     finally:
         for home in (child, root):
             sm("gateway", "down", "--home", home, check=False)

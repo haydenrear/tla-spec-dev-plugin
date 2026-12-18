@@ -133,9 +133,16 @@ public class AgenticCacheDescriptionLayers {
             processes.add(setHome);
             layers.put("home", stage(ctx, "home", "lazy", store, processes));
 
-            Files.writeString(store.resolve("home.policy.toml"),
-                    "\n[cache.creation]\n" + PROBE_CLASS + " = \"link\"\n",
-                    StandardOpenOption.APPEND);
+            // Cloning registered units can already create the table. Add the
+            // probe to that table while preserving the clone's other choices.
+            Path policy = store.resolve("home.policy.toml");
+            String original = Files.readString(policy);
+            String heading = "[cache.creation]";
+            String assignment = PROBE_CLASS + " = \"link\"";
+            var table = java.util.regex.Pattern.compile("(?m)^\\[cache\\.creation\\][ \\t]*$").matcher(original);
+            Files.writeString(policy, table.find()
+                    ? original.substring(0, table.end()) + "\n" + assignment + original.substring(table.end())
+                    : original + "\n" + heading + "\n" + assignment + "\n");
             layers.put("creation", stage(ctx, "creation", "link", store, processes));
 
             ProcessRecord setAgain = AgenticCacheSupport.sm(ctx, "cache-set-private", store,

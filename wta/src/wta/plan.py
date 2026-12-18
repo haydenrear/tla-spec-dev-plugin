@@ -1400,6 +1400,27 @@ def describe_targets(plan: Plan, cache: dict[str, Store]) -> list[tuple[Path, st
     """Describe each deleted branch, worktree and store. Return every unreadable target."""
     bad: list[tuple[Path, str]] = []
     plan.secret = {}
+    # Git cannot report a standalone file next to skills/ or repos/. Bind
+    # direct home entries to the review without hashing provisioned caches.
+    if plan.verb == "close-out":
+        for step in plan.steps:
+            if step["op"] != "directory":
+                continue
+            home = Path(step["path"])
+            try:
+                for path in sorted(home.iterdir()):
+                    info = path.lstat()
+                    if path in created_locks():
+                        continue
+                    state = {"mode": info.st_mode, "inode": info.st_ino}
+                    if not stat.S_ISDIR(info.st_mode):
+                        state.update(size=info.st_size, modified=info.st_mtime_ns)
+                        note = f"home entry removed: {path}"
+                        if note not in plan.notes:
+                            plan.notes.append(note)
+                    plan.secret[f"home entry {path}"] = state
+            except OSError as exc:
+                bad.append((Path(exc.filename or home), _why(exc)))
     plan.store_states = []
     # Interrupted targets lack an ordinary Git descriptor. Cover the root
     # itself as well as any nested repositories found by inventory().

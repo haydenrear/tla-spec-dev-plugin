@@ -74,7 +74,7 @@ public class MonoRepoBareNameAmbiguous {
                     "install", "git+file://" + twinBare, "--yes");
             Path twinCheckout = root.resolve("repos").resolve(MonoRepoSupport.TWIN);
             boolean twinInstalled = installTwin.exitCode() == 0
-                    && Files.isDirectory(twinCheckout.resolve(".git"))
+                    && Files.isRegularFile(twinCheckout.resolve(".git"))
                     && Files.isRegularFile(root.resolve("installed").resolve(MonoRepoSupport.TWIN)
                             .resolve(MonoRepoSupport.SKILL + ".json"));
 

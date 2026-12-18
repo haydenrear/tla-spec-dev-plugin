@@ -48,15 +48,17 @@ public final class RootSyncStaleManifestTest {
                         assertEquals(EffectStatus.OK, receipt.status(), "sync ok: " + receipt.facts());
                         assertTrue(Files.isDirectory(child.resolve(f.two)),
                                 "declared by the repository's manifest, so kept");
-                        assertFalse(Files.isDirectory(child.resolve(f.three)),
-                                "CONTROL: undeclared everywhere and unmodified, so removed");
+                        assertTrue(Files.isRegularFile(child.resolve(f.three).resolve(".git")),
+                                "undeclared checkout remains registered pending explicit release");
                         String audit = read(f.repoRoot.resolve(".skill-manager/audit.log"));
                         String added = audit.substring(Math.min(auditBefore.length(), audit.length()));
-                        assertContains(added, "CHILD_HOME_PRUNE", "removal is in the child home's audit log");
-                        assertContains(added, f.three, "and names the removed unit");
+                        assertContains(added, "CHILD_HOME_RETAIN", "retention is in the child home's audit log");
+                        assertContains(added, f.three, "and names the retained unit");
                         assertFalse(added.contains(f.two), "and nothing about the kept unit");
                         assertContains(read(f.snapshot()), f.two,
                                 "the reconcile re-registered from the repository, refreshing the cached copy");
+                    } finally {
+                        dev.skillmanager.bindings.ChildHomeTally.reset();
                     }
                 })
                 .test("an unreadable repository manifest leaves the child home untouched", () -> {

@@ -207,6 +207,14 @@ public final class BuildRunner {
         List<Path> trees = git ? GitOps.worktrees(checkout) : List.of();
         Path main = trees.isEmpty() ? checkout : trees.get(0);
         boolean linked = GitOps.isLinkedWorktree(checkout);
+        if (dev.skillmanager.store.SharedUnitCheckout.managed(checkout)) {
+            // The first porcelain entry is the bare store. Moon needs a workspace.
+            Path common = GitOps.unitGitIdentity(checkout).commonDir();
+            main = MonoRepos.checkout(MonoRepos.rootOf(store), repo)
+                    .filter(root -> common.equals(GitOps.unitGitIdentity(root).commonDir()))
+                    .orElse(checkout);
+            linked = !Files.isSameFile(main, checkout);
+        }
 
         CacheResolver resolver = CacheResolver.forHome(store, manifest.cacheForHome(), checkout);
         CacheResolver.Decision decision = null;
@@ -454,6 +462,10 @@ public final class BuildRunner {
                         ? base.resolve(value).normalize().toString() : value);
             }
         }
+        if ((mode == Mode.SHARED || mode == Mode.LINK || mode == Mode.LAZY)
+                && dev.skillmanager.store.SharedUnitCheckout.managed(main)) {
+            env.put("MOON_HOME", userStore(store, repo, main).getParent().getParent().toString());
+        }
         return env;
     }
 
@@ -465,7 +477,9 @@ public final class BuildRunner {
         if (identity == null || identity.isBlank()) {
             identity = Fs.realOrNormalized(main.toAbsolutePath().normalize()).toString();
         }
-        return sharedStoreRoot().resolve(STORE_DIR).resolve(repo + "-" + sha256(identity).substring(0, 12));
+        Path base = sharedStoreRoot().resolve(STORE_DIR).resolve(repo + "-" + sha256(identity).substring(0, 12));
+        // Moon 2.6.8 falls back to MOON_HOME/cache/shared for a bare primary.
+        return dev.skillmanager.store.SharedUnitCheckout.managed(main) ? base.resolve("cache/shared") : base;
     }
 
     private static Path sharedStoreRoot() {

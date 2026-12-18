@@ -1,4 +1,5 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
+//SOURCES ../lib/ReviewedRemoval.java
 //SOURCES ../../sdk/java/src/main/java/com/hayden/testgraphsdk/sdk/*.java
 //SOURCES ../lib/TgFixture.java
 //SOURCES ../lib/TgMcp.java
@@ -88,8 +89,10 @@ public class SkillUninstalled {
             }
 
             // Uninstall.
-            int uninstallRc = run(List.of(sm.toString(), "uninstall", SKILL_NAME),
-                    home, claudeHome, codexHome, geminiHome, repoRoot);
+            ProcessBuilder removal = new ProcessBuilder(sm.toString(), "uninstall", SKILL_NAME);
+            SmEnv.apply(removal, home, repoRoot.toString(),
+                    SmEnv.sandbox(claudeHome, codexHome, geminiHome));
+            int uninstallRc = ReviewedRemoval.run(ctx, "uninstall", removal).exitCode();
 
             boolean storeGone = !Files.exists(storeEntry, LinkOption.NOFOLLOW_LINKS);
             boolean claudeLinkGone = !Files.exists(claudeLink, LinkOption.NOFOLLOW_LINKS);

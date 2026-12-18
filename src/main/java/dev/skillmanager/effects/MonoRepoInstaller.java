@@ -144,6 +144,7 @@ public final class MonoRepoInstaller {
             // holding no unit is refused before anything is placed.
             MonoRepoParser.members(manifest, readFrom);
 
+            new dev.skillmanager.source.UnitStore(store).readKnown(repo);
             if (MonoRepos.isInstalled(store, repo)) {
                 Log.error("mono-repo '%s' is already installed in %s (%s). Syncing a mono-repo is "
                                 + "`skill-manager sync %s`.",
@@ -219,15 +220,13 @@ public final class MonoRepoInstaller {
                         return Outcome.refused();
                     }
                     Fs.ensureDir(checkout.getParent());
-                    if (remote) {
-                        moveInto(readFrom, checkout);
-                        GitOps.refreshIndex(checkout);
-                    } else if (!GitOps.clone(checkout, origin, ref)) {
-                        Fs.deleteRecursive(checkout);
-                        Log.error("could not clone %s", origin);
-                        return Outcome.refused();
+                    String commit = GitOps.headHash(readFrom);
+                    if (!remote && ref != null && !ref.isBlank()) {
+                        staging = Files.createTempDirectory(store.cacheDir(), "stage-repo-");
+                        readFrom = Fetcher.fetch("git+" + readFrom.toUri(), ref, staging, store).dir();
+                        commit = GitOps.headHash(readFrom);
                     }
-                    GitOps.setOrigin(checkout, origin);
+                    dev.skillmanager.store.SharedUnitCheckout.install(store, readFrom, checkout, origin, commit);
                     placedHere = true;
                     MonoRepos.restate(store, MonoRepoParser.load(checkout), checkout, null, origin,
                             installSource);
@@ -311,6 +310,9 @@ public final class MonoRepoInstaller {
      */
     private static boolean undoPlacement(SkillStore store, String repo, Path checkout, boolean placedHere) {
         try {
+            if (dev.skillmanager.store.SharedUnitCheckout.managed(checkout)) {
+                throw new IOException("retained registered checkout for reviewed release: " + checkout);
+            }
             if (placedHere) {
                 // The primary clone this install made moments ago.
                 MonoRepos.forget(store, repo);

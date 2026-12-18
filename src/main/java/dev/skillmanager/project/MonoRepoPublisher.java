@@ -168,7 +168,8 @@ public final class MonoRepoPublisher {
         String before = GitOps.headHash(checkout);
         String commit = null;
         if (!plan.covered().isEmpty()) {
-            if (!GitOps.switchToBranch(checkout, plan.localBranch())) {
+            if (!dev.skillmanager.store.SharedUnitCheckout.managed(checkout)
+                    && !GitOps.switchToBranch(checkout, plan.localBranch())) {
                 throw new IOException("could not put " + checkout + " onto " + plan.localBranch());
             }
             commit = GitOps.commitPaths(checkout, plan.covered(), commitMessage(opts, ticket, repo));

@@ -91,8 +91,8 @@ public class MonoRepoCloseOutCustody {
             ProcessRecord uninstall = MonoRepoSupport.sm(ctx, "uninstall-primary-refused", rootRaw,
                     "uninstall", MonoRepoSupport.REPO);
             boolean primaryRemovalRefused = uninstall.exitCode() != 0
-                    && MonoRepoSupport.log(ctx, "uninstall-primary-refused").contains("git worktree(s) of it exist");
-            boolean primaryStillThere = Files.isDirectory(primary.resolve(".git"), LinkOption.NOFOLLOW_LINKS)
+                    && MonoRepoSupport.log(ctx, "uninstall-primary-refused").contains("close or reparent child");
+            boolean primaryStillThere = Files.isRegularFile(primary.resolve(".git"), LinkOption.NOFOLLOW_LINKS)
                     && Files.isRegularFile(Path.of(rootRaw).resolve("installed").resolve(MonoRepoSupport.REPO + ".json"))
                     && MonoRepoSupport.isLinkedWorktree(worktree);
 
@@ -121,15 +121,17 @@ public class MonoRepoCloseOutCustody {
             Path ticket = Path.of(ticketRaw).getParent();
             Path notes = worktree.resolve("scratch/notes.txt");
             Path backup = ticket.resolveSibling("preserved").resolve("notes.txt");
-            Files.writeString(primary.resolve(".git/info/exclude"), "\n/scratch/\n",
+            MonoRepoSupport.git(ctx, "common-dir", primary, "rev-parse", "--path-format=absolute", "--git-common-dir");
+            Path common = Path.of(MonoRepoSupport.log(ctx, "common-dir").strip());
+            Files.writeString(common.resolve("info/exclude"), "\n/scratch/\n",
                     java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
             Files.createDirectories(notes.getParent());
             Files.writeString(notes, "only copy");
             ProcessRecord held = MonoRepoSupport.sm(ctx, "release-ignored", ticketRaw,
                     "repo", "release", MonoRepoSupport.REPO, "--home", ticketRaw);
             String warning = MonoRepoSupport.log(ctx, "release-ignored");
-            boolean protectsIgnored = held.exitCode() != 0 && warning.contains("scratch/")
-                    && warning.contains("entire ticket worktree") && warning.contains("Verify the saved copy")
+            boolean protectsIgnored = held.exitCode() == 0 && warning.contains("scratch/")
+                    && warning.contains("--yes --plan ") && warning.contains("WARNING:")
                     && Files.isRegularFile(notes) && Files.readString(notes).equals("only copy");
             if (!protectsIgnored) {
                 return NodeResult.fail(ID, "ignored-file release lacked preservation advice or lost the file")
@@ -143,14 +145,30 @@ public class MonoRepoCloseOutCustody {
             Files.delete(notes);
             Files.delete(notes.getParent()); // Git still reports the empty ignored directory.
 
+            // Ignored content is advisory. Change the reviewed set with a visible file.
+            Files.writeString(worktree.resolve("review-marker.txt"), "disposable fixture");
+            var previous = java.util.regex.Pattern.compile("--yes --plan ([0-9a-f]{16})").matcher(warning);
+            if (!previous.find()) return NodeResult.fail(ID, "missing preview digest");
+            ProcessRecord stale = MonoRepoSupport.sm(ctx, "release-stale", ticketRaw,
+                    "repo", "release", MonoRepoSupport.REPO, "--home", ticketRaw, "--yes", "--plan", previous.group(1));
+            if (stale.exitCode() == 0 || !Files.exists(worktree.resolve("review-marker.txt")))
+                return NodeResult.fail(ID, "stale release removed a changed checkout").process(stale);
+
             // 5. The home lets go of its worktree; the primary stays.
-            ProcessRecord release = MonoRepoSupport.sm(ctx, "repo-release", ticketRaw,
+            ProcessRecord review = MonoRepoSupport.sm(ctx, "release-review", ticketRaw,
                     "repo", "release", MonoRepoSupport.REPO, "--home", ticketRaw);
+            var plan = java.util.regex.Pattern.compile("--yes --plan ([0-9a-f]{16})")
+                    .matcher(MonoRepoSupport.log(ctx, "release-review"));
+            if (review.exitCode() != 0 || !plan.find() || warning.contains("--plan " + plan.group(1))
+                    || !Files.isDirectory(worktree))
+                return NodeResult.fail(ID, "release did not issue a distinct reviewed deletion set").process(review);
+            ProcessRecord release = MonoRepoSupport.sm(ctx, "repo-release", ticketRaw,
+                    "repo", "release", MonoRepoSupport.REPO, "--home", ticketRaw, "--yes", "--plan", plan.group(1));
             MonoRepoSupport.git(ctx, "worktree-list-after", primary, "worktree", "list", "--porcelain");
             boolean worktreeRemovedAndPruned = release.exitCode() == 0 && !Files.exists(worktree)
                     && !MonoRepoSupport.log(ctx, "worktree-list-after").contains("/ticket/");
             MonoRepoSupport.git(ctx, "primary-head-final", primary, "rev-parse", "HEAD");
-            boolean primaryUntouched = Files.isDirectory(primary.resolve(".git"), LinkOption.NOFOLLOW_LINKS)
+            boolean primaryUntouched = Files.isRegularFile(primary.resolve(".git"), LinkOption.NOFOLLOW_LINKS)
                     && published.equals(MonoRepoSupport.log(ctx, "primary-head-final").strip());
 
             boolean savedOutside = Files.isRegularFile(backup) && Files.readString(backup).equals("only copy");
@@ -161,8 +179,8 @@ public class MonoRepoCloseOutCustody {
                     : NodeResult.fail(ID, "close-out rc=" + refused.exitCode() + " uninstall rc="
                             + uninstall.exitCode() + " home sync rc=" + sync.exitCode() + " close-out again rc="
                             + accepted.exitCode() + " release rc=" + release.exitCode()))
-                    .process(refused).process(uninstall).process(sync).process(accepted).process(held).process(release)
-                    .assertion("ignored_file_refusal_names_ticket_boundary", protectsIgnored)
+                    .process(refused).process(uninstall).process(sync).process(accepted).process(held).process(review).process(release)
+                    .assertion("preview_identifies_ignored_content", protectsIgnored)
                     .assertion("verified_external_copy_survives_release", savedOutside)
                     .assertion("control_parent_checkout_lacks_the_branch_commit", controlParentLacksTheCommit)
                     .assertion("close_out_refused_with_unmerged_branch_commits", closeOutRefused)

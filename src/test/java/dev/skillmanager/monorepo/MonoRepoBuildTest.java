@@ -198,7 +198,8 @@ public final class MonoRepoBuildTest {
                                 "an entry already in the checkout was moved into the store");
                         assertEquals(view.userStore(), view.store(), "entries are read and written there");
                         assertEquals(Map.of("MOON_CACHE", "read-write", "MOON_EXPERIMENT_CAS_OUTPUTS_CACHE", "true",
-                                "MOON_CACHE_SHARED_WORKTREE_CACHE", "true"), view.env(), "the environment of a run");
+                                "MOON_CACHE_SHARED_WORKTREE_CACHE", "true",
+                                "MOON_HOME", view.userStore().getParent().getParent().toString()), view.env(), "the environment of a run");
                     }
                 })
 
@@ -894,6 +895,9 @@ public final class MonoRepoBuildTest {
             main="$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
             [ -n "$main" ] || main="$root"
             if [ "${MOON_CACHE_SHARED_WORKTREE_CACHE:-}" = "true" ]; then store="$main/.moon/cache"; else store="$root/.moon/cache"; fi
+            if git worktree list --porcelain | head -2 | grep -qx bare && [ "${MOON_CACHE_SHARED_WORKTREE_CACHE:-}" = true ]; then
+              store="${MOON_HOME:?bare primary needs a scoped Moon home}/cache/shared"
+            fi
             entry="$store/manifests/$(printf %s "$hash" | cut -c1-2)/$(printf %s "$hash" | cut -c3-)"
             mkdir -p "$root/.moon/cache"
             status=passed

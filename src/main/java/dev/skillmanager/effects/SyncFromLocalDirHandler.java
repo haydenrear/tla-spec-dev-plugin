@@ -58,6 +58,17 @@ public final class SyncFromLocalDirHandler {
         boolean storeIsGit = GitOps.isGitRepo(storeDir);
         boolean srcIsGit = GitOps.isGitRepo(src);
 
+        if (srcIsGit && !e.merge() && dev.skillmanager.store.SharedUnitCheckout.managed(storeDir)) {
+            // A detached source and a home branch may describe the same tree.
+            // Never replace the home branch with the source's .git directory.
+            String head = GitOps.headHash(src);
+            if (head != null && head.equals(GitOps.headHash(storeDir))
+                    && !dev.skillmanager.source.DereferencedStoreLinks.hasAuthoredWorktreeChanges(src)
+                    && !dev.skillmanager.source.DereferencedStoreLinks.hasAuthoredWorktreeChanges(storeDir)) {
+                return EffectReceipt.ok(e);
+            }
+            return EffectReceipt.failed(e, "managed checkout differs from the source. Save edits and sync with --merge");
+        }
         if (storeIsGit && GitOps.isAvailable() && e.merge() && srcIsGit) {
             SyncGitHandler.BaselineWatch watch = SyncGitHandler.BaselineWatch.before(store, skillName, kind);
             SyncGitHandler.MergeResult mr =
@@ -180,9 +191,15 @@ public final class SyncFromLocalDirHandler {
         MaterializationEscrow escrow =
                 MaterializationEscrow.lift(storeDir, store.root(), false);
         try {
-            Fs.deleteRecursive(storeDir);
-            Fs.copyRecursive(src, storeDir);
-            dev.skillmanager.source.SparseInstall.applyDeclared(storeDir);
+            if (dev.skillmanager.store.SharedUnitCheckout.managed(storeDir)) {
+                // Never replace a linked checkout's index pointer with a copy.
+                dev.skillmanager.wta.WtaClient.forStore(store).runOrThrow(java.util.List.of(
+                        "sync-local", "--checkout", storeDir.toString(), "--source", src.toString()));
+            } else {
+                Fs.deleteRecursive(storeDir);
+                Fs.copyRecursive(src, storeDir);
+                dev.skillmanager.source.SparseInstall.applyDeclared(storeDir);
+            }
         } catch (IOException ex) {
             return EffectReceipt.failed(e, ex.getMessage());
         } finally {

@@ -407,6 +407,15 @@ public final class ProjectChildHomeScaffolder {
             String key = existing.kind() + ":" + existing.name();
             if (desiredKeys.contains(key)) continue;
             Path unitDir = childStore.unitDir(existing.name(), existing.kind());
+            if (java.nio.file.Files.isRegularFile(unitDir.resolve(".git"), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                new dev.skillmanager.plan.AuditLog(childStore).record("CHILD_HOME_RETAIN",
+                        existing.name() + " retained pending checkout release at " + unitDir);
+                dev.skillmanager.bindings.ChildHomeTally.keptAfterUndeclared(unitDir.toString());
+                heldBack.add(new ChildHomeMaterializer.UnitOutcome(existing.name(), existing.kind(),
+                        ChildHomeMaterializer.Status.SKIPPED_LOCAL_CHANGES, unitDir,
+                        "review checkout release before removing an undeclared dependency"));
+                continue;
+            }
             if (materializer.isLocallyModified(existing.name(), existing.kind())) {
                 Log.detail("child home %s:%s is no longer a project dependency but has local "
                                 + "changes — left in place (%s)",

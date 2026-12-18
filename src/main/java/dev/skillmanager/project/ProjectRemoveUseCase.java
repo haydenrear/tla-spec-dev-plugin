@@ -51,7 +51,7 @@ public final class ProjectRemoveUseCase {
             boolean registrationRemoved
     ) {}
 
-    public Result remove(String projectName) throws IOException {
+    public SkillProject registeredProject(String projectName) throws IOException {
         if (projectName == null || projectName.isBlank()) {
             throw new IOException("project name is required");
         }
@@ -68,15 +68,27 @@ public final class ProjectRemoveUseCase {
         if (lock != null && lock.profile() != null) {
             project = project.withProfile(lock.profile());
         }
-        Result result = removeRealization(project, lock, false);
-        registry.delete(projectName);
-        return new Result(
-                result.projectName(),
-                result.profile(),
-                result.childHomeId(),
-                result.bindingsRemoved(),
-                result.clearedPaths(),
-                true);
+        return project;
+    }
+
+    public Result remove(String projectName) throws IOException {
+        return remove(registeredProject(projectName));
+    }
+
+    /** After WTA retired the reviewed home, retire only its binding and registry metadata.
+     * Never recursively clear paths a process may have recreated after the confirmation. */
+    public Result forgetClosed(SkillProject project, Path retired) throws IOException {
+        Path expected = ProjectChildHomeScaffolder.layoutFor(project).childSkillManagerHome();
+        if (!normalize(expected).equals(normalize(retired)) || Files.exists(expected, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("child home still present or changed at " + expected);
+        }
+        var locks = new SkillProjectLockStore(store);
+        int removed = removeProjectBindings(project, locks.read(project.registryName()).orElse(null));
+        new ChildHomeRegistry(store).delete(project.childHomeId());
+        locks.delete(project.registryName());
+        new SkillProjectRegistry(store).delete(project.registryName());
+        return new Result(project.registryName(), project.activeProfile(), project.childHomeId(),
+                removed, List.of(retired), true);
     }
 
     public Result remove(SkillProject project) throws IOException {
@@ -113,6 +125,10 @@ public final class ProjectRemoveUseCase {
     Result removeRealization(SkillProject project, SkillProjectLock lock, boolean keepRegistration,
                              boolean preserveLocalChanges)
             throws IOException {
+        Path home = ProjectChildHomeScaffolder.layoutFor(project).childSkillManagerHome();
+        if (!preserveLocalChanges && Files.exists(home.resolve(".wta-home.json"), LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("registered home needs a reviewed project remove plan: " + home);
+        }
         int removed = removeProjectBindings(project, lock);
         new ChildHomeRegistry(store).delete(project.childHomeId());
         List<Path> cleared = clearGeneratedProjectState(project, lock, preserveLocalChanges);

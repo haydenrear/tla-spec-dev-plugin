@@ -1669,8 +1669,14 @@ public final class HomeCommand {
                 description = "The worktree's Skill Manager home, about to be removed.")
         Path home;
 
-        @Option(names = "--into", required = true,
-                description = "The project home its work has to reach first.")
+        @Option(names = "--yes", description = "Confirm the reviewed home deletion.")
+        boolean yes;
+
+        @Option(names = "--plan", description = "Digest from the home announcement.")
+        String plan;
+
+        @Option(names = "--into",
+                description = "Only inspect sync to this project home. Never remove anything.")
         Path into;
 
         @Option(names = "--json", description = "Emit a machine-readable verdict.")
@@ -1679,6 +1685,16 @@ public final class HomeCommand {
         @Override
         public Integer call() throws Exception {
             SkillStore worktree = new SkillStore(home.toAbsolutePath().normalize());
+            if (yes != (plan != null) || (into != null && yes)) {
+                throw new IOException("Use --yes with --plan and without the read-only --into gate");
+            }
+            if (into == null) {
+                var args = new java.util.ArrayList<>(java.util.List.of("close-out", "--home", worktree.root().toString()));
+                if (yes) args.addAll(java.util.List.of("--yes", "--plan", plan));
+                WtaCommand command = new WtaCommand();
+                command.args = args;
+                return command.call();
+            }
             SkillStore project = new SkillStore(into.toAbsolutePath().normalize());
             HomeCloseOut.Verdict verdict;
             try {

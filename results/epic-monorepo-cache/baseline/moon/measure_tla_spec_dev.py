@@ -1,40 +1,25 @@
 #!/usr/bin/env python3
-"""Build-and-test cost of tla-spec-dev in a fresh worktree home, WITHOUT moon.
+"""Build-and-test cost of tla-spec-dev in a fresh worktree home, with matching direct and Moon arms.
 
 GOAL-moon-cache-savings baseline (epic monorepo-cache, MRC-29 #518; rerun by
 MRC-40 #529 on the integrated tip).
 
-What it does, per home (``cold``, then ``warm``):
+Use a disposable source home. Pin the plugin to the same clean Git commit
+in both arms. Each invocation allocates a fresh scratch directory and shares
+only its own tool caches between the first and second homes. The Moon arm
+repeats the Moon tasks in the first home before measuring the second one.
+Both arms include the WTA tests. Plugin-level pytest and graph discovery run
+directly in both arms. Home clone cost is reported separately.
 
-1. ``skill-manager home clone --from <source home> --to <scratch>/<home>``,
-   with the checkout's raw build (``./skill-manager``), never a pinned shim.
-   Recorded, but NOT part of the build/test reading.
-2. The build/test steps below, run in the CLONED home's copy of the plugin
-   (``<home>/plugins/tla-spec-dev``), each timed (wall clock) and bracketed by
-   ``sync; df -kP`` on the volume holding the scratch area. The reading is the
-   free-space delta, never ``du``.
-
-``cold`` is the first home, with every tool cache empty. ``warm`` is a second,
-equally fresh home: the measurement's own tool caches (uv, pip, gradle, jbang,
-maven) are now filled by ``cold``, exactly as a user's ``~/.cache/uv`` or
-``~/.gradle`` would be; nothing at the HOME level is shared, because today
-nothing is (no moon, no shared output store). The cold/warm difference is
-therefore what tool caches already buy; whatever moon adds must come out of
-the warm figure.
-
-Isolation: every cache and agent home variable points under the scratch root,
-so the run writes nothing to the operator's ``~/.cache``, ``~/.gradle``,
-``~/.jbang``, ``~/.m2``, ``~/.claude``, ``~/.codex`` or ``~/.skill-manager``.
-
-Volume: ``--volume dedicated`` (default on macOS) makes a fixed-size APFS
-image for the run, so other processes cannot move the free-space reading;
-``--volume host`` measures on the volume holding ``--scratch`` and records the
-idle noise beside every reading.
-
-Usage (from a skill-manager checkout root):
+A dedicated APFS volume isolates the free-space measurement from concurrent
+writes. Host mode records idle noise alongside each reading. A linked source
+can receive worktree registrations, so retain it for review after the run.
 
     python3 results/epic-monorepo-cache/baseline/moon/measure_tla_spec_dev.py \
-        --source-home "$PWD/.skill-manager" --out <dir>
+        --source-home <fixture> --plugin-commit <sha> --out <direct>
+
+Repeat with a new output directory, --moon <absolute executable> and
+--baseline <direct>/reading.json. Use --only for a diagnostic subset.
 
 Writes ``<out>/reading.json`` and per-step logs under ``<out>/logs/``.
 """
@@ -48,6 +33,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -130,6 +116,9 @@ def make_env(scratch: Path, home: Path, workspace: Path) -> dict:
         "CODEX_HOME": str(workspace / ".codex"),
         "GEMINI_HOME": str(workspace / ".gemini"),
         "SKILL_MANAGER_SHARED_STORE": str(tools / "sm-shared-store"),
+        "MOON_HOME": str(tools / "moon"),
+        "PROTO_HOME": str(tools / "proto"),
+        "MOON_TELEMETRY": "false",
         "UV_CACHE_DIR": str(tools / "uv"),
         "UV_PYTHON_INSTALL_DIR": str(tools / "uv-python"),
         "UV_TOOL_DIR": str(tools / "uv-tools"),
@@ -143,6 +132,33 @@ def make_env(scratch: Path, home: Path, workspace: Path) -> dict:
         "XDG_CACHE_HOME": str(tools / "xdg"),
     })
     return env
+
+
+def plugin_root(home):
+    linked = home / "repos" / PLUGIN
+    return linked if linked.is_dir() else home / "plugins" / PLUGIN
+
+
+def verified_commit(root, expected):
+    def git(*argv):
+        return subprocess.check_output(["git", "-C", str(root), *argv], text=True).strip()
+    if Path(git("rev-parse", "--show-toplevel")).resolve() != root.resolve():
+        raise ValueError(f"{root} is not a repository root")
+    if git("rev-parse", "HEAD") != expected or git("status", "--porcelain"):
+        raise ValueError(f"{root} must be clean at {expected}")
+
+
+def steps_for(args):
+    targets = {"skt-pytest": "skt:test", "git-epic-workflow-pytest": "git-epic-workflow:test",
+               "test-graph-scripts-pytest": "test-graph:test"}
+    for name, rel, argv in STEPS:
+        if args.moon and name in targets:
+            yield name, ".", [args.moon, "run", targets[name]]
+        else:
+            yield name, rel, argv
+    yield "wta-test", "@engine", ([args.moon, "run", "wta:test"] if args.moon else
+        ["uv", "run", "--project", "wta", "--frozen", "--group", "dev",
+         "python", "-m", "pytest", "-q", "wta/tests"])
 
 
 def measure_home(label: str, args, scratch: Path, out: Path) -> dict:
@@ -161,21 +177,30 @@ def measure_home(label: str, args, scratch: Path, out: Path) -> dict:
     after = free_kib(scratch)
     record["clone"] = {"exit": code, "wall_ms": ms, "df_delta_kib": before - after,
                        "tail": tail(logs / "home-clone.log")}
-    plugin = home / "plugins" / PLUGIN
+    plugin = plugin_root(home)
     record["plugin_present"] = plugin.is_dir()
-    if not plugin.is_dir():
+    if code or not plugin.is_dir():
         record["steps"] = []
         return record
 
+    verified_commit(plugin, args.plugin_commit)
+    engine = workspace / "engine"
+    for directory in ("wta", ".moon"):
+        shutil.copytree(args.checkout / directory, engine / directory,
+                        ignore=shutil.ignore_patterns(".venv", "__pycache__", ".pytest_cache", "dist", ".git", "cache"))
+    env["SKT_WTA"] = str(engine / "wta")
+    env["SKT_REAL_WTA"] = env["SKT_WTA"]
+    env["SKT_TG_GIW"] = str(plugin / "skills/git-issue-workflow")
     record["idle_before_steps"] = idle(scratch)
     steps = []
     start_free = free_kib(scratch)
     free = start_free
     total_ms = 0
-    for name, rel, argv in STEPS:
+    for name, rel, argv in steps_for(args):
         if args.only and name not in args.only:
             continue
-        code, ms = run(argv, plugin / rel, env, logs / f"{name}.log", args.timeout)
+        cwd = engine if rel == "@engine" else plugin / rel
+        code, ms = run(argv, cwd, env, logs / f"{name}.log", args.timeout)
         now_free = free_kib(scratch)
         steps.append({"name": name, "cwd": rel, "argv": argv, "exit": code, "wall_ms": ms,
                       "df_delta_kib": free - now_free, "tail": tail(logs / f"{name}.log")})
@@ -184,6 +209,16 @@ def measure_home(label: str, args, scratch: Path, out: Path) -> dict:
     record["steps"] = steps
     record["build_test"] = {"wall_ms": total_ms, "df_delta_kib": start_free - free,
                             "every_step_exited_zero": all(s["exit"] == 0 for s in steps)}
+    if label == "cold" and args.moon:
+        repeat = []
+        for step in steps:
+            if step["argv"][0] != args.moon:
+                continue
+            log = logs / (step["name"] + "-repeat.log")
+            code, ms = run(step["argv"], engine if step["cwd"] == "@engine" else plugin, env, log, args.timeout)
+            repeat.append({"name": step["name"], "exit": code, "wall_ms": ms,
+                           "first_ms": step["wall_ms"], "cached": "cached" in log.read_text(errors="replace")})
+        record["repeat"] = repeat
     return record
 
 
@@ -193,8 +228,6 @@ def attach_volume(base: Path, size: str) -> Path:
     base.mkdir(parents=True, exist_ok=True)
     image, mnt = base / "volume.dmg", base / "mnt"
     mnt.mkdir(exist_ok=True)
-    if image.exists():
-        image.unlink()
     subprocess.run(["hdiutil", "create", "-size", size, "-fs", "APFS", "-type", "UDIF",
                     "-volname", "tla-spec-dev-cost", "-quiet", str(image)], check=True)
     subprocess.run(["hdiutil", "attach", str(image), "-mountpoint", str(mnt), "-nobrowse",
@@ -204,8 +237,7 @@ def attach_volume(base: Path, size: str) -> Path:
 
 def detach_volume(base: Path) -> None:
     mnt = base / "mnt"
-    if subprocess.run(["hdiutil", "detach", str(mnt), "-quiet"]).returncode != 0:
-        subprocess.run(["hdiutil", "detach", str(mnt), "-force", "-quiet"])
+    subprocess.run(["hdiutil", "detach", str(mnt), "-quiet"], check=True)
     (base / "volume.dmg").unlink(missing_ok=True)
     try:
         mnt.rmdir()
@@ -230,30 +262,41 @@ def main() -> int:
     p.add_argument("--timeout", type=int, default=3600, help="per step, seconds")
     p.add_argument("--only", nargs="*", help="run only these step names")
     p.add_argument("--keep", action="store_true", help="leave the homes and the volume")
+    p.add_argument("--plugin-commit", required=True, help="same full clean plugin SHA for both arms")
+    p.add_argument("--moon", help="absolute pinned Moon binary, omit for the direct baseline")
+    p.add_argument("--baseline", type=Path, help="direct reading.json for the second-home comparison")
     args = p.parse_args()
+    if args.moon and not Path(args.moon).is_absolute():
+        p.error("--moon needs an absolute path")
+    if args.baseline and not args.moon:
+        p.error("--baseline compares the Moon arm to a direct run")
     args.checkout = args.checkout.resolve()
     args.source_home = args.source_home.resolve()
     args.cli = args.checkout / "skill-manager"
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
-    if not (args.source_home / "plugins" / PLUGIN).is_dir():
-        raise SystemExit(f"{args.source_home} holds no plugins/{PLUGIN}")
+    plugin_src = plugin_root(args.source_home)
+    verified_commit(plugin_src, args.plugin_commit)
+    baseline = json.loads(args.baseline.read_text()) if args.baseline else None
+    if baseline and (baseline["moon"] or baseline["plugin_commit"] != args.plugin_commit
+                     or baseline.get("only") != args.only):
+        p.error("baseline must be direct and match the selected plugin commit and steps")
 
-    base = args.scratch.resolve()
+    allowed = {name for name, _, _ in steps_for(args)}
+    if args.only is not None and (not args.only or set(args.only) - allowed):
+        p.error(f"choose steps from {sorted(allowed)}")
+    args.scratch.mkdir(parents=True, exist_ok=True)
+    base = Path(tempfile.mkdtemp(prefix="measurement-", dir=args.scratch.resolve()))
     if args.volume == "dedicated":
         scratch = attach_volume(base, args.volume_size).resolve() / "run"
     else:
         scratch = base / "run"
-        if scratch.exists():
-            subprocess.run(["chmod", "-R", "u+w", str(scratch)], check=False)
-            shutil.rmtree(scratch)
     scratch.mkdir(parents=True)
 
     def git(*a):
         return subprocess.run(["git", "-C", str(args.checkout), *a], capture_output=True,
                               text=True).stdout.strip()
 
-    plugin_src = args.source_home / "plugins" / PLUGIN
     reading = {
         "schema": SCHEMA,
         "started_at": now(),
@@ -266,15 +309,17 @@ def main() -> int:
         "volume": {"kind": args.volume, "size": args.volume_size if args.volume == "dedicated"
                    else None},
         "load_average_1m_start": os.getloadavg()[0],
-        "moon": False,
+        "moon": bool(args.moon), "only": args.only,
+        "runner": (subprocess.check_output([args.moon, "--version"], text=True,
+                   env=make_env(scratch, scratch / "version-home", scratch)).strip() if args.moon else None),
         "method": {
             "disk": "sync; df -kP on the scratch volume before and after each step; free-space "
                     "delta in KiB (positive = consumed); never du",
             "wall_time": "time.monotonic around each subprocess",
             "cold": "first fresh home cloned from the source home; every tool cache empty",
             "warm": "second fresh home cloned the same way; tool caches (uv, pip, gradle, "
-                    "jbang, maven) filled by cold; nothing shared at the home level",
-            "steps": [{"name": n, "cwd": c, "argv": a} for n, c, a in STEPS],
+                    "jbang, maven, Moon and proto) retained from the cold home",
+            "steps": [{"name": n, "cwd": c, "argv": a} for n, c, a in steps_for(args)],
         },
         "homes": {},
     }
@@ -290,6 +335,20 @@ def main() -> int:
             "cold_wall_ms": cold.get("wall_ms"), "cold_df_delta_kib": cold.get("df_delta_kib"),
             "warm_wall_ms": warm.get("wall_ms"), "warm_df_delta_kib": warm.get("df_delta_kib"),
         }
+        repeat = reading["homes"].get("cold", {}).get("repeat", [])
+        if repeat and all(x["cached"] and not x["exit"] for x in repeat) and cold.get("every_step_exited_zero"):
+            first_ms = sum(x["first_ms"] for x in repeat)
+            if first_ms:
+                reading["summary"]["repeat_wall_ratio"] = sum(x["wall_ms"] for x in repeat) / first_ms
+        if (baseline and baseline["commit"] == reading["commit"] and baseline["volume"] == reading["volume"]
+                and not reading["dirty"] and not baseline["dirty"]
+                and baseline["homes"]["cold"].get("build_test", {}).get("every_step_exited_zero")
+                and cold.get("every_step_exited_zero") and "build_test" in baseline["homes"]["warm"]):
+            direct = baseline["homes"]["warm"]["build_test"]
+            if warm.get("every_step_exited_zero") and direct["every_step_exited_zero"]:
+                for metric in ("wall_ms", "df_delta_kib"):
+                    if direct[metric] > 0 and warm[metric] >= 0:
+                        reading["summary"]["second_home_ratio_" + metric] = warm[metric] / direct[metric]
         (args.out / "reading.json").write_text(json.dumps(reading, indent=2) + "\n")
         if not args.keep:
             if args.volume == "dedicated":
@@ -298,7 +357,8 @@ def main() -> int:
                 subprocess.run(["chmod", "-R", "u+w", str(scratch)], check=False)
                 shutil.rmtree(scratch, ignore_errors=True)
     print(json.dumps(reading["summary"], indent=2))
-    return 0
+    return 0 if all(home.get("build_test", {}).get("every_step_exited_zero")
+                    for home in reading["homes"].values()) and all(not r["exit"] for r in repeat) else 1
 
 
 if __name__ == "__main__":

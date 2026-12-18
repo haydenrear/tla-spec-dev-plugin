@@ -15,6 +15,19 @@ import java.util.List;
  * unit manifest and is listed by nothing.
  */
 final class MonoRepoFixture {
+    static dev.skillmanager.effects.MonoRepoRemover.Outcome confirm(SkillStore store, String repo)
+            throws IOException {
+        Path path = dev.skillmanager.store.MonoRepos.homeCheckout(store, repo);
+        var result = dev.skillmanager.wta.WtaClient.forStore(store).runOrThrow(
+                java.util.List.of("release", "--checkout", path.toString()));
+        String plan = result.announcement().orElseThrow().plan();
+        return dev.skillmanager.effects.MonoRepoRemover.remove(store, null, repo, false, false, true, plan);
+    }
+
+    static String homeBranch(SkillStore store) throws IOException {
+        return "home/" + dev.skillmanager.store.SharedUnitCheckout.homeId(store) + "/main";
+    }
+
 
     private MonoRepoFixture() {}
 

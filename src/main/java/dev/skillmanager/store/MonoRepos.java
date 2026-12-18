@@ -145,7 +145,10 @@ public final class MonoRepos {
         if (PLACE_RELEASED.equals(place)) return Holding.NONE;
         Path dir = homeCheckout(store, repo);
         if (!Files.isDirectory(dir)) return Holding.NONE;
-        if (Files.isRegularFile(dir.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) return Holding.WORKTREE;
+        if (Files.isRegularFile(dir.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) {
+            if (SharedUnitCheckout.managed(dir) && ancestorHolding(store, repo).isEmpty()) return Holding.PRIMARY;
+            return Holding.WORKTREE;
+        }
         return ancestorHolding(store, repo).isPresent() ? Holding.CLONE : Holding.PRIMARY;
     }
 
@@ -251,7 +254,8 @@ public final class MonoRepos {
         UnitStore units = new UnitStore(store);
         String repo = manifest.name();
         String hash = GitOps.headHash(checkout);
-        String ref = GitOps.detectInstallRef(checkout);
+        String ref = SharedUnitCheckout.managed(checkout)
+                ? GitOps.storedOriginBranch(checkout) : GitOps.detectInstallRef(checkout);
         String identity = UnitRepo.identity(origin);
 
         Optional<InstalledUnit> earlier = units.read(repo);
@@ -560,6 +564,20 @@ public final class MonoRepos {
             Path parent = CacheResolver.parentHome(at);
             if (parent == null) return Optional.empty();
             at = new SkillStore(parent);
+            if (SharedUnitCheckout.managed(file.getParent())) {
+                var identity = GitOps.unitGitIdentity(file.getParent());
+                var ancestor = GitOps.unitGitIdentity(homeCheckout(at, repo));
+                if (!identity.damaged() && !ancestor.damaged() && identity.commonDir().equals(ancestor.commonDir())
+                        && gitDir.equals(identity.gitDir()) && !gitDir.equals(ancestor.gitDir())) {
+                    try {
+                        if (Files.isSameFile(Path.of(Files.readString(gitDir.resolve("gitdir")).strip()), file))
+                            return Optional.of(gitDir);
+                    } catch (IOException | RuntimeException damaged) {
+                        return Optional.empty();
+                    }
+                }
+                continue;
+            }
             Path worktrees = homeCheckout(at, repo).resolve(".git").resolve("worktrees")
                     .toAbsolutePath().normalize();
             if (gitDir.startsWith(worktrees) && !gitDir.equals(worktrees)) return Optional.of(gitDir);

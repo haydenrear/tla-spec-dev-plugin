@@ -90,7 +90,10 @@ public record InstalledUnit(
     public InstalledUnit {
         errors = errors == null ? new ArrayList<>() : new ArrayList<>(errors);
         if (unitKind == null) unitKind = UnitKind.SKILL;
-        subpath = dev.skillmanager.model.Coord.normalizeSubpath(subpath);
+        // A qualified member can explicitly live at the repository root.
+        if (!(".".equals(subpath) && dev.skillmanager.store.UnitLocator.isMemberName(name))) {
+            subpath = dev.skillmanager.model.Coord.normalizeSubpath(subpath);
+        }
         if (repository != null && repository.isBlank()) repository = null;
         if (checkout != null && (checkout.isBlank() || checkout.equals("home"))) checkout = null;
     }

@@ -1,4 +1,5 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
+//SOURCES ../lib/ReviewedRemoval.java
 //SOURCES ../../sdk/java/src/main/java/com/hayden/testgraphsdk/sdk/*.java
 //SOURCES ../lib/SmEnv.java
 //SOURCES ../lib/RunLogText.java
@@ -63,7 +64,7 @@ public class SkillScriptForceRerun {
             int scriptRunsAfterInstall = countOccurrences(
                     readSkillScriptLogs(storeHome), "skill-script-skill: touched");
 
-            ProcessRecord uninstall = Procs.run(ctx, "uninstall_keep_mcp",
+            ProcessRecord uninstall = ReviewedRemoval.run(ctx, "uninstall_keep_mcp",
                     smProc(sm, repoRoot, privateHome, privateClaude, privateCodex, privateGemini,
                             "uninstall", "skill-script-skill", "--keep-mcp"));
 

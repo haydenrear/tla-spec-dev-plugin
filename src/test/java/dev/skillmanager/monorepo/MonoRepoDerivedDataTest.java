@@ -164,7 +164,7 @@ public final class MonoRepoDerivedDataTest {
                         assertTrue(doc != null, "the clone wrote the copy's own file");
                         assertEquals("worktree", doc.get("holding"), "about a worktree");
                         assertContains(String.valueOf(map(doc.get("checkout")).get("object_store")),
-                                f.root.root().toString(), "which reads the parent's clone, and says so");
+                                dev.skillmanager.source.GitOps.unitGitIdentity(MonoRepos.homeCheckout(f.root, REPO)).commonDir().toString(), "uses the external store");
                         assertEquals(List.of(), report.leaks(), "the clone's own verification finds no leak");
                         HomeCloner.Verification later = HomeCloner.verify(f.root.root(), dest, false);
                         assertEquals(List.of(), later.leaks(), "nor does home verify against the source");
@@ -283,7 +283,7 @@ public final class MonoRepoDerivedDataTest {
                         f.install(f.root, "git+file://" + f.bare);
                         SkillStore child = f.worktreeHome(f.root, "ticket-2");
                         assertTrue(Files.isRegularFile(MonoRepoDataGenerator.file(child, REPO)), "there");
-                        MonoRepoRemover.Outcome released = quiet(() -> MonoRepoRemover.remove(child, null, REPO, false));
+                        MonoRepoRemover.Outcome released = quiet(() -> MonoRepoFixture.confirm(child, REPO));
                         assertEquals(0, released.exitCode(), released.detail());
                         assertFalse(Files.exists(MonoRepoDataGenerator.file(child, REPO)), "removed with the records");
                         assertTrue(Files.isRegularFile(MonoRepoDataGenerator.file(f.root, REPO)), "the parent's stays");

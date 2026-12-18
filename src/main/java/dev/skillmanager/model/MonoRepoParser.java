@@ -257,7 +257,7 @@ public final class MonoRepoParser {
 
     /** A repository or unit name usable as one half of {@code <repo>/<unit>}. */
     public static boolean validName(String name) {
-        return name != null && !name.isBlank()
+        return name != null && !name.isBlank() && !name.equals(".")
                 && !name.contains("/") && !name.contains("\\")
                 && !name.contains(":") && !name.contains("..");
     }
@@ -280,6 +280,7 @@ public final class MonoRepoParser {
 
     private static String checkedPattern(String raw, Path file) throws IOException {
         String pattern = raw == null ? "" : raw.trim().replace('\\', '/');
+        if (pattern.equals(".")) return pattern; // explicit root member, still checked by unitKindAt
         while (pattern.startsWith("./")) pattern = pattern.substring(2);
         while (pattern.endsWith("/")) pattern = pattern.substring(0, pattern.length() - 1);
         if (pattern.isEmpty()) {

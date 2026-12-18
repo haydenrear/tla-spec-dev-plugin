@@ -74,7 +74,7 @@ public final class MonoRepoInstallTest {
 
                         Path checkout = MonoRepos.homeCheckout(f.root, REPO);
                         assertEquals(f.root.root().resolve("repos/acme"), checkout, "at <home>/repos/<name>");
-                        assertTrue(Files.isDirectory(checkout.resolve(".git")), "a git repository of its own");
+                        assertTrue(dev.skillmanager.store.SharedUnitCheckout.managed(checkout), "a git repository of its own");
                         assertEquals(1, gitDirsUnder(f.root.root()), "exactly one checkout in the home");
                         // Not copied apart: nothing under skills/ or plugins/.
                         assertEquals(List.of(), children(f.root.skillsDir()), "skills/ holds no copy");
@@ -287,7 +287,7 @@ public final class MonoRepoInstallTest {
                             assertTrue(out.rc != 0, verb + " ./" + REPO + " is refused: " + out.stdout + out.stderr);
                             assertContains(out.stdout + out.stderr, "mono-repo", verb + " says why");
                             assertTrue(MonoRepos.isInstalled(f.root, REPO), verb + ": the mono-repo is still installed");
-                            assertTrue(Files.isDirectory(checkout.resolve(".git")), verb + ": its checkout stands");
+                            assertTrue(dev.skillmanager.store.SharedUnitCheckout.managed(checkout), verb + ": its checkout stands");
                             assertEquals(f.head, MonoRepoFixture.head(checkout), verb + ": unmoved");
                             assertTrue(Files.isDirectory(f.root.skillsDir().resolve(REPO)), verb + ": the home unit stands too");
                         }
@@ -309,6 +309,12 @@ public final class MonoRepoInstallTest {
                         // is why both install orders are refused up front.
                         dev.skillmanager.commands.UninstallCommand uninstall = new dev.skillmanager.commands.UninstallCommand();
                         new picocli.CommandLine(uninstall).parseArgs(REPO);
+                        Captured preview = capture(uninstall);
+                        assertTrue(Files.exists(checkout), "preview keeps checkout");
+                        var digest = java.util.regex.Pattern.compile("--plan ([0-9a-f]{16})").matcher(preview.stderr);
+                        assertTrue(digest.find(), "uninstall prints a plan: " + preview.stderr);
+                        uninstall = new dev.skillmanager.commands.UninstallCommand();
+                        new picocli.CommandLine(uninstall).parseArgs(REPO, "--yes", "--plan", digest.group(1));
                         Captured removed = capture(uninstall);
                         assertEquals(0, removed.rc, "uninstall " + REPO + ": " + removed.stdout + removed.stderr);
                         assertFalse(MonoRepos.isInstalled(f.root, REPO), "uninstall: the mono-repo is gone");
@@ -486,7 +492,7 @@ public final class MonoRepoInstallTest {
 
                 // ------------------------------------------------ the two layouts
 
-                .test("case 2, shared (the default): a child home holds a DETACHED git worktree of the primary clone", () -> {
+                .test("case 2, shared (the default): a child home holds a namespaced git worktree of the primary clone", () -> {
                     try (Fixture f = Fixture.create()) {
                         f.install(f.root, "git+file://" + f.bare);
                         SkillStore child = f.child(f.root, "project-a");
@@ -502,8 +508,9 @@ public final class MonoRepoInstallTest {
                                 "a linked worktree: .git is a file");
                         assertTrue(GitOps.isLinkedWorktree(worktree), "git agrees");
                         assertEquals(f.head, MonoRepoFixture.head(worktree), "at the commit its parent is at");
-                        assertEquals("HEAD", MonoRepoFixture.git(worktree, "rev-parse", "--abbrev-ref", "HEAD").strip(),
-                                "detached, so it takes no branch from the primary");
+                        assertTrue(GitOps.currentBranch(worktree).startsWith("home/")
+                                && !GitOps.currentBranch(worktree).equals(GitOps.currentBranch(primary)),
+                                "child uses an independent home branch");
                         assertContains(MonoRepoFixture.git(primary, "worktree", "list"), worktree.toString(),
                                 "the primary clone knows the worktree");
                         assertEquals(Holding.PRIMARY, MonoRepos.holding(f.root, REPO), "the root still holds the one primary");
@@ -622,7 +629,7 @@ public final class MonoRepoInstallTest {
 
                 // ------------------------------------------------------ home clone
 
-                .test("home clone: the copy holds a detached git worktree, not a copy of the checkout", () -> {
+                .test("home clone: the copy holds a namespaced git worktree, not a copy of the checkout", () -> {
                     try (Fixture f = Fixture.create()) {
                         f.install(f.root, "git+file://" + f.bare);
                         Path dest = f.tmp.resolve("cloned").resolve(".skill-manager");
@@ -780,7 +787,7 @@ public final class MonoRepoInstallTest {
                         @SuppressWarnings("unchecked")
                         Map<String, Object> checkout = (Map<String, Object>) doc.get("checkout");
                         assertEquals(MonoRepos.homeCheckout(child, REPO).toString(), checkout.get("path"), "its own worktree");
-                        assertEquals(Boolean.TRUE, checkout.get("detached"), "detached");
+                        assertEquals(Boolean.FALSE, checkout.get("detached"), "home branch");
 
                         RepoCommand.ShowCmd unknown = new RepoCommand.ShowCmd(f.root, "nope");
                         new picocli.CommandLine(unknown).parseArgs("nope");
@@ -790,7 +797,7 @@ public final class MonoRepoInstallTest {
                     }
                 })
 
-                .test("MRC-17: a member install that fails and is rolled back leaves no record, no checkout and no git worktree", () -> {
+                .test("MRC-17: a failed member install remains recoverable until a reviewed release", () -> {
                     // pr-487 #3. Only the policy gate used to be taken back.
                     try (Fixture f = Fixture.create()) {
                         Path lock = dev.skillmanager.lock.UnitsLockReader.defaultPath(f.root);
@@ -798,12 +805,11 @@ public final class MonoRepoInstallTest {
                         Files.createDirectories(jam.resolve("taken"));
                         MonoRepoInstaller.Outcome failed = f.install(f.root, "git+file://" + f.bare);
                         assertTrue(failed.exitCode() != 0, "the install failed");
-                        assertFalse(dev.skillmanager.store.MonoRepos.isInstalled(f.root, REPO), "no repository record is left");
-                        assertEquals(List.of(), dev.skillmanager.store.MonoRepos.memberRecords(f.root, REPO), "and no member's");
-                        assertFalse(Files.exists(dev.skillmanager.store.MonoRepos.homeCheckout(f.root, REPO)),
-                                "the clone this install placed is gone");
-
+                        assertTrue(MonoRepos.isInstalled(f.root, REPO), "registered until explicitly released");
+                        assertTrue(dev.skillmanager.store.SharedUnitCheckout.managed(MonoRepos.homeCheckout(f.root, REPO)),
+                                "failed install retains a recoverable checkout");
                         dev.skillmanager.shared.util.Fs.deleteRecursive(jam);
+                        assertEquals(0, MonoRepoFixture.confirm(f.root, REPO).exitCode(), "reviewed cleanup");
                         assertEquals(0, f.install(f.root, "git+file://" + f.bare).exitCode(), "it installs once the cause is gone");
                         Path primary = dev.skillmanager.store.MonoRepos.homeCheckout(f.root, REPO);
 
@@ -815,11 +821,14 @@ public final class MonoRepoInstallTest {
                         Path worktree = dev.skillmanager.store.MonoRepos.homeCheckout(child, REPO);
                         MonoRepoInstaller.Outcome childFailed = f.install(child, "git+file://" + f.bare);
                         assertTrue(childFailed.exitCode() != 0, "the child's install failed");
-                        assertFalse(dev.skillmanager.store.MonoRepos.isInstalled(child, REPO), "the child records nothing");
+                        assertTrue(MonoRepos.isInstalled(child, REPO), "child preserved for reviewed release");
+                        dev.skillmanager.shared.util.Fs.deleteRecursive(childLock.resolveSibling(childLock.getFileName().toString() + ".tmp"));
+                        assertEquals(0, MonoRepoFixture.confirm(child, REPO).exitCode(), "reviewed child cleanup");
+                        assertFalse(MonoRepos.isInstalled(child, REPO), "released records removed");
                         assertFalse(Files.exists(worktree), "its worktree directory is gone");
                         assertFalse(MonoRepoFixture.git(primary, "worktree", "list").contains(worktree.toString()),
                                 "and is not left registered in the primary clone");
-                        assertTrue(Files.isDirectory(primary.resolve(".git")), "the primary clone is untouched");
+                        assertTrue(dev.skillmanager.store.SharedUnitCheckout.managed(primary), "the primary clone is untouched");
                         assertEquals(2, dev.skillmanager.store.MonoRepos.memberRecords(f.root, REPO).size(),
                                 "with the root's records");
                     }
@@ -842,13 +851,12 @@ public final class MonoRepoInstallTest {
                                 "the primary is not removed: " + refused.detail());
                         assertContains(refused.detail(), "link to it", "because a home links to it");
                         assertContains(refused.detail(), linker.root().toString(), "which is named");
-                        assertTrue(Files.isDirectory(primary.resolve(".git")), "the clone is there");
+                        assertTrue(dev.skillmanager.store.SharedUnitCheckout.managed(primary), "the clone is there");
                         assertTrue(Files.isRegularFile(MonoRepos.checkout(linker, REPO).orElseThrow().resolve("cli/main.py")),
                                 "and the linking home still reads it");
 
                         mrc17Quiet(() -> dev.skillmanager.store.MonoRepoCustody.release(linker, REPO));
-                        dev.skillmanager.effects.MonoRepoRemover.Outcome gone = mrc17Quiet(() ->
-                                dev.skillmanager.effects.MonoRepoRemover.remove(f.root, null, REPO, false));
+                        dev.skillmanager.effects.MonoRepoRemover.Outcome gone = mrc17Quiet(() -> MonoRepoFixture.confirm(f.root, REPO));
                         assertEquals(0, gone.exitCode(), "once the link is released the primary goes: " + gone.detail());
                     }
                 })

@@ -31,6 +31,12 @@ public final class RemoveCommand implements Callable<Integer> {
             description = "Print the effects the program would run without mutating filesystem or gateway.")
     boolean dryRun;
 
+    @Option(names = {"-y", "--yes"}, description = "Confirm the displayed checkout release plan.")
+    boolean yes;
+
+    @Option(names = "--plan", description = "Digest returned by the checkout release preview.")
+    String plan;
+
     @Override
     public Integer call() throws Exception {
         SkillStore store = SkillStore.defaultStore();
@@ -50,6 +56,7 @@ public final class RemoveCommand implements Callable<Integer> {
             Log.error("%s", ownRefusal.get());
             return 1;
         }
+        String requested = name;
         name = locator.ownNameOrNull(name);
         // MRC-12 (#475): a mono-repo leaves whole. Its members are
         // unprojected, its checkout goes by what this home holds (a git
@@ -58,7 +65,7 @@ public final class RemoveCommand implements Callable<Integer> {
         // exists, a home links to it, or it holds commits no remote has.
         if (dev.skillmanager.store.MonoRepos.isInstalled(store, name)) {
             var removed = dev.skillmanager.effects.MonoRepoRemover.remove(
-                    store, GatewayConfig.resolve(store, null), name, dryRun);
+                    store, GatewayConfig.resolve(store, null), name, dryRun, false, yes, plan);
             if (removed.exitCode() == 0) Log.ok("%s: %s", name, removed.detail());
             else Log.error("%s", removed.detail());
             return removed.exitCode();
@@ -70,6 +77,12 @@ public final class RemoveCommand implements Callable<Integer> {
         GatewayConfig gw = GatewayConfig.resolve(store, null);
         Program<RemoveUseCase.Report> program = RemoveUseCase.buildProgram(
                 store, gw, name, unlink == null ? List.of() : unlink, /*unregisterMcp=*/true);
+        var command = new java.util.ArrayList<>(java.util.List.of("env", "SKILL_MANAGER_HOME=" + store.root(),
+                "skill-manager", "remove", requested));
+        if (unlink != null && !unlink.isEmpty()) command.addAll(List.of("--from", String.join(",", unlink)));
+        program = RemoveUseCase.confirmedProgram(store, program, command,
+                yes, plan, dryRun);
+        if (program == null) return 0;
         ProgramInterpreter interpreter = dryRun ? new DryRunInterpreter() : new LiveInterpreter(store, gw);
         RemoveUseCase.Report report = interpreter.run(program);
         return report.errorCount() == 0 ? 0 : 4;

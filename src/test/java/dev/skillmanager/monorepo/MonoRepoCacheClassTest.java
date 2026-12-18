@@ -151,7 +151,7 @@ public final class MonoRepoCacheClassTest {
                         String refusal = MonoRepos.writeRefusal(child, REPO, "repo build").orElseThrow();
                         assertContains(refusal, "skill-manager cache set repos shared --home " + dest, "the first command");
                         assertContains(refusal, "skill-manager cache apply --home " + dest, "and the second, which moves it");
-                        assertContains(Files.readString(primary.resolve(".git/skill-manager-linkers")), dest.toString(),
+                        assertContains(Files.readString(dev.skillmanager.source.GitOps.unitGitIdentity(primary).gitDir().resolve("skill-manager-linkers")), dest.toString(),
                                 "precondition: the primary notes this home as a linker");
 
                         // Run what it prints.
@@ -174,7 +174,7 @@ public final class MonoRepoCacheClassTest {
                         assertEquals(Holding.WORKTREE, MonoRepos.holding(child, REPO), "the home holds a git worktree now");
                         assertEquals(f.head, MonoRepoFixture.head(MonoRepos.homeCheckout(child, REPO)), "at the parent's commit");
                         assertTrue(MonoRepos.writeRefusal(child, REPO, "repo build").isEmpty(), "and may write it");
-                        Path note = primary.resolve(".git/skill-manager-linkers");
+                        Path note = dev.skillmanager.source.GitOps.unitGitIdentity(primary).gitDir().resolve("skill-manager-linkers");
                         assertFalse(Files.exists(note) && Files.readString(note).contains(dest.toString()),
                                 "it is no longer noted as a linker of the primary");
                         assertEquals(List.of("acme/alpha", "acme/beta"), MonoRepos.memberRecords(child, REPO).stream()
@@ -213,7 +213,7 @@ public final class MonoRepoCacheClassTest {
                         assertContains(of(result).error(), "already holds something", "saying why");
                         assertEquals("the operator's\n", Files.readString(mine), "the file is untouched");
                         assertEquals(Holding.LINK, MonoRepos.holding(child, REPO), "and the home still links");
-                        assertTrue(Files.isDirectory(MonoRepos.homeCheckout(f.root, REPO).resolve(".git")),
+                        assertTrue(Files.isRegularFile(MonoRepos.homeCheckout(f.root, REPO).resolve(".git")),
                                 "the parent's checkout was never touched");
                     }
                 })
@@ -292,7 +292,7 @@ public final class MonoRepoCacheClassTest {
                                 HomeCloner.Options.defaults().creation(choice(null, Map.of(CacheClass.REPOS, Mode.LINK)))));
                         assertFalse(report.clean(), "precondition: the clone failed its verification");
                         assertTrue(Files.isDirectory(dest), "the copy is left in place, as before");
-                        Path note = primary.resolve(".git/skill-manager-linkers");
+                        Path note = dev.skillmanager.source.GitOps.unitGitIdentity(primary).gitDir().resolve("skill-manager-linkers");
                         assertFalse(Files.exists(note) && Files.readString(note).contains(dest.toString()),
                                 "the source's clone does not list the failed copy as a linker");
                         assertEquals(Holding.NONE, MonoRepos.holding(new SkillStore(dest), REPO),
@@ -325,7 +325,7 @@ public final class MonoRepoCacheClassTest {
                         assertEquals(Holding.NONE, released.held(), "R2: repo release sees nothing held");
                         assertTrue(MonoRepos.record(failed, REPO).isEmpty() && MonoRepos.memberRecords(failed, REPO).isEmpty(),
                                 "R2: and repo release drops the records");
-                        assertTrue(Files.isDirectory(primary.resolve(".git")), "R2: the source's clone is untouched");
+                        assertTrue(Files.isRegularFile(primary.resolve(".git")), "R2: the source's clone is untouched");
 
                         // Only a LINK is released. A failed copy that was given a checkout keeps it,
                         // and its records: removing a checkout is `repo release`'s decision.

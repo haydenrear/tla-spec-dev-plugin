@@ -1,4 +1,5 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
+//SOURCES ../lib/ReviewedRemoval.java
 //SOURCES ../../sdk/java/src/main/java/com/hayden/testgraphsdk/sdk/*.java
 //SOURCES ../lib/SmEnv.java
 
@@ -77,7 +78,7 @@ public class SkillScriptUninstallPrunesCli {
                     && lockAfterInstall.contains("requested_by = [\"" + SKILL + "\"]");
             boolean installedTree = Files.isDirectory(cacheTree);
 
-            ProcessRecord uninstall = Procs.run(ctx, "uninstall_skill_script",
+            ProcessRecord uninstall = ReviewedRemoval.run(ctx, "uninstall_skill_script",
                     smProc(sm, repoRoot, privateHome, privateClaude, privateCodex, privateGemini,
                             "uninstall", SKILL, "--keep-mcp"));
 

@@ -75,6 +75,18 @@ public class EnvPrepared {
                     require_confirmation_for_executable_commands = false
                     """);
 
+            String tools = System.getenv("MRC_SMOKE_PM");
+            if (tools != null && !tools.isBlank()) {
+                Files.createDirectories(home.resolve("pm"));
+                for (String tool : new String[]{"node", "uv"}) {
+                    Path destination = home.resolve("pm").resolve(tool);
+                    if (Files.exists(destination) || new ProcessBuilder("cp", "-R",
+                            Path.of(tools, tool).toString(), destination.toString()).inheritIO().start().waitFor() != 0) {
+                        throw new IOException("cannot seed disposable smoke home with " + tool);
+                    }
+                }
+                System.err.println("Offline smoke replay with seeded node and uv");
+            }
             int gatewayPort = freePort();
 
             return NodeResult.pass("env.prepared")

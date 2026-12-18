@@ -59,7 +59,7 @@ import java.util.function.Function;
  * {@link WtaClientFailure#TIMEOUT}. Stdout past {@link #DEFAULT_OUTPUT_CAP} is
  * {@link WtaClientFailure#NOT_JSON}; stderr past it is truncated.
  *
- * <p>A bundled project runs as {@code uv run --frozen --no-dev --quiet --project <wta> wta ...}
+ * <p>A bundled project runs as {@code uv run --no-sync --no-dev --quiet --project <wta> python -I -B -S ...}
  * with the home's uv (bundled under {@code pm/}, else PATH). Its virtual environment lives in
  * the home, at {@code <home>/cache/wta/<version>/venv} ({@code UV_PROJECT_ENVIRONMENT}), so a
  * read-only install directory is never written and two homes never share a venv.
@@ -228,8 +228,13 @@ public final class WtaClient {
         Map<String, String> e = new LinkedHashMap<>();
         e.put("UV_PROJECT_ENVIRONMENT", venv.toString());
         e.put("PYTHONDONTWRITEBYTECODE", "1");
-        List<String> cmd = List.of(uv, "run", "--frozen", "--no-dev", "--quiet",
-                "--project", project.toString(), "wta");
+        // WTA is stdlib-only. Older home-bundled uv otherwise fetches uv-build
+        // while creating every new ticket, even for an entirely local project.
+        // Import only the bundled sources, never a .pth, cwd or ambient package.
+        List<String> cmd = List.of(uv, "run", "--no-sync", "--no-dev", "--quiet",
+                "--project", project.toString(), "python", "-I", "-B", "-S", "-c",
+                "import sys; sys.path.insert(0, sys.argv.pop(1)); from wta.cli import main; sys.exit(main())",
+                project.resolve("src").toAbsolutePath().normalize().toString());
         WtaClient c = new WtaClient(cmd, e, true, "uv project " + project);
         c.bundledProject = project;
         return c;

@@ -496,6 +496,12 @@ public final class ProjectCommand {
             description = "Remove a project registration and generated project realization without uninstalling shared units.")
     public static final class RemoveCmd implements Callable<Integer> {
 
+        @Option(names = "--yes", description = "Confirm retirement of the reviewed project home.")
+        boolean yes;
+
+        @Option(names = "--plan", description = "Digest issued by project remove.")
+        String plan;
+
         @Parameters(index = "0", arity = "0..1", description = "Registered project name. Defaults to --project-dir/current project.")
         String name;
 
@@ -524,18 +530,45 @@ public final class ProjectCommand {
             store.init();
             GatewayConfig gw = skipGateway ? null : GatewayConfig.resolve(store, null);
             ProjectRemoveUseCase remover = new ProjectRemoveUseCase(store, gw);
-            ProjectRemoveUseCase.Result result;
+            if (yes != (plan != null)) throw new java.io.IOException("confirmation needs --yes and --plan");
+            SkillProject project;
+            var command = new java.util.ArrayList<>(java.util.List.of("env", "SKILL_MANAGER_HOME=" + store.root(),
+                    "skill-manager", "project", "remove"));
             if (name != null && !name.isBlank()) {
-                result = remover.remove(name);
+                project = remover.registeredProject(name);
+                command.add(name);
             } else {
-                // One resolver for every verb, and it is where the CWD axis is
-                // checked against a declared confinement (#237). See ProjectRoot.
                 Path root = ProjectRoot.resolve(projectDir, "project remove");
-                SkillProject project = manifest == null || manifest.isBlank()
+                project = manifest == null || manifest.isBlank()
                         ? SkillProjectParser.load(root)
                         : SkillProjectParser.loadManifest(resolveManifestPath(root, manifest), root);
                 project = project.withProfile(profile);
-                result = remover.remove(project);
+                command.addAll(java.util.List.of("--project-dir", root.toString()));
+                if (manifest != null) command.addAll(java.util.List.of("--manifest", manifest));
+                if (profile != null) command.addAll(java.util.List.of("--profile", profile));
+            }
+            if (skipGateway) command.add("--skip-gateway");
+            if (json) command.add("--json");
+            Path home = dev.skillmanager.project.ProjectChildHomeScaffolder.layoutFor(project)
+                    .childSkillManagerHome().toAbsolutePath().normalize();
+            ProjectRemoveUseCase.Result result;
+            if (java.nio.file.Files.exists(home, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                if (java.nio.file.Files.isSymbolicLink(home) || store.root().toRealPath().startsWith(home.toRealPath())
+                        || !new SkillStore(home).isHome()) {
+                    throw new java.io.IOException("cannot retire an unverified or active home: " + home);
+                }
+                var args = new java.util.ArrayList<>(java.util.List.of("close-out", "--home", home.toString()));
+                if (yes) args.addAll(java.util.List.of("--yes", "--plan", plan));
+                var response = dev.skillmanager.wta.WtaClient.forStore(store).runOrThrow(args);
+                if (!yes || !response.ok()) {
+                    if (json) System.out.println(dev.skillmanager.bindings.BindingJson.MAPPER.writeValueAsString(response.toJson()));
+                    dev.skillmanager.wta.WtaCaseRendering.announcement(response, command).forEach(System.err::println);
+                    return response.exitCode();
+                }
+                result = remover.forgetClosed(project, home);
+            } else {
+                if (yes) throw new java.io.IOException("reviewed home is missing");
+                result = remover.forgetClosed(project, home);
             }
 
             if (json) {

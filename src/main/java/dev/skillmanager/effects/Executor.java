@@ -608,7 +608,7 @@ public final class Executor {
             // MRC-10: nothing is moved aside for a mono-repo member. The
             // commit refuses it, so there is no overwrite to keep a pre-image of,
             // and its directory is tracked content of a shared checkout.
-            if (dev.skillmanager.store.UnitLocator.isMemberName(resolved.name())) continue;
+            if (resolved.reusedFromStore() || dev.skillmanager.store.UnitLocator.isMemberName(resolved.name())) continue;
             Path dst = ctx.store().unitDir(resolved.name(), kind);
             // The SAME predicate the commit handler guards its delete with
             // (`if (Files.exists(dst)) deleteRecursive(dst)`), deliberately.
@@ -620,6 +620,10 @@ public final class Executor {
             // the link rather than following it, so the parent store is not
             // reached through.
             if (!Files.exists(dst)) continue;              // nothing there to lose
+            // Escrow moves the directory before the interpreter can inspect it.
+            // Moving a registered checkout silently strands its Git registration.
+            if (Files.exists(dst.resolve(".git"), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                    || Files.isSymbolicLink(dst)) continue;
             Path parent = dst.getParent();
             if (parent == null) continue;
             dev.skillmanager.source.MaterializationEscrow escrow =
@@ -879,6 +883,9 @@ public final class Executor {
                 Path dir = ctx.store().unitDir(d.unitName(), d.kind());
                 // MRC-10: never a mono-repo member's directory (see above).
                 if (!dev.skillmanager.store.UnitLocator.isMemberName(d.unitName()) && Files.exists(dir)) {
+                    if (Files.isRegularFile(dir.resolve(".git"), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                        throw new IOException("rollback retained a linked checkout for reviewed release: " + dir);
+                    }
                     dev.skillmanager.shared.util.Fs.deleteRecursive(dir);
                 }
             }
@@ -889,6 +896,10 @@ public final class Executor {
                 // restore() removes whatever is left there anyway, because a
                 // commit that failed mid-copy leaves a partial tree that no
                 // SkillCommitted fact accounts for.
+                Path placed = ctx.store().unitDir(r.unitName(), r.kind());
+                if (Files.isRegularFile(placed.resolve(".git"), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IOException("rollback retained the checkout and its prior escrow: " + placed);
+                }
                 r.escrow().restore();
                 Log.info("rollback: restored the previously installed %s at %s",
                         r.unitName(), ctx.store().unitDir(r.unitName(), r.kind()));

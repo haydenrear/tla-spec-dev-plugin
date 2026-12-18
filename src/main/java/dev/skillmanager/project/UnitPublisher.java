@@ -215,7 +215,8 @@ public final class UnitPublisher {
                                              : "open a pull request against " + opts.baseBranch()));
         }
 
-        if (!GitOps.switchToBranch(repo, branch)) {
+        boolean managed = dev.skillmanager.store.SharedUnitCheckout.managed(repo);
+        if (!managed && !GitOps.switchToBranch(repo, branch)) {
             throw new IOException("could not switch " + repo + " onto " + branch);
         }
         String commit = GitOps.commitAll(repo, commitMessage(opts, ticket, unitName));
@@ -228,7 +229,7 @@ public final class UnitPublisher {
         }
 
         String pushTarget = opts.direct() ? opts.baseBranch() : branch;
-        GitOps.PushOutcome push = GitOps.push(repo, opts.remote(), "refs/heads/" + branch, pushTarget);
+        GitOps.PushOutcome push = GitOps.push(repo, opts.remote(), managed ? "HEAD" : "refs/heads/" + branch, pushTarget);
         if (!push.ok()) {
             return new Result(unitName, kind, repo, branch, opts.baseBranch(), opts.remote(), head,
                     Status.PUSH_REJECTED, null,

@@ -664,8 +664,14 @@ epic_goals:
 eval_budget:
   currency: USD
   limit: 150
-  status: AUTHORIZED
-  note: "Owner authorized live scoring on 2026-12-17. Wave 27 comparison and follow-up reported about $51.24 combined. Keep the integrated w-mr-* and w-wta-* comparison for MRC-40 within the remaining budget. See review/step-2j/follow-up.md."
+  status: DEFERRED
+  note: "Owner reserved live evals for the final close-out decision. Prior wave 27 runs cost about $51.24 combined. No live scoring in the implementation wave."
+
+# One operator and review boundary. Preserve dependency order inside the wave.
+integration_wave:
+  tickets: [MRC-34, MRC-35, MRC-36, MRC-37, MRC-38, MRC-39]
+  execution: sequential
+  checkpoint: "Review, graph validation, manual workflow tests and defect attribution before reconvening. MRC-39 is offline authoring only. Hold MRC-40."
 
 tickets:
   # ---------------------------------------------------------------- wave 1
@@ -3487,7 +3493,7 @@ tickets:
     desired_actions: []
     implementation_scope: ["plugin: evals/wta", "specs/evals/harness/wta"]
     conflict_keys: {production: ["plugin/evals-wta"], tla: [], adapters: [], test_graph: [], workflow: []}
-    validation: {when: step, repository_unit: "plugin: uv run pytest evals/wta/tests -q", graphs: [], evidence_root: results/epic-monorepo-cache/tickets/MRC-39/}
+    validation: {when: step, repository_unit: "sh specs/evals/harness/wta/selftest.sh /path/to/tla-spec-dev", graphs: [], evidence_root: results/epic-monorepo-cache/tickets/MRC-39/}
     goals:
       - {goal: GOAL-evals-pass, contribution: direct, expected_effect: "new cases exist and selftest", local_signal: "specs/evals/harness/wta/selftest.sh"}
       - {goal: GOAL-errors-are-cataloged-effects, contribution: guard, expected_effect: "agent recovers from a case it is shown", local_signal: "N/A: billed run"}

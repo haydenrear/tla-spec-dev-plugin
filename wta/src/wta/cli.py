@@ -84,8 +84,20 @@ def _parser() -> _Parser:
     s.add_argument("--branch", default="main")
     s.add_argument("--home", help="the home directory, recorded for close-out")
 
+    s.add_argument("--local-dir", help="snapshot a plain local directory in its own shared store without changing the source")
+    s.add_argument("--import-clone", help="save every local branch and HEAD from a legacy clone, then announce its release")
     s.add_argument("--parent-checkout", help="start from this registered home checkout in the same bare store")
     s.add_argument("--shared", action="store_true", help="retain the bare store even after its last home leaves")
+
+    s = sub.add_parser("sync-local", help="advance a clean local snapshot from its source directory")
+    s.add_argument("--checkout", required=True)
+    s.add_argument("--source", required=True)
+
+    s = sub.add_parser("add-project", help="create a new named project branch and its linked checkout")
+    s.add_argument("--store", required=True)
+    s.add_argument("--path", required=True)
+    s.add_argument("--branch", required=True)
+    s.add_argument("--from", dest="start", required=True)
 
     s = sub.add_parser("reparent", help="change a shared checkout's immediate parent without moving its branch")
     s.add_argument("--checkout", required=True)
@@ -133,6 +145,8 @@ def _parser() -> _Parser:
 VERBS = {
     "list": ops.do_list,
     "add": ops.do_add,
+    "add-project": ops.do_add_project,
+    "sync-local": ops.do_sync_local,
     "reparent": ops.do_reparent,
     "sync": sync.do_sync,
     "remove": lambda a, r: plan.run_verb("remove", a, r),

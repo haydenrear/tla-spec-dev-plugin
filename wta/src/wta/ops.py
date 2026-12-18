@@ -382,12 +382,105 @@ def require_leaf(st: Store, hid: str | None, reg: Registration | None = None) ->
             raise refuse(WtaCase.USAGE_INVALID, hid, f"close or reparent child {child} first ({rec.checkout})")
 
 
+def do_add_project(args: Any, report: Report) -> None:
+    """A ticket uses a real project branch, outside the managed home namespace."""
+    branch = args.branch
+    ref = "refs/heads/" + branch
+    if (branch.startswith("-") or ref.startswith(NAMESPACE) or branch == "HEAD"
+            or git.run(["check-ref-format", ref]).code):
+        raise refuse(WtaCase.USAGE_INVALID, branch, "invalid or reserved project branch")
+    path = Path(args.path).absolute()
+    common = store_common(Path(args.store))
+    with store_lock(common):
+        st = open_store(str(common))
+        busy(st, str(path))
+        if os.path.lexists(path) or _overlap(norm(path), common):
+            raise refuse(WtaCase.USAGE_INVALID, str(path), "choose a new checkout path outside the Git directory")
+        sha = git.query(["--git-dir", str(common), "rev-parse", "--verify", "--end-of-options",
+                         f"{args.start}^{{commit}}"], subject=args.start).out.strip()
+        step(["--git-dir", str(common), "worktree", "add", "-q", "-b", branch, "--", str(path), sha],
+             None, f"create project worktree {path}")
+        report.result = {"checkout": str(path), "branch": ref, "head": sha, "store": str(common)}
+
+
+def do_sync_local(args: Any, report: Report) -> None:
+    """Use a temporary index. Git fast-forwards the real checkout and protects ignored files."""
+    from tempfile import TemporaryDirectory
+    src, dest = norm(args.source), norm(args.checkout)
+    common = store_common(dest)
+    with store_lock(common), TemporaryDirectory() as tmp:
+        st = open_store(str(common))
+        busy(st, str(dest))
+        reg = st.registration_at(dest)
+        if (not is_shared(st) or not reg or reg.main or not src.is_dir() or _overlap(src, dest)
+                or _overlap(src, common) or os.path.lexists(src / ".git")
+                or not (common / "wta/local").is_file()):
+            raise refuse(WtaCase.USAGE_INVALID, str(dest), "select a local snapshot and a plain source directory")
+        ref = git.query(["symbolic-ref", "HEAD"], dest).out.strip()
+        if not ref.startswith(NAMESPACE) or git.query(["status", "--porcelain", "-uall"], dest).out:
+            raise refuse(WtaCase.USAGE_INVALID, str(dest), "save work and select the clean home branch first")
+        head = git.query(["rev-parse", "HEAD"], dest).out.strip()
+        prefix = ["--git-dir", str(common), "--work-tree", str(src)]
+        def index(*argv):
+            result = git.run([*prefix, *argv], src, env={"GIT_INDEX_FILE": str(Path(tmp) / "index")})
+            if result.code:
+                raise refuse(WtaCase.STEP_FAILED, str(src), result.err.strip()[:400])
+            return result.out
+        index("add", "-f", "-A", "--", ".")
+        if any(row.startswith("160000 ") for row in index("ls-files", "--stage", "-z").split("\0")):
+            raise refuse(WtaCase.USAGE_INVALID, str(src), "a nested repository cannot be imported as a file")
+        tree = index("write-tree").strip()
+        if tree != git.query(["rev-parse", "HEAD^{tree}"], dest).out.strip():
+            commit = step(["-c", "user.name=skill-manager", "-c", "user.email=skill-manager@localhost",
+                           "commit-tree", tree, "-p", head, "-m", "Refresh local unit"], dest, "snapshot local changes")
+            step(["merge", "--ff-only", "--no-overwrite-ignore", commit.out.strip()], dest, "refresh local snapshot")
+        report.result = {"checkout": str(dest), "head": git.query(["rev-parse", "HEAD"], dest).out.strip()}
+
+
+def _import_local(args: Any, report: Report) -> None:
+    """Build the import entirely outside the source. No origin points at a disposable stage."""
+    source, root, dest = norm(args.local_dir), norm(args.store_root), norm(args.path)
+    if (not source.is_dir() or _overlap(root, source) or _overlap(dest, source)
+            or _overlap(root, dest) or (args.home and _overlap(root, norm(args.home)))
+            or os.path.lexists(dest) or os.path.lexists(source / ".git")):
+        raise refuse(WtaCase.USAGE_INVALID, str(source), "use a plain source and separate store and checkout paths")
+    root.mkdir(parents=True, exist_ok=True)
+    store = root / ("local-" + secrets.token_hex(16) + ".git")
+    store.mkdir(mode=0o700)
+    prefix = ["--git-dir", str(store)]
+    try:
+        step(["init", "-q", "--bare", "-b", "main", str(store)], None, "create local store")
+        step([*prefix, "--work-tree", str(source), "add", "-f", "-A", "--", "."], source, "snapshot local files")
+        index = git.query([*prefix, "ls-files", "--stage", "-z"]).out
+        if any(entry.startswith("160000 ") for entry in index.split("\0")):
+            raise refuse(WtaCase.USAGE_INVALID, str(source), "a nested repository cannot be imported as a file")
+        tree = step([*prefix, "write-tree"], None, "write local tree").out.strip()
+        commit = step([*prefix, "-c", "user.name=skill-manager", "-c", "user.email=skill-manager@localhost",
+                       "commit-tree", tree, "-m", "Local unit snapshot"], None, "commit local tree").out.strip()
+        step([*prefix, "update-ref", "refs/heads/main", commit, ""], None, "record local snapshot")
+        (store / "index").unlink(missing_ok=True)
+        (store / "wta").mkdir()
+        (store / "wta/local").touch()
+        (store / "wta/store.json").write_text(json.dumps({"schema": 1, "url": "", "created": time.time()}) + "\n")
+    except (Stop, OSError):
+        shutil.rmtree(store, ignore_errors=True)
+        raise
+    args.store, args.start, args.shared = str(store), commit, True
+    _, head, branch = _add_locked(args, report, store, dest, args.home_id)
+    report.result = {"store": str(store), "created_store": True, "home_id": args.home_id,
+                     "checkout": str(dest), "branch": branch, "head": head}
+
+
 def do_add(args: Any, report: Report) -> None:
     hid = args.home_id
     if not git.valid_ref_component(hid):
         raise refuse(WtaCase.USAGE_INVALID, hid, "a home id must be one valid ref component (no '/')")
     if not git.valid_ref_component(args.branch):
         raise refuse(WtaCase.USAGE_INVALID, args.branch, "a branch name must be one valid ref component")
+    if getattr(args, "local_dir", None):
+        if (not args.store_root or args.url or args.store or args.start or args.parent_checkout or args.import_clone):
+            raise refuse(WtaCase.USAGE_INVALID, args.local_dir, "use --local-dir with --store-root and no other source")
+        return _import_local(args, report)
     if args.store:
         spath = Path(args.store)
     elif args.store_root and args.url:
@@ -402,6 +495,16 @@ def do_add(args: Any, report: Report) -> None:
         proposed = norm(spath)
         if _overlap(proposed, path) or (args.home and _overlap(proposed, norm(args.home))):
             raise refuse(WtaCase.USAGE_INVALID, str(spath), "a shared bare store must live outside home checkouts")
+    legacy = getattr(args, "import_clone", None)
+    if legacy:
+        source = norm(legacy)
+        if (args.start or args.parent_checkout or not args.url or not args.shared
+                or not (source / ".git").is_dir() or (source / ".git").is_symlink()
+                or Path(legacy).is_symlink() or _overlap(source, path) or _overlap(source, norm(spath))
+                or os.path.lexists(path)):
+            raise refuse(WtaCase.USAGE_INVALID, legacy, "use a standalone clone and a new path outside it with --shared and --url")
+        if git.query(["-C", str(source), "config", "--get", "remote.origin.url"]).out.strip() != args.url:
+            raise refuse(WtaCase.USAGE_INVALID, legacy, "the clone and store must have the same origin")
     with ExitStack() as held:
         created = False
         if not spath.exists():
@@ -409,12 +512,20 @@ def do_add(args: Any, report: Report) -> None:
                 raise refuse(WtaCase.NOT_INSTALLED, str(spath), "no store here; pass --url to create it",
                              store=str(spath))
             created = held.enter_context(creating_store(spath, args.url))
-        st, head, branch = _add_locked(args, report, spath, path, hid)
+        st, head, branch = _add_locked(args, report, spath, path, hid, refresh=not created and bool(args.url))
     report.result = {"store": str(st.common), "created_store": created, "home_id": hid, "checkout": str(path),
                      "branch": branch, "head": head}
+    if legacy:
+        from types import SimpleNamespace
+        from wta import plan
+        preview = Report("release")
+        plan.run_verb("release", SimpleNamespace(checkout=str(source), store=None, home_id=None,
+                      worktree=None, yes=False, plan=None), preview)
+        report.result.update(import_refs=args.import_refs, original=str(source), release=preview.result)
+        report.findings.extend(preview.findings)
 
 
-def _add_locked(args: Any, report: Report, spath: Path, path: Path, hid: str) -> tuple[Store, str, str]:
+def _add_locked(args: Any, report: Report, spath: Path, path: Path, hid: str, *, refresh: bool = False) -> tuple[Store, str, str]:
     with store_lock(store_common(spath)):  # G3: nothing joins a store while an act holds it
         st = open_store(str(spath))
         busy(st, str(path))
@@ -438,6 +549,15 @@ def _add_locked(args: Any, report: Report, spath: Path, path: Path, hid: str) ->
                 case = WtaCase.WT_BRANCH_CHECKED_OUT if other.exists else WtaCase.WT_MISSING
                 raise refuse(case, other.label, f"home {hid} already holds this repository there",
                              store=str(st.common), checkout=other.label)
+        if refresh:
+            # Use only the reviewed origin and remote-tracking namespace. Never
+            # apply a repository's arbitrary configured fetch refspec here.
+            prefix = ["--git-dir", str(st.common)]
+            if git.query([*prefix, "config", "--get", "remote.origin.url"]).out.strip() != args.url:
+                raise refuse(WtaCase.USAGE_INVALID, str(spath), "stored origin differs from requested URL")
+            step([*prefix, "fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", "origin",
+                  "+refs/heads/*:refs/remotes/origin/*"], None, "refresh origin")
+            st = open_store(str(spath))
         parent_path = getattr(args, "parent_checkout", None)
         shared = getattr(args, "shared", False) or parent_path or is_shared(st)
         if parent_path and not args.home:
@@ -454,6 +574,17 @@ def _add_locked(args: Any, report: Report, spath: Path, path: Path, hid: str) ->
                     raise refuse(WtaCase.USAGE_INVALID, str(marker), "invalid home marker")
             st.wta_dir.mkdir(exist_ok=True)
             (st.wta_dir / "shared").touch(exist_ok=True)
+        if getattr(args, "import_clone", None):
+            if branch in st.refs or rec or os.path.lexists(path):
+                raise refuse(WtaCase.USAGE_INVALID, hid, "choose a new namespace and checkout for the import")
+            # The imported refs outlive release of this home. A fresh namespace
+            # prevents a later migration from overwriting an earlier branch.
+            args.import_refs = f"refs/imports/{secrets.token_hex(16)}"
+            args.start = args.import_refs + "/HEAD"
+            step(["--git-dir", str(st.common), "fetch", "--atomic", "--no-tags", "--no-write-fetch-head",
+                  "--refmap=", "--", str(norm(args.import_clone)),
+                  "refs/heads/*:" + args.import_refs + "/heads/*", "HEAD:" + args.start],
+                 None, "preserve local branches and HEAD")
         kept = None
         if path.exists() and (not path.is_dir() or any(path.iterdir())):
             if shared:

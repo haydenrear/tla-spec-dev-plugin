@@ -677,8 +677,8 @@ public final class MonoRepoCustody {
 
     private static void rewriteLinkers(Path checkout, SkillStore linker, boolean add) {
         if (checkout == null || linker == null) return;
-        Path gitDir = checkout.resolve(".git");
-        if (!Files.isDirectory(gitDir)) return;
+        Path gitDir = GitOps.unitGitIdentity(checkout).gitDir();
+        if (gitDir == null || !Files.isDirectory(gitDir)) return;
         Path file = gitDir.resolve(LINKERS_FILE);
         String home = linker.root().toAbsolutePath().normalize().toString();
         try {
@@ -697,8 +697,10 @@ public final class MonoRepoCustody {
     }
 
     /** The homes {@code checkout}'s note names, that still exist. */
-    static List<Path> recordedLinkers(Path checkout) {
-        Path file = checkout.resolve(".git").resolve(LINKERS_FILE);
+    public static List<Path> recordedLinkers(Path checkout) {
+        Path gitDir = GitOps.unitGitIdentity(checkout).gitDir();
+        if (gitDir == null) return List.of();
+        Path file = gitDir.resolve(LINKERS_FILE);
         List<Path> out = new ArrayList<>();
         if (!Files.isRegularFile(file)) return out;
         try {
@@ -797,6 +799,10 @@ public final class MonoRepoCustody {
         Holding holds = MonoRepos.holding(home, repo);
         if (!MonoRepos.isInstalled(home, repo)) {
             throw new IOException("'" + repo + "' is not an installed mono-repo of " + home.root());
+        }
+        if (SharedUnitCheckout.managed(MonoRepos.homeCheckout(home, repo))) {
+            throw new IOException("registered checkout requires review: skill-manager repo release " + repo
+                    + " --home " + home.root());
         }
         Optional<String> refusal = releaseRefusal(home, repo, force);
         if (refusal.isPresent()) throw new IOException(refusal.get());

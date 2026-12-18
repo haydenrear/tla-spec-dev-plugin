@@ -2427,6 +2427,17 @@ public final class ChildHomeMaterializer {
                 throw new IOException("child home path already exists: " + dest);
             }
             if (GitOps.isGitRepo(dest)) {
+                if (SharedUnitCheckout.managed(source) && SharedUnitCheckout.managed(dest)
+                        && !java.util.Objects.equals(GitOps.headHash(source), GitOps.headHash(dest))) {
+                    var update = SharedUnitCheckout.sync(childStore, name, kind, source, dest, false, true);
+                    if (update.status() == SyncStatus.HELD_BACK || update.status() == SyncStatus.CONFLICTED) {
+                        return heldBack(name, kind, dest);
+                    }
+                    if (update.status() == SyncStatus.UPDATED) {
+                        writeRecord(name, kind, MaterializationMode.CHECKOUT, source, gitHistoryOf(dest), null, null);
+                        return new UnitOutcome(name, kind, Status.MATERIALIZED, dest, update.detail());
+                    }
+                }
                 writeRecord(name, kind, MaterializationMode.CHECKOUT, source,
                         gitHistoryOf(dest), null, null);
                 return new UnitOutcome(name, kind, Status.UNCHANGED, dest,

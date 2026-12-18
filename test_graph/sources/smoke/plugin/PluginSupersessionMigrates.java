@@ -1,4 +1,5 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
+//SOURCES ../../lib/ReviewedRemoval.java
 //SOURCES ../../../sdk/java/src/main/java/com/hayden/testgraphsdk/sdk/*.java
 //SOURCES ../../lib/SmEnv.java
 
@@ -224,7 +225,7 @@ public class PluginSupersessionMigrates {
         // fixture agent home, and pointing into this scratch home they fail
         // the fixpoint law as FOREIGN_HOME (measured, 2026-09-13).
         ProcessRecord consumerRemoved = sm(ctx, syncHomeStr, "uninstall-stale-consumer",
-                "uninstall", "older-consumer", "--yes");
+                "uninstall", "older-consumer");
 
         boolean pass = installDidNotReinstall && syncDidNotCloneItBack
                 && upgradeSucceeded && carrierLanded && standaloneRetired
@@ -326,7 +327,7 @@ public class PluginSupersessionMigrates {
         command.addAll(java.util.Arrays.asList(args));
         ProcessBuilder pb = new ProcessBuilder(command);
         SmEnv.apply(ctx, pb, home);
-        return Procs.run(ctx, label, pb);
+        return args[0].equals("uninstall") ? ReviewedRemoval.run(ctx, label, pb) : Procs.run(ctx, label, pb);
     }
 
     private static String readLog(Path reportDir, ProcessRecord rec) {

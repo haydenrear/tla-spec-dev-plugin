@@ -345,6 +345,30 @@ final class AgenticCacheSupport {
         pb.environment().put("UV_CACHE_DIR", cache.resolve("uv").toString());
         pb.environment().put("npm_config_cache", cache.resolve("npm").toString());
         pb.environment().put("PIP_CACHE_DIR", cache.resolve("pip").toString());
+        // Explicit offline replay. Keep the default cold measurement independent.
+        String seed = System.getenv("MRC_OFFLINE_PM");
+        if (seed != null && !seed.isBlank()) {
+            if (args.length > 0 && ("install".equals(args[0]) ||
+                    ("repo".equals(args[0]) && args.length > 1 && "provision".equals(args[1])))) {
+                for (String tool : List.of("node", "uv")) {
+                    Path target = envStore.resolve("pm").resolve(tool);
+                    if (Files.exists(target)) continue;
+                    Files.createDirectories(target.getParent());
+                    try {
+                        if (new ProcessBuilder("cp", "-R", Path.of(seed, tool).toString(), target.toString())
+                                .inheritIO().start().waitFor() != 0) throw new IOException("cannot seed " + tool);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException(e);
+                    }
+                }
+            }
+            System.err.println("Offline replay uses seeded tools and package caches. Exclude from cold evidence.");
+            for (String key : List.of("UV_CACHE_DIR", "npm_config_cache")) {
+                if (System.getenv(key) == null) throw new IOException("offline replay needs " + key);
+                pb.environment().put(key, System.getenv(key));
+            }
+        }
         pb.environment().put(SHARED_STORE_ENV, sharedStore(ctx).toString());
         pb.environment().putAll(extraEnv);
         return Procs.run(ctx, label, pb);

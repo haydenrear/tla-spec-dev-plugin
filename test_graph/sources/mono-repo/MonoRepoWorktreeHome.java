@@ -15,7 +15,7 @@ import java.nio.file.Path;
 /**
  * Case 2 of the two layouts (MRC-10, #473; {@code MonoRepoSyncInternal}'s
  * {@code ProvisionHomeCheckout}): the root home holds the ONE primary clone,
- * and a home cloned from it holds a detached git WORKTREE of that clone, not
+ * and a home cloned from it holds a namespaced git WORKTREE of that clone, not
  * a copy and not a second clone.
  *
  * <p>{@code home clone} is the command that makes the child home. What is
@@ -26,7 +26,7 @@ import java.nio.file.Path;
  *       and the root's is still a directory;</li>
  *   <li>{@code git worktree list}, run in the root's primary clone, names the
  *       child's checkout;</li>
- *   <li>the child's HEAD is detached, at the commit the root is at;</li>
+ *   <li>the child's HEAD is on its home branch, at the commit the root is at;</li>
  *   <li>a file written in the child's checkout does not appear in the root's.
  *       This is what tells a worktree from a link, and it is read back from
  *       the root's tree, not from a report.</li>
@@ -63,7 +63,7 @@ public class MonoRepoWorktreeHome {
             Path worktree = child.resolve("repos").resolve(MonoRepoSupport.REPO);
             Files.createDirectories(child.getParent());
 
-            boolean controlPrimaryIsARepository = Files.isDirectory(primary.resolve(".git"), LinkOption.NOFOLLOW_LINKS);
+            boolean controlPrimaryIsARepository = Files.isRegularFile(primary.resolve(".git"), LinkOption.NOFOLLOW_LINKS);
 
             ProcessRecord clone = MonoRepoSupport.sm(ctx, "home-clone", home,
                     "home", "clone", "--from", home, "--to", child.toString());
@@ -71,7 +71,7 @@ public class MonoRepoWorktreeHome {
             boolean childHoldsAWorktree = MonoRepoSupport.isLinkedWorktree(worktree)
                     && Files.isRegularFile(worktree.resolve("skill-manager-repo.toml"));
             boolean primaryIsStillTheOneRepository =
-                    Files.isDirectory(primary.resolve(".git"), LinkOption.NOFOLLOW_LINKS)
+                    Files.isRegularFile(primary.resolve(".git"), LinkOption.NOFOLLOW_LINKS)
                             && MonoRepoSupport.gitEntries(child).stream()
                                     .noneMatch(p -> Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS));
 
@@ -82,7 +82,8 @@ public class MonoRepoWorktreeHome {
             boolean atTheParentCommit = head.equals(MonoRepoSupport.log(ctx, "child-head").strip());
             ProcessRecord symbolic = MonoRepoSupport.git(ctx, "child-symbolic-ref", worktree,
                     "symbolic-ref", "-q", "HEAD");
-            boolean detached = childHoldsAWorktree && symbolic.exitCode() != 0;
+            boolean namespaced = childHoldsAWorktree && symbolic.exitCode() == 0
+                    && MonoRepoSupport.log(ctx, "child-symbolic-ref").strip().startsWith("refs/heads/home/");
 
             // A write in the child's checkout stays in the child's checkout.
             boolean editStaysInTheChild = false;
@@ -101,7 +102,7 @@ public class MonoRepoWorktreeHome {
                     && "worktree".equals(doc.path("holding").asText())
                     && MonoRepoSupport.real(Path.of(doc.path("checkout").path("path").asText("/nonexistent")))
                             .equals(MonoRepoSupport.real(worktree))
-                    && doc.path("checkout").path("detached").asBoolean(false)
+                    && !doc.path("checkout").path("detached").asBoolean(true)
                     && doc.path("members").size() == 2;
 
             String member = MonoRepoSupport.REPO + "/" + MonoRepoSupport.SKILL;
@@ -116,7 +117,7 @@ public class MonoRepoWorktreeHome {
             boolean noErrorRecordInTheChild = MonoRepoSupport.errorCount(childRecord) == 0;
 
             boolean pass = controlPrimaryIsARepository && clone.exitCode() == 0 && childHoldsAWorktree
-                    && primaryIsStillTheOneRepository && primaryKnowsTheWorktree && atTheParentCommit && detached
+                    && primaryIsStillTheOneRepository && primaryKnowsTheWorktree && atTheParentCommit && namespaced
                     && editStaysInTheChild && showSaysWorktree && memberLoadedFromTheWorktree
                     && noErrorRecordInTheChild;
             return (pass ? NodeResult.pass(ID)
@@ -131,7 +132,7 @@ public class MonoRepoWorktreeHome {
                     .assertion("child_home_holds_no_second_object_store", primaryIsStillTheOneRepository)
                     .assertion("primary_clone_lists_the_child_worktree", primaryKnowsTheWorktree)
                     .assertion("child_is_at_the_commit_its_parent_is_at", atTheParentCommit)
-                    .assertion("child_head_is_detached", detached)
+                    .assertion("child_head_is_namespaced", namespaced)
                     .assertion("a_write_in_the_child_checkout_does_not_reach_the_root", editStaysInTheChild)
                     .assertion("repo_show_in_child_says_worktree_and_its_own_checkout", showSaysWorktree)
                     .assertion("member_loaded_from_the_child_worktree", memberLoadedFromTheWorktree)

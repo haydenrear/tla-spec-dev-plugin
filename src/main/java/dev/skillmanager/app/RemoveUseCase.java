@@ -54,6 +54,23 @@ public final class RemoveUseCase {
      * @param agentsToUnlink  agent ids to unlink from. Empty = none. {@code null} = all known agents.
      * @param unregisterMcp   {@code true} to compute orphans and emit unregister effects.
      */
+    /** Return null only for a displayed announcement. Never run projections on preview. */
+    public static Program<Report> confirmedProgram(SkillStore store, Program<Report> program,
+            List<String> command, boolean yes, String plan, boolean dryRun) throws IOException {
+        List<SkillEffect> effects = new ArrayList<>(program.effects());
+        for (int i = 0; i < effects.size(); i++) {
+            if (!(effects.get(i) instanceof SkillEffect.RemoveUnitFromStore removal)) continue;
+            var dir = store.unitDir(removal.unitName(), removal.kind());
+            if (dev.skillmanager.store.SharedUnitCheckout.managed(dir)) {
+                if (!dev.skillmanager.store.SharedUnitCheckout.confirm(store, dir, command, yes, plan, dryRun)) return null;
+                effects.set(i, new SkillEffect.RemoveUnitFromStore(removal.unitName(), removal.kind(), plan));
+                return new Program<>(program.operationId(), effects, program.alwaysAfter(), program.decoder());
+            }
+        }
+        if (plan != null) throw new IOException("release plan does not match a registered checkout");
+        return program;
+    }
+
     public static Program<Report> buildProgram(SkillStore store, GatewayConfig gw,
                                                String skillName,
                                                List<String> agentsToUnlink,

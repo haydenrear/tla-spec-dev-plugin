@@ -93,7 +93,10 @@ public final class SyncGitHandler {
             return SyncGitPin.run(e, ctx, src, storeDir);
         }
 
-        if (!GitOps.isGitRepo(storeDir)) {
+        boolean localSnapshot = src != null && src.kind() == InstalledUnit.Kind.LOCAL_DIR
+                && dev.skillmanager.store.SharedUnitCheckout.managed(storeDir)
+                && GitOps.originUrl(storeDir) == null;
+        if (localSnapshot || !GitOps.isGitRepo(storeDir)) {
             // A unit the operator DELIBERATELY installed from a local path is
             // in exactly the state they asked for. It has nothing upstream, so
             // there is nothing for sync to do and nothing for anyone to fix.
