@@ -68,3 +68,17 @@ build/validation-reports/<runId>/
   envelope/<nodeId>.json    per-node envelope
   summary.json              unified summary (after validationReport)
 ```
+
+### Replaying the mono-repo graph offline
+
+With the pinned Node distribution and npm packages already cached, run
+
+```sh
+MRC_NODE_CACHE="$HOME/.skill-manager/pm/node" npm_config_cache="$HOME/.npm" \
+  npm_config_offline=true python3 test_graph/run-graphs.py --only mono-repo
+```
+
+The optional cache directory must contain an executable `current/bin/node`.
+The graph copies the distribution into a fresh fixture before provisioning.
+It leaves existing installations alone. Skill Manager still provisions the
+pinned Moon package and runs the build. Omit the variables for a cold install.

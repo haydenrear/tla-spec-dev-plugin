@@ -98,6 +98,25 @@ final class MonoRepoBuildSupport {
         command.addAll(List.of(args));
         ProcessBuilder pb = new ProcessBuilder(command);
         MonoRepoSupport.applyHome(ctx, pb, home);
+        // Optional offline replay seeds only Node. The real provision command still installs Moon.
+        String cache = System.getenv("MRC_NODE_CACHE");
+        Path node = Path.of(home, "pm", "node");
+        if (cache != null && !cache.isBlank() && args.length >= 2
+                && "repo".equals(args[0]) && "provision".equals(args[1])
+                && !Files.exists(node, LinkOption.NOFOLLOW_LINKS)) {
+            Path source = Path.of(cache).toAbsolutePath();
+            if (!Files.isExecutable(source.resolve("current/bin/node"))) {
+                throw new IllegalArgumentException("Missing current/bin/node in " + source);
+            }
+            try {
+                Files.createDirectories(node.getParent());
+            } catch (IOException e) {
+                throw new IllegalStateException("Cannot create " + node.getParent(), e);
+            }
+            ProcessRecord seed = Procs.run(ctx, label + "-node-cache",
+                    new ProcessBuilder("cp", "-R", source.toString(), node.toString()));
+            if (seed.exitCode() != 0) throw new IllegalStateException("Cannot seed Node from " + source);
+        }
         pb.environment().put("SKILL_MANAGER_SHARED_STORE", sharedStore(scratch).toString());
         pb.environment().put("HELLO_MONO_BUILD_LOG", realBuilds(scratch).toString());
         pb.environment().put("MOON_TELEMETRY", "false");

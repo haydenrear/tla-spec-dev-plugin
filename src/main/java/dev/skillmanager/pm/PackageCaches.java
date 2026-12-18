@@ -80,6 +80,8 @@ import java.util.Set;
  * issue #18 punched through the agent homes.
  */
 public final class PackageCaches {
+    /** Also retained when the bundled WTA client filters inherited uv settings. */
+    public static final String UV_CACHE_DIR = "UV_CACHE_DIR";
 
     /** Escape hatch: force a link mode when the operator knows better. */
     public static final String LINK_MODE_OVERRIDE = "SKILL_MANAGER_UV_LINK_MODE";
@@ -100,7 +102,7 @@ public final class PackageCaches {
      * a repair for a home that would otherwise have carved out its own.
      */
     public static Path uvCacheDir() {
-        Path explicit = fromEnv("UV_CACHE_DIR");
+        Path explicit = fromEnv(UV_CACHE_DIR);
         if (explicit != null) return explicit;
         Path xdg = fromEnv("XDG_CACHE_HOME");
         if (xdg != null) return xdg.resolve("uv");
@@ -184,7 +186,7 @@ public final class PackageCaches {
     public static Map<String, String> sharedEnv(Path materializationTarget) {
         Map<String, String> env = new LinkedHashMap<>();
         Path uvCache = uvCacheDir();
-        env.put("UV_CACHE_DIR", uvCache.toString());
+        env.put(UV_CACHE_DIR, uvCache.toString());
         env.put("npm_config_cache", npmCacheDir().toString());
         env.put("PIP_CACHE_DIR", pipCacheDir().toString());
         env.put("UV_LINK_MODE",
@@ -200,7 +202,7 @@ public final class PackageCaches {
      */
     public static Map<String, String> sharedEnvEnsured(Path materializationTarget) {
         Map<String, String> env = sharedEnv(materializationTarget);
-        for (String key : new String[]{"UV_CACHE_DIR", "npm_config_cache", "PIP_CACHE_DIR"}) {
+        for (String key : new String[]{UV_CACHE_DIR, "npm_config_cache", "PIP_CACHE_DIR"}) {
             try {
                 Files.createDirectories(Path.of(env.get(key)));
             } catch (IOException | RuntimeException tolerated) {

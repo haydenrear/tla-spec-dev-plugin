@@ -1,6 +1,7 @@
 package dev.skillmanager.wta;
 
 import dev.skillmanager.cli.SkillManagerCli;
+import dev.skillmanager.pm.PackageCaches;
 import dev.skillmanager.pm.PackageManagerRuntime;
 import dev.skillmanager.store.SkillStore;
 
@@ -86,7 +87,7 @@ public final class WtaClient {
      * {@code UV_OFFLINE} stays honoured). None of them chooses which wta code runs.
      */
     public static final Set<String> KEPT_UV =
-            Set.of("UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR", "UV_PYTHON_DOWNLOADS", "UV_OFFLINE");
+            Set.of(PackageCaches.UV_CACHE_DIR, "UV_PYTHON_INSTALL_DIR", "UV_PYTHON_DOWNLOADS", "UV_OFFLINE");
 
     private final List<String> command;
     private Path bundledProject;
