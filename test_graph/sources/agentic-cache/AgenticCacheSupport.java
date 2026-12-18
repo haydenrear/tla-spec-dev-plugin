@@ -1059,7 +1059,7 @@ final class AgenticCacheSupport {
      * <p>Per directory {@code <root>/<name>} under {@link #UNIT_ROOTS}:
      * <ul>
      *   <li>a symbolic link is {@code linked}: the tree is somebody else's;</li>
-     *   <li>a {@code .git} FILE ({@code gitdir: ...}) is a {@code worktree} of a
+     *   <li>a {@code .git} FILE is checked against the parent and registration of a
      *       repo store elsewhere: its files are a checkout, not a copy;</li>
      *   <li>a {@code .git} DIRECTORY is an {@code own_object_store}, and the tree
      *       is a copy (a clone of a clone is still a copy);</li>
@@ -1069,7 +1069,7 @@ final class AgenticCacheSupport {
      * sizes of regular files (never {@code du}); the units class's PRIVATE
      * bytes come from the extent probe's census and are read beside this row.
      */
-    static Map<String, Object> unitsRow(Path store) throws IOException {
+    static Map<String, Object> unitsRow(Path store, Path parent) throws IOException {
         long dirs = 0, copied = 0, ownStores = 0, worktrees = 0, linked = 0;
         long apparent = 0, objectStoreApparent = 0;
         Map<String, Object> perRoot = new LinkedHashMap<>();
@@ -1096,8 +1096,11 @@ final class AgenticCacheSupport {
                         copied++;
                         storeBytes = apparentBytes(git);
                     } else if (Files.isRegularFile(git, LinkOption.NOFOLLOW_LINKS)) {
-                        shape = "worktree";
-                        worktrees++;
+                        shape = capture(List.of(StorageSharing.python(),
+                                classProbe().resolveSibling("git_unit.py").toString(), unit.toString(),
+                                parent.resolve(rootName).resolve(name).toString())).strip();
+                        if ("worktree".equals(shape)) worktrees++;
+                        else copied++;
                     } else {
                         shape = "copied";
                         copied++;

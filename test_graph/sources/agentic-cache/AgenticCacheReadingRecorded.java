@@ -45,7 +45,7 @@ public class AgenticCacheReadingRecorded {
                     "agentic.cache.clone.profile", "agentic.cache.apply.report",
                     "agentic.cache.mono.repo.build")
             .tags("agentic-cache", "report")
-            .timeout("120s")
+            .timeout("600s")
             .output("reading", "string");
 
     /**
@@ -545,7 +545,12 @@ public class AgenticCacheReadingRecorded {
         for (Map.Entry<String, Path> entry : stores.entrySet()) {
             Map<String, Object> row;
             if (Files.isDirectory(entry.getValue())) {
-                row = AgenticCacheSupport.unitsRow(entry.getValue());
+                Path parent = switch (entry.getKey()) {
+                    case "a", "b" -> stores.get("project");
+                    case "mono_wt_shared", "mono_wt_private" -> stores.get("mono_root");
+                    default -> entry.getValue();
+                };
+                row = AgenticCacheSupport.unitsRow(entry.getValue(), parent);
             } else {
                 row = new LinkedHashMap<>();
                 for (String field : UNIT_ROW_FIELDS) row.put(field, null);
@@ -561,13 +566,16 @@ public class AgenticCacheReadingRecorded {
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("method", "per home, each directory under skills/, plugins/, docs/, harnesses/ "
-                + "and repos/: a symlink is linked; a .git FILE is a worktree of a repo store "
-                + "elsewhere; a .git DIRECTORY is its own object store and a copied tree; no "
+                + "and repos/: a symlink is linked; a .git FILE must match the parent store and backlink "
+                + "or count as a copy; a .git DIRECTORY is its own object store and a copied tree; no "
                 + ".git is a copied tree. unit_trees_copied = own_object_stores + plain copies. "
                 + "apparent_bytes sums regular-file sizes (never du); private_bytes is the "
                 + "extent probe's units class from the build census (files >= 4096 bytes "
                 + "only), null where the probe was not run. Read after every measuring node, "
                 + "before tear-down; the homes are as the graph left them");
+        out.put("git_backed_child", JsonMapper.MAPPER.readValue(AgenticCacheSupport.capture(List.of(
+                StorageSharing.python(), AgenticCacheSupport.classProbe().resolveSibling("git_unit.py").toString())),
+                Map.class));
         out.put("homes", homes);
         return out;
     }
