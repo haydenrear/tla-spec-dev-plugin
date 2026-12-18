@@ -610,3 +610,15 @@ def test_pilot2_an_issue_is_not_closed_while_its_pr_stays_open(fixture, capsys):
     closeout_id = _start(capsys, issue=9, pr=7, push=False)
     code, _, plan = _plan(closeout_id, capsys)
     assert not any("closes #9" in p for p in plan["problems"]), plan["problems"]
+
+
+@pytest.mark.parametrize("action", ["teardown", "sweep"])
+def test_pr_acceptance_cannot_confirm_a_separate_deletion_plan(tmp_path, monkeypatch, action):
+    import subprocess
+    output = "would remove x /tmp/x\nconfirm with --yes --plan 12345678abcdef00"
+    monkeypatch.setattr(closeout, "_run", lambda *a, **kw: subprocess.CompletedProcess([], 0, output, ""))
+    monkeypatch.setattr(closeout, "_run_checked", lambda *a, **kw: pytest.fail("unreviewed deletion"))
+    plan = {"steps": [{"id": action, "cwd": ".", "ticket": "x", "commands": [["skt"]]}],
+            "rehearsal": {"steps": {action: {"would_remove": ["would remove x /tmp/x"]}}}}
+    failed = closeout._run_steps(plan, tmp_path, [], 5, False)
+    assert failed and failed["step"] == action and "12345678abcdef00" in failed["output"]

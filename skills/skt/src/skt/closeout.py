@@ -1473,12 +1473,22 @@ def _run_steps(plan: dict, root: Path, log: list, checks_timeout: int, allow_uns
             if dry.returncode:
                 return {"step": step["id"], "reason": "`skt ticket close --dry-run` refused just before the "
                         "teardown; nothing was removed", "output": _output(dry)}
+            if "--yes --plan" in _output(dry):
+                # Accepting a PR plan does not approve WTA's deletion set.
+                return {"step": step["id"], "reason": "Ticket retirement needs separate WTA confirmation. "
+                        "Review the current home or worktree plan. Nothing was removed.", "output": _output(dry)}
         if step["id"] == "sweep":
             dry = _run(["skt", "ticket", "sweep"], cwd)
             extra = sorted(set(would_remove(dry.stdout)) - set(rehearsed.get("would_remove") or []))
             if dry.returncode or extra:
                 return {"step": step["id"], "reason": "the sweep would remove what its rehearsal did not show; "
                         "nothing was swept", "extra": extra, "output": _output(dry)}
+            if "--yes --plan" in _output(dry):
+                if not would_remove(dry.stdout):
+                    log.append({"step": step["id"], "skipped": "no eligible tickets", "output": _output(dry)})
+                    continue
+                return {"step": step["id"], "reason": "Review each ticket sweep plan separately. "
+                        "Nothing was swept.", "output": _output(dry)}
         if step["id"] == "worktree-close-out":
             stopped = _confirm_worktree(step, root, log)
             if stopped:

@@ -165,8 +165,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ticket.add_argument(
         "--into",
-        help="close/sweep: the destination home for the `home close-out` gate "
-        "(default: the MAIN working tree's .skill-manager)",
+        help="Legacy destination. Sync separately before close or sweep.",
     )
     ticket.add_argument(
         "-y", "--yes", action="store_true",

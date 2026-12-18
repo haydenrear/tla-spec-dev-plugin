@@ -101,7 +101,7 @@ FLAGS_NOT_FOR = {
     "close": ["--base", "--path", "--epic", "--into", "--json"],
     "info": ["--base", "--path", "--into", "--yes"],
     "list": ["--base", "--path", "--into", "--yes"],
-    "sweep": ["--base", "--path", "--target"],
+    "sweep": ["--base", "--path", "--into", "--force"],
 }
 
 

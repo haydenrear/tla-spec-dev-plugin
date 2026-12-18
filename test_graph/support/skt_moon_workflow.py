@@ -202,6 +202,9 @@ mkdir -p report
         return target["hash"]
 
     original = build_result(first, "miss")
+    manifest = Path(first["cache"]["store"]) / "manifests" / original[:2] / original[2:]
+    require(manifest.is_file() and manifest.resolve().is_relative_to((root / "shared").resolve()),
+            "Moon wrote the build manifest into the reported external store")
     require(build_result(second, "hit") == original, "ticket hit uses the cold build hash")
     require(first["cache"]["store"] == second["cache"]["store"] and first["run_log"] != second["run_log"],
             "distinct logs and one shared output store")
