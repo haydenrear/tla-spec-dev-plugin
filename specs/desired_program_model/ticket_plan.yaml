@@ -632,7 +632,6 @@ epic_goals:
 
   - id: GOAL-evals-pass
     kind: eval
-    status: DEFERRED  # owner 2026-12-11: evals skipped until the owner says
     statement: >
       Agents working on mono-repos and through skt wta refusals finish their
       tasks without losing work: every w-mr-* and w-wta-* case passes.
@@ -665,9 +664,8 @@ epic_goals:
 eval_budget:
   currency: USD
   limit: 150
-  status: DEFERRED
-  deferred: "Owner 2026-12-16: add cases alongside functionality and defer live scoring until the final integrated comparison. No billed run before owner authorization."
-  note: "MRC-20 estimated $55-110 per full w-mr-* campaign (~180 runs). Covers MRC-29's baseline arm and MRC-40's campaign over w-mr-* and w-wta-*. Not spent before the owner agrees."
+  status: AUTHORIZED
+  note: "Owner authorized live scoring on 2026-12-17. Wave 27 comparison and follow-up reported about $51.24 combined. Keep the integrated w-mr-* and w-wta-* comparison for MRC-40 within the remaining budget. See review/step-2j/follow-up.md."
 
 tickets:
   # ---------------------------------------------------------------- wave 1
@@ -3469,8 +3467,7 @@ tickets:
   - id: MRC-39
     github_issue: https://github.com/haydenrear/skill-manager/issues/528
     title: "Evals for an agent working through skt wta refusals"
-    status: held
-    held: "Owner 2026-12-16: live scoring deferred. Two recording-based WTA cases added during wave 27. This ticket still owns the integrated refusal and end-state cases after MRC-35."
+    status: planned
     role: implementation
     schedule_revision: 18
     wave: 31
@@ -3513,9 +3510,7 @@ tickets:
     objective: >
       Run every harness on the integrated tip: the property harness at the final
       example budget on every adapter; the catalog check and uncataloged-error
-      count; the agentic-cache graph; the eval campaign ONLY if the owner has
-      lifted the eval deferral (otherwise GOAL-evals-pass is reported
-      undecided, deferred by the owner); the moon cold/warm measurement;
+      count; the agentic-cache graph; the authorized eval campaign within eval_budget; the moon cold/warm measurement;
       and a fourth manual pass over migrated paths that re-runs every MAN3
       reproduction. The kickoff goals (decided by MRC-15) are re-read as guards
       from the same mono-repo and agentic-cache runs and reported beside them. Report each goal baseline -> measured -> target.

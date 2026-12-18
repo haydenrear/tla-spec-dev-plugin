@@ -319,3 +319,5 @@ The [completed comparison](claude-evals.md) supersedes the earlier scoring
 deferral for these 20 cases. The two oversized legacy ticket fixtures remain
 excluded. The epic passed 105/120 samples and the baseline passed 67/120.
 Review R2J-27 through R2J-32 before carrying these cases into the next wave.
+
+[Wave 27 follow-up, regression ledger and live replays](follow-up.md)
