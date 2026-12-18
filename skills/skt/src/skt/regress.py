@@ -1536,7 +1536,9 @@ def close(run_id: str, keep_state: bool = False, start: str | Path = ".", *,
             if _git(["rev-parse", "--abbrev-ref", "HEAD"], worktree) != branch or common_dir(worktree) != common_dir(start):
                 raise RegressError("candidate worktree identity changed; preserving checkout")
         else:
-            raise RegressError("unregistered checkout preserved; inspect the path before retrying")
+            changes = _orphan_changes(record, worktree, start)
+            raise RegressError("unregistered checkout preserved; inspect the path before retrying: "
+                               + ", ".join(changes))
     if _sibling("regress_batch").decide(record, start, accept, reject):
         if not (accept or reject):
             return 0

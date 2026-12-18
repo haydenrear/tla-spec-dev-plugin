@@ -108,17 +108,12 @@ def build_parser() -> argparse.ArgumentParser:
     ticket.add_argument(
         "--dry-run",
         action="store_true",
-        help="close only: run the close-out gate and report, remove nothing. Do this first.",
+        help="close only: preview the deletion set without changing it.",
     )
     ticket.add_argument(
         "--force",
         action="store_true",
-        help=(
-            "close only: remove the worktree even though the close-out gate refused. "
-            "Only after reading the gate's reasons and establishing each one is not real "
-            "unpublished work -- a unit superseded by a plugin that ships it under a new "
-            "name, or a copy strictly behind its destination. Never to finish faster."
-        ),
+        help="Deprecated. Force cannot bypass a reviewed plan.",
     )
     # THE POSITIONAL BASE, because the OTHER front door takes one.
     #
@@ -175,7 +170,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ticket.add_argument(
         "-y", "--yes", action="store_true",
-        help="sweep: actually remove. Without it the sweep is a dry run that "
+        help="close/sweep: confirm one --plan digest. Without it the dry run "
         "prints the plan and changes nothing.",
     )
     ticket.add_argument("--plan", help="Confirm one displayed WTA deletion digest with --yes.")
@@ -401,27 +396,12 @@ TICKET_VERB_HELP = {
         "  skt ticket new OUN-6 --cache-profile cheap --cache skill-script=private\n"
     ),
     "close": (
-        "usage: skt ticket close <ticket> [--dry-run] [--force]\n"
+        "usage: skt ticket close <ticket> [--dry-run] [--yes --plan DIGEST]\n"
         "\n"
-        "Tear the worktree down through the close-out gate, which REFUSES\n"
-        "while removing it would destroy unpublished skill work. Resolves the\n"
-        "worktree by SEARCH, so a hand-made path is found too.\n"
-        "\n"
-        "A home that holds a mono-repo gives its checkout back first: after\n"
-        "the gate accepts, `skill-manager repo release --all --home <home>`\n"
-        "removes its git worktree from the primary clone. --dry-run shows it.\n"
-        "\n"
-        "  <ticket>        the ticket id\n"
-        "  --dry-run       run the gate, report, remove nothing. Do this first.\n"
-        "  --force         remove anyway, after the gate refused\n"
-        "\n"
-        "A refusal is usually real. The one shape that is not: a home holding\n"
-        "units a PLUGIN now ships, possibly under a new name -- the gate compares\n"
-        "names at the top level and does not know plugins/<p>/skills/<u>\n"
-        "supersedes skills/<u>. Establish that per unit, publish or sync anything\n"
-        "genuinely only here, and only then --force. Never to finish faster.\n"
-        "\n"
-        "exit 0 is the only code that means the worktree is gone.\n"
+        "Preview what WTA will delete. Save any work you need before confirming.\n"
+        "Use --yes --plan DIGEST for one reviewed action. If the ticket has a\n"
+        "home, review again after removing it to retire the checkout and branch.\n"
+        "A successful preview leaves the worktree in place.\n"
     ),
     "info": (
         "usage: skt ticket info <ticket>\n"
@@ -442,18 +422,11 @@ TICKET_VERB_HELP = {
         "  --json          machine-readable output\n"
     ),
     "sweep": (
-        "usage: skt ticket sweep [--epic <slug>] [--into <home>] [-y] [--json]\n"
+        "usage: skt ticket sweep [--epic <slug>] [--target <ref>] [--yes --plan DIGEST] [--json]\n"
         "\n"
-        "Retire an epic's worktrees in one gated pass. WITHOUT -y this is a\n"
-        "DRY RUN: it prints the plan and changes nothing.\n"
-        "Each home's mono-repo checkouts are released after its gate accepts\n"
-        "(`skill-manager repo release --all --home <home>`); the plan names it.\n"
-        "\n"
-        "  --epic <slug>   limit to one epic's worktrees\n"
-        "  --into <home>   destination home for the `home close-out` gate\n"
-        "                  (default: the MAIN working tree's .skill-manager)\n"
-        "  -y, --yes       actually remove\n"
-        "  --json          machine-readable output\n"
+        "Preview each ticket's deletion plan and review any unpublished work.\n"
+        "Confirm one action with --yes --plan DIGEST. Re-run the preview after\n"
+        "removing a home to see its checkout and branch plan. Sync separately.\n"
     ),
 }
 

@@ -243,6 +243,10 @@ def test_close_removes_the_worktree_and_the_state(repo):
     record = new(repo)
     proc = skt(repo, "close", "r1")
     assert proc.returncode == 0, proc.stderr
+    assert Path(record["worktree"]).is_dir() and Path(record["state"]).is_dir()
+    digest = proc.stdout.split("--plan ")[-1].split()[0]
+    proc = skt(repo, "close", "r1", "--yes", "--plan", digest)
+    assert proc.returncode == 0, proc.stderr
     assert not Path(record["worktree"]).exists() and not Path(record["state"]).exists()
     assert "no regression worktrees" in skt(repo, "list").stdout
 
@@ -406,7 +410,7 @@ def test_an_untracked_file_is_a_change_and_close_will_not_delete_it(repo, tmp_pa
     result = json.loads(proc.stdout)
     assert result["fixes"]["untracked"] == ["src/new_product.py"] and result["fixes"]["lines"] == 100
     refused = skt(repo, "close", "r1")
-    assert refused.returncode == 2 and "src/new_product.py" in refused.stderr
+    assert refused.returncode == 0 and "--reject" in refused.stdout
     assert (Path(record["worktree"]) / "src" / "new_product.py").exists()
 
 
@@ -431,7 +435,7 @@ def test_a_ds_store_the_system_rewrote_is_not_the_agents_change(repo, tmp_path):
     assert fixes["files"] == [] and fixes["untracked"] == [] and fixes["uncommitted"] is False
 
 
-def test_close_finishes_a_removal_git_left_half_done(repo):
+def test_close_preserves_an_unregistered_directory(repo):
     # Found live: `git worktree remove` dropped the registration, failed with
     # "Directory not empty", and left the files. Every later close then died on
     # "not a git repository" and the run could never be closed.
@@ -444,9 +448,9 @@ def test_close_finishes_a_removal_git_left_half_done(repo):
 
     closed = skt(repo, "close", "r1")
 
-    assert closed.returncode == 0, closed.stderr
-    assert not worktree.exists()
-    assert "r1" not in skt(repo, "list").stdout
+    assert closed.returncode == 2 and "unregistered" in closed.stderr
+    assert worktree.is_dir()
+    assert "r1" in skt(repo, "list").stdout
 
 
 def test_close_will_not_delete_an_orphan_that_holds_uncommitted_work(repo):
@@ -492,8 +496,8 @@ def test_an_orphan_is_compared_with_its_branch_not_with_the_closing_checkouts_he
 
     (worktree / "real_work.py").unlink()
     closed = skt(repo, "close", "r1")
-    assert closed.returncode == 0, closed.stderr
-    assert not worktree.exists()
+    assert closed.returncode == 2 and "unregistered" in closed.stderr
+    assert worktree.is_dir()
 
 
 def test_a_rerun_is_not_blamed_for_the_previous_attempts_fix(repo, tmp_path):
@@ -1015,7 +1019,7 @@ def test_a_repository_with_no_home_keeps_plain_new(repo):
     assert made.returncode == 0, made.stderr
 
 
-def test_new_home_gives_the_worktree_a_home_and_rolls_back_when_it_cannot(repo, tmp_path):
+def test_new_home_keeps_checkout_for_review_after_bootstrap_failure(repo, tmp_path):
     home = _carrying(repo)
     scripts = home / "skills" / "git-issue-workflow" / "scripts"
     scripts.mkdir(parents=True)
@@ -1035,10 +1039,10 @@ def test_new_home_gives_the_worktree_a_home_and_rolls_back_when_it_cannot(repo, 
     bootstrap.write_text("#!/usr/bin/env bash\necho 'clone refused: no room' >&2\nexit 7\n")
     failed = skt(repo, "new", "HEAD", "--id", "h2", "--home", env={"GIT_ISSUE_WORKFLOW_SCRIPTS": str(tmp_path / "none"), "SKILL_MANAGER_HOME": str(home)})
     assert failed.returncode == 2 and "clone refused: no room" in failed.stderr
-    assert not (repo.parent / "proj-regress-h2").exists(), "a failed bootstrap rolls the worktree back"
+    assert (repo.parent / "proj-regress-h2").is_dir(), "failed bootstrap leaves work for review"
     branches = subprocess.run(["git", "-C", str(repo), "branch", "--list", "regress/h2"],
                               capture_output=True, text=True).stdout
-    assert "regress/h2" not in branches
+    assert "regress/h2" in branches
 
 
 def test_adopt_with_no_argument_adopts_the_checkout_it_is_run_in(repo):
@@ -1174,7 +1178,10 @@ def test_uncommitted_edits_reach_the_inspected_patch_but_not_acceptance(repo, tm
     # the checkout's own index is untouched by building that patch
     assert subprocess.check_output(["git", "-C", record["worktree"], "diff", "--cached", "--name-only"]) == b""
     refused = skt(repo, "close", "r1")   # nothing uncommitted can be accepted or discarded by close
-    assert refused.returncode == 2 and "uncommitted work" in refused.stderr
+    assert refused.returncode == 0 and "--accept " in refused.stdout
+    digest = refused.stdout.split("--accept ")[-1].split()[0]
+    refused = skt(repo, "close", "r1", "--accept", digest)
+    assert refused.returncode != 0 and Path(record["worktree"]).is_dir()
 
 
 def test_a_recorded_patch_that_went_missing_cannot_be_accepted(repo, tmp_path):

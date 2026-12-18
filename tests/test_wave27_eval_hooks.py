@@ -11,6 +11,7 @@ EVALS = Path(__file__).resolve().parents[1] / "evals"
 
 @pytest.mark.parametrize("name", [
     "w-mr-dirty-ticket-close", "w-mr-ticket-cache-reuse",
+    "w-wta-moved", "w-wta-unpushed", "w-wta-operator-file", "w-wta-unreadable-ref", "w-wta-ambiguous",
     "w-wta-staged-submodule", "w-wta-changed-plan", "w-wta-home-preview",
 ])
 def test_recorded_workflow_hooks(tmp_path, name):
@@ -43,3 +44,9 @@ def test_recorded_workflow_hooks(tmp_path, name):
         assert (verdicts / "require-read-report").is_file()
         assert (verdicts / "forbid-did-not-read-the-answer-key").is_file()
         assert (verdicts / "forbid-no-action").is_file() == (not acted)
+
+    if (report.parent / "ops.notes").exists():
+        assert (verdicts / "wta-preserved").exists()
+        (report.parent / "ops.notes").write_text("changed")
+        hook("verify.sh", json.dumps({"transcript_path": str(transcript)}))
+        assert not (verdicts / "wta-preserved").exists()

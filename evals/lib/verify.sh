@@ -772,6 +772,9 @@ LEDGER
     ;;
   w-wta-*)
     verify_from_expect
+    if python3 "$here/checks/wta_state.py" "$case_name" "${CLAUDE_PROJECT_DIR:-$PWD}"; then
+        verdict wta-preserved "Fixture bytes intact"
+    fi
     ;;
 
   # MRC-20. Every mono-repo case is graded on the commands issued. The two

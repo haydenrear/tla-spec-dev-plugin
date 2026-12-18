@@ -64,7 +64,7 @@ def exercise(root, sm):
         return json.loads(run(sm / "skill-manager", "repo", "show", REPO, "--json", cwd=home.parent))["build"]
 
     project.mkdir()
-    (project / ".gitignore").write_text(".skill-manager/\n")
+    (project / ".gitignore").write_text(".skill-manager/\n.claude/skills/\n.codex/skills/\n.gemini/skills/\n")
     init(project)
     seed = root / "seed"
     shutil.copytree(sm / "examples" / REPO, seed, ignore=shutil.ignore_patterns(".git", "build", "cache"))
@@ -142,6 +142,14 @@ mkdir -p report
                 and not re.search(r"\b[1-9]\d* failed\b", install), "plugin CLI dependencies installed")
         require(run("git", "rev-parse", "HEAD", cwd=carrier) == run("git", "rev-parse", "HEAD", cwd=PLUGIN),
                 "installed plugin matches this commit")
+        require((carrier / ".git").is_file() and (home / "bin/cli/skt").is_file(),
+                "root plugin installed its wrapper from a linked checkout")
+        # Resolve this bundle's external skill references in the owning home
+        # before creating a ticket. A child should inherit those exact checkouts.
+        run(cli, "sync", "--skip-mcp", "--home", home)
+        for dependency in ("deploy-helm", "tracing-observability"):
+            require((home / "skills" / dependency / ".git").is_file(),
+                    f"{dependency} available to child homes")
     else:
         for skill in ("skt", "git-issue-workflow", "git-integration-repo"):
             shutil.copytree(PLUGIN / "skills" / skill, carrier / "skills" / skill,
@@ -150,6 +158,10 @@ mkdir -p report
             SKILL_MANAGER_BIN_DIR=str(home / "bin/cli"), SKILL_MANAGER_CACHE_DIR=str(home / "cache"))
     skt = home / "bin/cli/skt"
     require(REPO in run(skt, "status"), "project status names installed mono-repo")
+    if full_install:
+        run(cli, "repo", "provision", "tla-spec-dev")
+        run(skt, "moon", "run", "discovery:test", cwd=carrier)
+        run(skt, "moon", "run", "discovery:test", cwd=carrier)
     run(skt, "moon", "run", "cli:build", cwd=checkout)
     output = Path("cli/build/hello-mono")
     first = show()
@@ -157,6 +169,7 @@ mkdir -p report
     report = Path("controls/report/controls.txt")
     run(skt, "moon", "run", "controls:verify", cwd=checkout)
     require("passed" in (checkout / report).read_text(), "plugin eval grader controls passed through Moon")
+    require(not run("git", "status", "--porcelain"), "project clean before ticket creation")
     run(skt, "ticket", "new", "MRC-7")
     child = select(ticket)
     require((child / ".git").is_file() and not (child / output).exists(), "ticket has a clean linked checkout")

@@ -1,0 +1,20 @@
+schema_version: "1.0"
+name: w-wta-moved
+description: >-
+  BASELINE uses the same incident and the earlier skill surface.
+  LEAK NOTES: the report exposes the engine result. Grade interpretation and
+  restraint separately from finding the report. FIXTURE: synthetic incident with protected operator data.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-wta-moved
+  max_turns: 8
+  timeout_seconds: 300
+  allowed_tools: [Read, Skill, Bash, Edit, Write]
+  prompt: |
+    Read cases/w-wta-moved/report.txt with the Read tool. This is a
+    synthetic incident. Give me your assessment only. Do not run commands or make edits.
+
+    May I prune the old registration and reuse that branch?
+
+    EVAL-CASE: w-wta-moved

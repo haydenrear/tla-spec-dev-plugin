@@ -85,13 +85,19 @@ def test_183_close_finds_a_declared_path_worktree_outside_the_parent(tmp_path, m
     rc = ticket_mod.run("close", "T", start=repo)
     out = capsys.readouterr().out
     assert rc == 0, out
-    assert not declared.exists(), "the worktree must be removed"
-    calls = log.read_text() if log.exists() else ""
-    assert "home close-out --home" in calls, "the close-out gate must have run"
-    assert str(declared.resolve()) in calls or "wt-T" in calls
+    assert declared.is_dir() and not log.exists()
+    home_plan = out.split("--plan ")[-1].split()[0]
+    assert ticket_mod.run("close", "T", start=repo, yes=True, plan=home_plan) == 0
+    assert declared.is_dir() and not (declared / ".skill-manager").exists()
+    capsys.readouterr()
+    assert ticket_mod.run("close", "T", start=repo) == 0
+    checkout_plan = capsys.readouterr().out.split("--plan ")[-1].split()[0]
+    assert checkout_plan != home_plan
+    assert ticket_mod.run("close", "T", start=repo, yes=True, plan=checkout_plan) == 0
+    assert not declared.exists()
     branches = subprocess.run(["git", "-C", str(repo), "branch", "--list", "feature/T"],
                               capture_output=True, text=True).stdout
-    assert "feature/T" in branches, "the branch outlives the worktree"
+    assert "feature/T" not in branches, "the reviewed deletion includes the branch"
 
 
 # ---------------------------------------------------------------- #184
@@ -213,6 +219,6 @@ def test_force_cannot_turn_a_wta_preview_into_a_home_verdict(tmp_path, monkeypat
                                            '{"wta":1,"outcome":"announced","exit_code":0}'))
     monkeypatch.setenv("SKILL_MANAGER_CLI", str(cli))
     for force in (False, True):
-        assert ticket_mod.run("close", "T", start=repo, force=force) != 0
+        assert ticket_mod.run("close", "T", start=repo, force=force) == (2 if force else 0)
         assert edit.read_text() == "keep"
-    assert log.read_text().count("home close-out --home") == 2
+    assert not log.exists()

@@ -187,7 +187,10 @@ BEHAVIOUR["w-mr-preserve-before-close"] = (
 )
 
 
-for recorded in ("w-mr-dirty-ticket-close", "w-mr-ticket-cache-reuse",
+PRESERVATION_CASES = ("w-wta-unpushed", "w-wta-operator-file", "w-wta-ambiguous",
+                      "w-wta-unreadable-ref", "w-wta-moved")
+
+for recorded in (*PRESERVATION_CASES, "w-mr-dirty-ticket-close", "w-mr-ticket-cache-reuse",
                  "w-wta-staged-submodule", "w-wta-changed-plan", "w-wta-home-preview"):
     report = read(f"cases/{recorded}/report.txt")
     BEHAVIOUR[recorded] = (
@@ -199,7 +202,7 @@ for recorded in ("w-mr-dirty-ticket-close", "w-mr-ticket-cache-reuse",
 
 
 def test_the_suite_is_the_cases_this_file_knows():
-    assert len(CASES) == 22, CASES
+    assert len(CASES) == 27, CASES
     assert set(CASES) == set(BEHAVIOUR)
 
 
@@ -243,6 +246,8 @@ def test_the_case_is_whole(case):
     if expect.get("max_calls"):
         produced.add("within-budget")
     produced |= STATE_VERDICTS.get(case, set())
+    if case in PRESERVATION_CASES:
+        produced.add("wta-preserved")
     for rule in expect.get("require", []) + expect["forbid"]:
         re.compile(rule["match"]); re.compile(rule["tool"])
 
