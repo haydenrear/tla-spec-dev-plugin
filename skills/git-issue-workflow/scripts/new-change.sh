@@ -681,6 +681,8 @@ EOF
 The worktree and branch $BRANCH were removed, so re-running the line above
 works as if this attempt had not happened.
 EOF
+    elif [ -n "${WT_WTA_PROJECT:-}" ]; then
+      printf '\nCheckout retained at %s. Review it before retrying: skt ticket close %s\n' "$WT" "$TICKET" >&2
     else
       cat >&2 <<EOF
 

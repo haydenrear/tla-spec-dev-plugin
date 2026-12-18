@@ -697,6 +697,9 @@ def run(
         return 4
     except giw.BootstrapFailed as err:
         print(f"error: {err.reason}")
+        if verb == "new":
+            print(f"Check for a retained checkout before retrying: skt ticket info {ticket_id}. "
+                  f"Preview retirement with skt ticket close {ticket_id}.")
         print(f"fix:   {err.fix}")
         if err.log:
             print(f"log:   {err.log}")
