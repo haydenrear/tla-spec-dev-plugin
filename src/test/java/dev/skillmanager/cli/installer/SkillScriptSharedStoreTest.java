@@ -53,6 +53,17 @@ public final class SkillScriptSharedStoreTest {
     public static int run() throws Exception {
         Tests.Suite suite = Tests.suite("SkillScriptSharedStoreTest");
 
+        suite.test("shared: per-home gitdir pointers do not change the entry key", () -> {
+            Scene scene = Scene.create();
+            for (String id : List.of("first", "second")) {
+                SkillStore home = scene.home(id, true);
+                Files.writeString(home.skillDir(UNIT).resolve(".git"), "gitdir: /example/worktrees/" + id + "\n");
+                install(home, false);
+            }
+            assertEquals(1, scene.runs(), "one build across two worktrees");
+            assertEquals(1, scene.store().list().size(), "one shared entry");
+        });
+
         suite.test("shared: the script runs once, and the second home materializes without running it", () -> {
             Scene scene = Scene.create();
             SkillStore first = scene.home("first", true);

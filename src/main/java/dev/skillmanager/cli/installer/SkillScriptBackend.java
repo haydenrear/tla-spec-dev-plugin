@@ -393,6 +393,9 @@ public final class SkillScriptBackend implements InstallerBackend {
             public java.nio.file.FileVisitResult visitFile(
                     Path file, java.nio.file.attribute.BasicFileAttributes attrs) {
                 String name = file.getFileName().toString();
+                // A linked checkout stores the per-home gitdir in a file.
+                // It is metadata just like the .git directory skipped above.
+                if (name.equals(".git")) return java.nio.file.FileVisitResult.CONTINUE;
                 // Bytecode written beside its source (MRC-17), as __pycache__ above.
                 if (name.endsWith(".pyc") || name.endsWith(".pyo")) {
                     return java.nio.file.FileVisitResult.CONTINUE;
