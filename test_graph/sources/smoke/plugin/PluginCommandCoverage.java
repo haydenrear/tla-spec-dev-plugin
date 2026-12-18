@@ -68,7 +68,8 @@ public class PluginCommandCoverage {
                     "upgrade", pluginName);
             String upgradeBody = readLog(ctx, "upgrade");
             boolean upgradeSeesPlugin = upgrade.exitCode() == 5
-                    && upgradeBody.contains(pluginName + ": not git-tracked");
+                    && upgradeBody.contains(pluginName + ": local snapshot has no upgrade source")
+                    && upgradeBody.contains("sync " + pluginName + " --from");
 
             boolean pass = listShowsPlugin && showDisplaysPlugin && depsDisplaysPlugin
                     && lockIncludesPlugin && upgradeSeesPlugin;

@@ -1,6 +1,7 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
 //SOURCES ../../sdk/java/src/main/java/com/hayden/testgraphsdk/sdk/*.java
 //SOURCES TicketLifecycleSupport.java
+//SOURCES ../lib/ReviewedRemoval.java
 //SOURCES ../tripwire/TripwireSupport.java
 
 import com.hayden.testgraphsdk.sdk.Node;
@@ -112,6 +113,19 @@ public class TicketLifecycleFixtureBuilt {
                         "install", sources.resolve(unit).toString(), "--yes"));
             }
             boolean installsExitedZero = installs.stream().allMatch(p -> p.exitCode() == 0);
+            // The file-level conflict experiment below edits without making
+            // commits. Reproduce the original directory-based installs. The
+            // worktree-homes graph separately tests Git conflicts and dirty holds.
+            for (String unit : List.of(TicketLifecycleSupport.SHARED,
+                    TicketLifecycleSupport.UNIT_A, TicketLifecycleSupport.UNIT_B)) {
+                Path dest = TicketLifecycleSupport.unitDir(rootHome, unit);
+                ProcessBuilder release = new ProcessBuilder(SmEnv.cli().toString(),
+                        "wta", "release", "--checkout", dest.toString());
+                SmEnv.apply(ctx, release, rootHome.toString());
+                TicketLifecycleSupport.sandboxRoot(ctx).ifPresent(rootPath ->
+                        SmEnv.alsoRedirectPosixHome(release, rootPath));
+                ReviewedRemoval.restoreLegacyDirectory(ctx, release, sources.resolve(unit), dest);
+            }
             boolean rootHomeHasTheUnits = Files.isRegularFile(
                         TicketLifecycleSupport.unitDir(rootHome, TicketLifecycleSupport.SHARED)
                                 .resolve("references/page.md"))

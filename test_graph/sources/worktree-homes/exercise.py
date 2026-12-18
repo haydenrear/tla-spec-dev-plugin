@@ -172,6 +172,11 @@ def skill_manager(remote):
     check((private / "skills/example/.git").is_dir() and not (private / ".wta-home.json").exists(),
           "explicit private clone has its own Git directory and no shared identity")
     (units[3] / "a").write_text("ticket edit")
+    promote = ("sync", "--source", units[3], "--checkout", units[2], "--merge")
+    parent_tip = git(units[2], "rev-parse", "HEAD")
+    check(wta(*promote)["result"]["status"] == "HELD_BACK"
+          and git(units[2], "rev-parse", "HEAD") == parent_tip
+          and (units[3] / "a").read_text() == "ticket edit", "dirty edits cannot silently cross homes")
     git(units[3], "commit", "-qam", "ticket edit")
     for i in range(3, 0, -1):
         cli("sync", layers[i], layers[i-1], "--unit", "example")
@@ -181,6 +186,23 @@ def skill_manager(remote):
     run("jbang", str(ROOT / "SkillManager.java"), "home", "close-out",
         "--home", layers[3], "--into", layers[2], cwd=ROOT)
     check(units[3].is_dir(), "Java close-out approves a fully synced leaf without deleting it")
+    # Exercise the sibling-ticket race with real branches and separate indexes.
+    sibling_home = home / "sibling" / ".skill-manager"
+    cli("clone", layers[2], sibling_home)
+    sibling = sibling_home / "skills/example"
+    for checkout, value in ((sibling, "sibling change"), (units[3], "ticket change")):
+        (checkout / "a").write_text(value)
+        git(checkout, "commit", "-qam", value)
+    cli("sync", sibling_home, layers[2], "--unit", "example")
+    tips = [git(u, "rev-parse", "HEAD") for u in (units[2], units[3])]
+    check(wta(*promote)["result"]["status"] == "CONFLICTED"
+          and [git(u, "rev-parse", "HEAD") for u in (units[2], units[3])] == tips
+          and all(not git(u, "status", "--porcelain") for u in (units[2], units[3])),
+          "conflicting ticket preserves both branches and indexes")
+    (units[3] / "a").write_text("sibling change")
+    git(units[3], "commit", "-qam", "resolve sibling conflict")
+    check(wta(*promote)["result"]["status"] == "MERGED", "resolved tickets can merge")
+    wta("sync", "--source", units[2], "--checkout", units[3])
     git(units[3], "commit", "-qm", "reflog-only", "--allow-empty")
     git(units[3], "reset", "--hard", "HEAD^")
     run("jbang", str(ROOT / "SkillManager.java"), "home", "close-out",

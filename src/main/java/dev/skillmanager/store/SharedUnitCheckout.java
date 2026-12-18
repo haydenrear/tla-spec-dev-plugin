@@ -41,6 +41,12 @@ public final class SharedUnitCheckout {
                 throw new IOException("cannot create independent checkout of " + source);
             }
             String origin = GitOps.originUrl(source);
+            // A private copy of an imported directory has no upstream.
+            // Leaving git clone's local origin would make sync fetch from
+            // the parent home and break the private copy when it moves.
+            if (origin == null && managed(source) && !GitOps.removeCloneOrigin(dest)) {
+                throw new IOException("cannot detach local snapshot from " + source);
+            }
             if (origin != null && !origin.isBlank() && !GitOps.setOrigin(dest, origin)) {
                 throw new IOException("cannot restore origin of " + dest);
             }

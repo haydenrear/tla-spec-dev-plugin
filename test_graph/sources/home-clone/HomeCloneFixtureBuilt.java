@@ -1,6 +1,7 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
 //SOURCES ../../sdk/java/src/main/java/com/hayden/testgraphsdk/sdk/*.java
 //SOURCES HomeCloneSupport.java
+//SOURCES ../lib/ReviewedRemoval.java
 //SOURCES ../lib/IntentionalDamage.java
 //SOURCES ../../../src/main/java/dev/skillmanager/pm/PmPlatform.java
 //SOURCES ../../../src/main/java/dev/skillmanager/util/Platform.java
@@ -114,6 +115,21 @@ public class HomeCloneFixtureBuilt {
                     && installLinked.exitCode() == 0
                     && Files.isDirectory(HomeCloneSupport.unitDir(fixture, HomeCloneSupport.UNIT_A))
                     && Files.isDirectory(HomeCloneSupport.unitDir(fixture, HomeCloneSupport.LINKED));
+
+            // The legacy relocation fixture adds an absolute symlink and
+            // source history after install. Preserve its directory layout.
+            // A managed checkout with those uncommitted edits must refuse
+            // cloning. The worktree-homes graph covers managed Git clones.
+            for (String unit : java.util.List.of(HomeCloneSupport.UNIT_A, HomeCloneSupport.UNIT_B)) {
+                Path dest = HomeCloneSupport.unitDir(fixture, unit);
+                if (!Files.isRegularFile(dest.resolve(".git"))) continue;
+                ProcessBuilder release = new ProcessBuilder(SmEnv.cli().toString(), "wta",
+                        "release", "--checkout", dest.toString());
+                SmEnv.apply(ctx, release, fixtureStr);
+                ctx.get("env.prepared", "home")
+                        .ifPresent(rootPath -> SmEnv.alsoRedirectPosixHome(release, rootPath));
+                ReviewedRemoval.restoreLegacyDirectory(ctx, release, unitsDir.resolve(unit), dest);
+            }
 
             // --- write the descriptor into the SOURCE ----------------------
             // The clone has to carry a descriptor that already resolves under a

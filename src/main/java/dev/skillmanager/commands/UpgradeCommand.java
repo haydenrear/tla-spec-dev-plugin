@@ -137,8 +137,22 @@ public final class UpgradeCommand implements Callable<Integer> {
             }
             // A unit installed from a repository subdirectory (MRC-6) is
             // git-tracked through its checkout, not through its directory.
-            boolean below = new dev.skillmanager.source.UnitStore(store).read(u.name())
-                    .map(dev.skillmanager.source.InstalledUnit::isSubpathInstall).orElse(false);
+            var source = new dev.skillmanager.source.UnitStore(store).read(u.name());
+            boolean below = source.map(dev.skillmanager.source.InstalledUnit::isSubpathInstall).orElse(false);
+            // A local snapshot has Git history but no upstream to upgrade from.
+            if (!below && source.filter(record -> record.kind()
+                    == dev.skillmanager.source.InstalledUnit.Kind.LOCAL_DIR).isPresent()
+                    && GitOps.isGitRepo(store.unitDir(u.name(), u.kind()))
+                    && GitOps.originUrl(store.unitDir(u.name(), u.kind())) == null) {
+                String message = u.name() + ": local snapshot has no upgrade source. "
+                        + "Refresh it with skill-manager sync " + u.name() + " --from <directory>";
+                if (all) {
+                    skipped.add(message);
+                    continue;
+                }
+                Log.error(message);
+                return 5;
+            }
             if ((!below && !GitOps.isGitRepo(store.unitDir(u.name(), u.kind()))) || !GitOps.isAvailable()) {
                 if (all) {
                     skipped.add(u.name() + ": not git-tracked");

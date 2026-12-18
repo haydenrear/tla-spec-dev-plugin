@@ -94,7 +94,6 @@ public final class SyncGitHandler {
         }
 
         boolean localSnapshot = src != null && src.kind() == InstalledUnit.Kind.LOCAL_DIR
-                && dev.skillmanager.store.SharedUnitCheckout.managed(storeDir)
                 && GitOps.originUrl(storeDir) == null;
         if (localSnapshot || !GitOps.isGitRepo(storeDir)) {
             // A unit the operator DELIBERATELY installed from a local path is

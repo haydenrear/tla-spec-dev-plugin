@@ -393,7 +393,11 @@ public class TicketLifecycleConcurrentCloseOut {
             String line = raw.strip();
             if (!line.startsWith("run: ")) continue;
             String remedy = line.substring("run: ".length()).strip();
-            if (!out.contains(remedy)) out.add(remedy);
+            // A held-back unit offers publish and merge as alternatives.
+            // Run only the printed home sync command in this lock race.
+            for (String choice : remedy.split(", or ")) {
+                if (choice.contains(" home sync ") && !out.contains(choice)) out.add(choice);
+            }
         }
         return out;
     }

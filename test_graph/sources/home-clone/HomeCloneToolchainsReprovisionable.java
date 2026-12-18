@@ -74,7 +74,7 @@ public class HomeCloneToolchainsReprovisionable {
             // cache/applied-shape.json is the record of the shape the clone was given
             // (docs/cache-description.md), not toolchain content: it does not count.
             boolean cacheAbsent = emptyOrAbsent(cloneStore.resolve("cache"))
-                    || holdsOnlyTheShapeRecord(cloneStore.resolve("cache"));
+                    || holdsOnlyCloneMetadata(cloneStore.resolve("cache"));
             // Named directly as well, so the assertion cannot be satisfied by a
             // clone that copies venvs/ under some other name.
             boolean fixtureVenvNotCarried =
@@ -145,11 +145,23 @@ public class HomeCloneToolchainsReprovisionable {
         });
     }
 
-    /** True when {@code dir} does not exist or holds nothing. */
-    private static boolean holdsOnlyTheShapeRecord(Path dir) {
+    // Shared checkout creation can bootstrap WTA locally. A copied venv
+    // would still activate the source path, which must fail this check.
+    private static boolean holdsOnlyCloneMetadata(Path dir) {
         if (Files.isSymbolicLink(dir) || !Files.isDirectory(dir)) return false;
         try (var entries = Files.list(dir)) {
-            return entries.allMatch(e -> e.getFileName().toString().equals("applied-shape.json"));
+            for (Path entry : entries.toList()) {
+                if (entry.getFileName().toString().equals("applied-shape.json")) continue;
+                if (!entry.getFileName().toString().equals("wta") || Files.isSymbolicLink(entry)) return false;
+                try (var versions = Files.list(entry)) {
+                    var roots = versions.toList();
+                    if (roots.size() != 1 || Files.isSymbolicLink(roots.get(0))) return false;
+                    Path venv = roots.get(0).resolve("venv");
+                    if (Files.isSymbolicLink(venv) || !Files.isRegularFile(venv.resolve("pyvenv.cfg"))
+                            || !Files.readString(venv.resolve("bin/activate")).contains(venv.toString())) return false;
+                }
+            }
+            return true;
         } catch (Exception e) {
             return false;
         }

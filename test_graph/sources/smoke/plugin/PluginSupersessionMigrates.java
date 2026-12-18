@@ -11,6 +11,7 @@ import com.hayden.testgraphsdk.sdk.ProcessRecord;
 import com.hayden.testgraphsdk.sdk.Procs;
 
 import java.io.IOException;
+import java.util.List;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -91,9 +92,9 @@ public class PluginSupersessionMigrates {
         Path scratch = Files.createTempDirectory("supersession-");
 
         // The old shape: both units this version retires, standalone.
-        ProcessRecord seedMoved = install(ctx, homeStr, skill(scratch, MOVED), "seed-standalone");
+        ProcessRecord seedMoved = legacyCopy(ctx, homeStr, skill(scratch, MOVED), "seed-standalone");
         ProcessRecord seedObsolete =
-                install(ctx, homeStr, skill(scratch, OBSOLETE), "seed-obsolete");
+                legacyCopy(ctx, homeStr, skill(scratch, OBSOLETE), "seed-obsolete");
         ProcessRecord seedBystander =
                 install(ctx, homeStr, skill(scratch, BYSTANDER), "seed-bystander");
         if (seedMoved.exitCode() != 0 || seedObsolete.exitCode() != 0
@@ -162,8 +163,20 @@ public class PluginSupersessionMigrates {
         Files.createDirectories(syncHome);
         String syncHomeStr = syncHome.toString();
 
-        ProcessRecord seedStandalone = install(ctx, syncHomeStr,
-                skill(scratch, MOVED), "sync-seed-standalone");
+        // Sync needs an actual published upstream. Use the old full clone
+        // layout, with an isolated local remote for the standalone.
+        Path upstream = skill(scratch, MOVED);
+        for (String[] args : List.of(new String[]{"init", "-q", "-b", "main"},
+                new String[]{"add", "."}, new String[]{"-c", "user.name=fixture", "-c",
+                "user.email=fixture@example.invalid", "commit", "-qm", "published"})) {
+            List<String> git = new java.util.ArrayList<>(List.of("git", "-C", upstream.toString()));
+            git.addAll(List.of(args));
+            if (Procs.run(ctx, "upstream-" + args[0], new ProcessBuilder(git)).exitCode() != 0)
+                throw new IOException("could not seed the published fixture");
+        }
+        ProcessRecord seedStandalone = Procs.run(ctx, "sync-seed-standalone",
+                new ProcessBuilder("git", "clone", "-q", upstream.toString(),
+                        syncHome.resolve("skills/" + MOVED).toString()));
         // A SCRATCH ROOT OF ITS OWN. plugin() builds at <root>/<pluginName>,
         // and the install half already built a carrier of this name carrying
         // skill-manager at scratch/<carrier>. Reusing the root left both contained
@@ -315,6 +328,15 @@ public class PluginSupersessionMigrates {
                 description = "contained fixture"
                 """.formatted(contained));
         return dir;
+    }
+
+    // Supersession migrates pre-WTA directory installs. A fresh install now
+    // creates a branch with no published remote and must refuse auto-retirement.
+    private static ProcessRecord legacyCopy(NodeContext ctx, String home, Path unit, String label)
+            throws IOException {
+        Path skills = Files.createDirectories(Path.of(home, "skills"));
+        String name = unit.getFileName().toString().substring("standalone-".length());
+        return Procs.run(ctx, label, new ProcessBuilder("cp", "-R", unit.toString(), skills.resolve(name).toString()));
     }
 
     private static ProcessRecord install(NodeContext ctx, String home, Path unit, String label) {

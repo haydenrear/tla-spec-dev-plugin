@@ -264,7 +264,7 @@ final class OnboardingSupport {
         return Procs.run(ctx, label, pb);
     }
 
-    private static ProcessBuilder cliProcess(Path home, Path agentRoot, String... args) {
+    static ProcessBuilder cliProcess(Path home, Path agentRoot, String... args) {
         List<String> command = new ArrayList<>();
         command.add(SmEnv.cli().toString());
         command.addAll(List.of(args));
@@ -278,7 +278,7 @@ final class OnboardingSupport {
      * lands inside the sandbox, and the CLI pin so the scripts do not resolve a
      * released build off PATH.
      */
-    private static void applySandbox(NodeContext ctx, ProcessBuilder pb, Path home,
+    static void applySandbox(NodeContext ctx, ProcessBuilder pb, Path home,
                                      Path agentRoot) {
         SmEnv.apply(pb, home.toString(), SmEnv.repoRoot().toString(),
                 SmEnv.sandboxUnder(agentRoot));

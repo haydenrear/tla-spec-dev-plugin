@@ -516,6 +516,11 @@ public final class GitOps {
         return run(dir, List.of("git", "remote", "add", "origin", url)).exit == 0;
     }
 
+    /** Forget the local path that git clone recorded as a remote for an offline snapshot. */
+    public static boolean removeCloneOrigin(Path dir) {
+        return isRepoRoot(dir) && run(dir, List.of("git", "remote", "remove", "origin")).exit == 0;
+    }
+
     public static boolean initLocalSnapshot(Path dir, String originUrl) {
         if (!Files.isDirectory(dir) || originUrl == null || originUrl.isBlank()) return false;
         Result init = run(dir, List.of("git", "init", "-b", "main", "--quiet"));

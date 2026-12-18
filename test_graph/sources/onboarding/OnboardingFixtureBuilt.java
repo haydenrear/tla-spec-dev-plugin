@@ -1,6 +1,7 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
 //SOURCES ../../sdk/java/src/main/java/com/hayden/testgraphsdk/sdk/*.java
 //SOURCES OnboardingSupport.java
+//SOURCES ../lib/ReviewedRemoval.java
 //SOURCES ../tripwire/TripwireSupport.java
 
 import com.hayden.testgraphsdk.sdk.Node;
@@ -245,6 +246,16 @@ public class OnboardingFixtureBuilt {
             // immediately below — and the outcome is asserted, not assumed, by
             // assertSourceHomeIsRealistic.
             for (String unit : OnboardingSupport.PROVENANCELESS) {
+                // A worktree can reconstruct provenance from its Git metadata.
+                // Recreate an actual legacy directory after retiring only this
+                // disposable checkout. Leave the transitive install in place.
+                Path dest = srcHome.resolve("skills").resolve(unit);
+                if (Files.isRegularFile(dest.resolve(".git"))) {
+                    ProcessBuilder release = OnboardingSupport.cliProcess(srcHome, srcAgents,
+                            "wta", "release", "--checkout", dest.toString());
+                    OnboardingSupport.applySandbox(ctx, release, srcHome, srcAgents);
+                    ReviewedRemoval.restoreLegacyDirectory(ctx, release, sources.resolve(unit), dest);
+                }
                 OnboardingSupport.stripProvenanceRecord(srcHome, unit);
             }
 

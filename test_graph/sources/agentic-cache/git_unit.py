@@ -110,6 +110,12 @@ def fixture(base):
         (local / "ignored.txt").write_text("original")
         sm("install", local, "--yes", "--no-bind-default")
         sm("home", "clone", "--from", root, "--to", child, "--cache", "units=shared")
+        private = base / "private" / ".skill-manager"
+        sm("home", "clone", "--from", root, "--to", private, "--cache", "units=private")
+        copy = private / "skills" / local.name
+        if not (copy / ".git").is_dir() or git(copy, "remote"):
+            raise RuntimeError("private local snapshot retained a remote into another home")
+        sm("sync", local.name, "--skip-mcp", "--home", private)
         snapshot, imported = (h / "skills" / local.name for h in (child, root))
         if (not registered(snapshot, imported) or (local / ".git").exists()
                 or (snapshot / "ignored.txt").read_text() != "original"):
@@ -127,7 +133,7 @@ def fixture(base):
             raise RuntimeError(f"expected independent worktrees in one external store: {result}")
         return result
     finally:
-        for home in (child, root):
+        for home in (child, root, base / "private" / ".skill-manager"):
             sm("gateway", "down", "--home", home, check=False)
 
 

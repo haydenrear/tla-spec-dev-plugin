@@ -45,6 +45,11 @@ final class MarkdownImportFixture {
                 : SmEnv.sandboxOf(ctx, home);
         SmEnv.apply(pb, home, repoRoot.toString(), sandbox);
         SmEnv.alsoRedirectPosixHome(pb, home);
+        // This test makes the store itself the POSIX home. Keep the bare
+        // repositories outside the home, as they are in an ordinary install.
+        Path root = Path.of(home);
+        pb.environment().putIfAbsent("SKILL_MANAGER_SHARED_STORE",
+                root.resolveSibling(root.getFileName() + "-repositories").toString());
         return Procs.run(ctx, label, pb);
     }
 
