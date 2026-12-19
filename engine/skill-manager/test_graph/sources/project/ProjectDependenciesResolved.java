@@ -1,6 +1,7 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
 //SOURCES ../../sdk/java/src/main/java/com/hayden/testgraphsdk/sdk/*.java
 //SOURCES ../lib/SmEnv.java
+//SOURCES ../lib/ReviewedRemoval.java
 
 import com.hayden.testgraphsdk.sdk.Node;
 import com.hayden.testgraphsdk.sdk.NodeContext;
@@ -471,6 +472,7 @@ public class ProjectDependenciesResolved {
         System.arraycopy(args, 0, command, 1, args.length);
         ProcessBuilder pb = new ProcessBuilder(command);
         SmEnv.apply(ctx, pb, home);
+        if ("project-remove".equals(label)) return ReviewedRemoval.run(ctx, label, pb);
         return Procs.run(ctx, label, pb);
     }
 

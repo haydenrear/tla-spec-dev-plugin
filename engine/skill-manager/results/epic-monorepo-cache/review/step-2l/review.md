@@ -77,3 +77,29 @@ repository-wide regression sign-off, final evals, publication and archival
 remain open. The single-task numbers cannot decide GOAL-moon-cache-savings.
 Keep the prior review's unclosed custody and migration findings visible.
 See [bug attribution](../../attribution/step-2l.yaml).
+
+## Embedded graph migration review
+
+The original engine specs, historical results and evaluation assets remain
+under this component. The plugin workspace index links both sets of models.
+The graph migration retired the unrelated RunPod experiment (11 nodes)
+and replaced three machine-specific SDK links with generated bindings.
+A fresh checkout generated all three and passed cli-pin and session-hooks.
+The 194 offline migration, grader, eval-case and toolchain tests passed.
+These checks do not execute live model evals.
+
+The initial sweep found obsolete fixture assumptions. R2L-16 through
+R2L-23 record the corrections. Successful replays on 2026-12-19 UTC
+include doc-smoke (200627), project-resolve (200342), project-smoke
+(200430), harness-smoke (201237), home-sync (202108), artifact-dag
+(203129), onboarding (203407), honest-pins (204138) and sync-settles
+(204406). The last graph checks child-local links, an upstream change,
+a second sync and protection of an agent edit. Smoke (195805),
+plugin-smoke (200249) and agentic-cache (200736) passed with locally
+available dependencies. The macOS cheap-checks result (192346) and
+packaged sktMonorepo result (191628) predate the fixture updates.
+
+Keep the online onboard graph distinct from onboarding. Run 194957
+started the gateway but failed cloning the plugin from GitHub. No local
+mirror can prove that online installation works. The replay results
+are cumulative and do not establish a clean release sweep.

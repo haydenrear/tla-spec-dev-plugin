@@ -1,6 +1,7 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
 //SOURCES ../../sdk/java/src/main/java/com/hayden/testgraphsdk/sdk/*.java
 //SOURCES HomeSyncSupport.java
+//SOURCES ../lib/ReviewedRemoval.java
 
 import com.hayden.testgraphsdk.sdk.Node;
 import com.hayden.testgraphsdk.sdk.NodeResult;
@@ -101,6 +102,18 @@ public class HomeSyncFixtureBuilt {
                             .resolve("SKILL.md"))
                     && Files.isRegularFile(HomeSyncSupport.unitDir(rootHome, GAMMA)
                             .resolve("SKILL.md"));
+
+            // These cases edit loose files to exercise legacy copy reconciliation.
+            // A new install is a managed Git checkout and must hold back dirty
+            // edits. The worktree-homes graph exercises that separate contract.
+            for (String unit : java.util.List.of(ALPHA, BETA, GAMMA)) {
+                Path dest = HomeSyncSupport.unitDir(rootHome, unit);
+                ProcessBuilder release = new ProcessBuilder(HomeSyncSupport.skillManager().toString(),
+                        "wta", "release", "--checkout", dest.toString());
+                SmEnv.apply(ctx, release, rootHome.toString());
+                SmEnv.alsoRedirectPosixHome(release, Path.of(sandbox));
+                ReviewedRemoval.restoreLegacyDirectory(ctx, release, sources.resolve(unit), dest);
+            }
 
             // A root home installed into has no materialization records at all:
             // records describe a tree that was materialized FROM somewhere, and

@@ -2,7 +2,10 @@
 //SOURCES ../../sdk/java/src/main/java/com/hayden/testgraphsdk/sdk/*.java
 //SOURCES ../lib/SmEnv.java
 //SOURCES ArtifactDagSupport.java
+//SOURCES ../lib/ReviewedRemoval.java
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.hayden.testgraphsdk.sdk.Node;
 import com.hayden.testgraphsdk.sdk.NodeResult;
 import com.hayden.testgraphsdk.sdk.NodeSpec;
@@ -22,34 +25,10 @@ import java.util.List;
  * no longer exists — unreachable from any unit, invisible to every command that
  * enumerates by owner, and paid for on disk forever.
  *
- * <h2>What "byte-comparable" means here, exactly</h2>
- *
- * <p>The comparison is over every top-level entry of the home EXCEPT its
- * journals — {@code logs/}, {@code audit.log} and {@code tmp/} — which are
- * append-only records of what happened and are SUPPOSED to differ. Everything
- * else is state the pair is expected to restore: {@code skills/}, {@code bin/},
- * {@code cache/}, {@code installed/}, both lock files, the generated
- * marketplace. Measured on this branch, both lock files and every record come
- * back byte-identical, so the exclusion is not hiding anything: the digest
- * fails on exactly one thing.
- *
- * <h2>The two assertions that are red on purpose</h2>
- *
- * <p>Measured: {@code uninstall} prunes the store entry, the {@code bin/cli}
- * shim and the {@code cli-lock.toml} row — and
- * <b>leaves {@code cache/skill-script-&lt;unit&gt;-&lt;tool&gt;/} on disk</b>.
- * That directory is the {@code provisioned-tree} artifact the removed unit's
- * install produced, and it is precisely the edge ARTI-08 (#109) exists to draw.
- * The tree is credited to its shim by {@code ArtifactBackfill.provisionedTrees}
- * for the purposes of REPORTING, and {@code ArtifactBuild} refuses to treat it
- * as a build target because the inference is at the wrong granularity — so
- * today nothing at all is responsible for removing it.
- *
- * <p>{@code the_provisioned_tree_the_removed_unit_produced_is_gone} and
- * {@code the_home_is_byte_comparable_to_before_the_install} are the same
- * finding seen from two directions, and both are left asserted and red. The
- * rest of the teardown is asserted separately and passes, so the report says
- * which part of ARTI-08 is already true.
+ * <p>The digest must match before installation and after reviewed removal,
+ * including the resident unit, its cache, shims and lock rows. Append-only
+ * journals are excluded. The WTA home index is checked separately because it
+ * retains a discovery path for each store ever registered in this home.
  *
  * <h2>What this node does NOT assert, said plainly</h2>
  *
@@ -87,6 +66,8 @@ public class UninstallPrunesTheSubgraph {
                     "install", resident.toString(), "--yes");
             boolean the_resident_unit_installed = installResident.exitCode() == 0;
 
+            Path marker = store.resolve(".wta-home.json");
+            String beforeMarker = Files.readString(marker);
             String digestBefore = ArtifactDagSupport.homeDigest(store);
             List<String> inventoryBefore = ArtifactDagSupport.homeInventory(store);
 
@@ -106,8 +87,25 @@ public class UninstallPrunesTheSubgraph {
                             && idsWith.contains(
                                     ArtifactDagSupport.unitStoreId(ArtifactDagSupport.UNIT_T));
 
-            ProcessRecord uninstall = ArtifactDagSupport.sm(ctx, "uninstall-transient", store,
-                    "uninstall", ArtifactDagSupport.UNIT_T, "--yes");
+            // WTA keeps an additive discovery index of stores used by a home.
+            // Only the transient checkout's exact common directory may be added.
+            Path gitFile = store.resolve("skills").resolve(ArtifactDagSupport.UNIT_T).resolve(".git");
+            Path admin = gitFile.getParent().resolve(Files.readString(gitFile).strip().substring("gitdir: ".length()));
+            String common = admin.toRealPath().getParent().getParent().toString();
+            String withMarker = Files.readString(marker);
+            ObjectMapper mapper = new ObjectMapper();
+            var expected = mapper.readTree(beforeMarker);
+            var homes = expected.path("homes");
+            boolean onlyExpectedStoreAdded = homes.size() == 1
+                    && homes.iterator().next() instanceof ArrayNode stores
+                    && stores.size() == 1 && !common.equals(stores.get(0).asText());
+            if (onlyExpectedStoreAdded) {
+                ((ArrayNode) homes.iterator().next()).add(common);
+                onlyExpectedStoreAdded = expected.equals(mapper.readTree(withMarker));
+            }
+
+            ProcessRecord uninstall = ReviewedRemoval.run(ctx, "uninstall-transient",
+                    ArtifactDagSupport.command(store, "uninstall", ArtifactDagSupport.UNIT_T));
             boolean the_uninstall_succeeds = uninstall.exitCode() == 0;
 
             ProcessRecord listAfter = ArtifactDagSupport.sm(ctx, "artifacts-list-after", store,
@@ -139,7 +137,8 @@ public class UninstallPrunesTheSubgraph {
             String digestAfter = ArtifactDagSupport.homeDigest(store);
             List<String> inventoryAfter = ArtifactDagSupport.homeInventory(store);
             boolean the_home_is_byte_comparable_to_before_the_install =
-                    digestBefore.equals(digestAfter);
+                    digestBefore.equals(digestAfter) && onlyExpectedStoreAdded
+                            && Files.readString(marker).equals(withMarker);
 
             boolean pass = the_resident_unit_installed
                     && the_transient_unit_installed

@@ -81,6 +81,8 @@ public class RecordBRecordedVersion {
                     && "0.1.0".equals(HonestPinsKit.recordedVersion(project, GIT_UNIT));
             try {
                 HonestPinsKit.writeSkill(worktree.resolve("skills").resolve(UNIT), UNIT, "0.2.0", "release 0.2.0");
+                // Managed home sync never publishes uncommitted work.
+                HonestPinsKit.commitAll(worktree.resolve("skills").resolve(UNIT), "record the fixture change");
             } catch (Exception e) {
                 return NodeResult.fail(ID, "setup failed bumping the worktree unit: " + e)
                         .assertion("setup_ok", false);

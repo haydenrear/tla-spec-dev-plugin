@@ -42,7 +42,8 @@ public class HarnessChildHomeMaterialized {
             }
             Path repoRoot = Path.of(System.getProperty("user.dir")).resolve("..").normalize();
             Path sm = repoRoot.resolve("skill-manager");
-            Path target = Path.of(home, "child-harness-project");
+            // Shared parent and child registrations must be independently removable.
+            Path target = Files.createTempDirectory("sm-child-harness-project-");
             String instanceId = "child-smoke-instance";
 
             ProcessBuilder pb = new ProcessBuilder(
@@ -78,7 +79,7 @@ public class HarnessChildHomeMaterialized {
             Path parentHome = Path.of(home);
             java.util.List<Path> parentUnitRoots = parentUnitRoots(parentHome);
             java.util.List<String> notIndependent = new java.util.ArrayList<>();
-            java.util.List<String> notCopyRecorded = new java.util.ArrayList<>();
+            java.util.List<String> notCheckoutRecorded = new java.util.ArrayList<>();
             java.util.List<String> storeLinks = new java.util.ArrayList<>();
             String[][] childUnitEntries = {
                     {"skills/pip-cli-skill", "skill", "pip-cli-skill"},
@@ -93,7 +94,8 @@ public class HarnessChildHomeMaterialized {
                 }
                 String record = readOrEmpty(childHome.resolve(".materialization")
                         .resolve(entry[1]).resolve(entry[2] + ".json"));
-                if (!record.contains("\"mode\" : \"COPY\"")) notCopyRecorded.add(entry[0]);
+                if (!record.contains("\"mode\" : \"CHECKOUT\"")
+                        || !Files.isRegularFile(unitDir.resolve(".git"))) notCheckoutRecorded.add(entry[0]);
                 // Only unit trees: bin/ shims are symlinks into the parent
                 // toolchain by design (ChildHomeMaterializer#mirrorExistingShim).
                 for (String link : storeLinksBelow(unitDir, parentUnitRoots)) {
@@ -101,7 +103,7 @@ public class HarnessChildHomeMaterialized {
                 }
             }
             boolean childUnitsAreIndependentCopies = notIndependent.isEmpty();
-            boolean childUnitsRecordedAsCopies = notCopyRecorded.isEmpty();
+            boolean childUnitsRecordedAsCheckouts = notCheckoutRecorded.isEmpty();
             boolean noChildUnitLinksIntoParentStore = storeLinks.isEmpty();
 
             // Independence, empirically. The probe write is reverted so the
@@ -195,7 +197,7 @@ public class HarnessChildHomeMaterialized {
                     && childStore
                     && childUnits
                     && childUnitsAreIndependentCopies
-                    && childUnitsRecordedAsCopies
+                    && childUnitsRecordedAsCheckouts
                     && noChildUnitLinksIntoParentStore
                     && childEditIsolated
                     && childEditRestored
@@ -218,7 +220,7 @@ public class HarnessChildHomeMaterialized {
                                     + " childStore=" + childStore
                                     + " childUnits=" + childUnits
                                     + " notIndependent=" + notIndependent
-                                    + " notCopyRecorded=" + notCopyRecorded
+                                    + " notCheckoutRecorded=" + notCheckoutRecorded
                                     + " storeLinksInChildUnits=" + storeLinks
                                     + " childEditIsolated=" + childEditIsolated
                                     + " childEditRestored=" + childEditRestored
@@ -241,7 +243,7 @@ public class HarnessChildHomeMaterialized {
                     .assertion("child_store_initialized", childStore)
                     .assertion("child_units_projected_from_parent", childUnits)
                     .assertion("child_units_are_independent_copies", childUnitsAreIndependentCopies)
-                    .assertion("child_units_recorded_as_copies", childUnitsRecordedAsCopies)
+                    .assertion("child_units_recorded_as_checkouts", childUnitsRecordedAsCheckouts)
                     .assertion("no_child_unit_entry_links_into_the_parent_store",
                             noChildUnitLinksIntoParentStore)
                     .assertion("child_home_edit_does_not_reach_the_parent_store", childEditIsolated)

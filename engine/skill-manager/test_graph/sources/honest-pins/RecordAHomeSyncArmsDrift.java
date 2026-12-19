@@ -82,6 +82,8 @@ public class RecordAHomeSyncArmsDrift {
             Path worktreeSkill = worktree.resolve("skills").resolve(UNIT).resolve("SKILL.md");
             try {
                 Files.writeString(worktreeSkill, HonestPinsKit.read(worktreeSkill) + EDIT + "\n");
+                // Managed home sync never publishes uncommitted work.
+                HonestPinsKit.commitAll(worktree.resolve("skills").resolve(UNIT), "record the fixture change");
             } catch (Exception e) {
                 return NodeResult.fail(ID, "setup failed editing the worktree unit: " + e)
                         .assertion("setup_ok", false);

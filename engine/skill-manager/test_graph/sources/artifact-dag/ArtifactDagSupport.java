@@ -256,13 +256,17 @@ final class ArtifactDagSupport {
 
     /** Run the real CLI against the home at {@code store}. */
     static ProcessRecord sm(NodeContext ctx, String label, Path store, String... args) {
+        return Procs.run(ctx, label, command(store, args));
+    }
+
+    static ProcessBuilder command(Path store, String... args) {
         List<String> command = new ArrayList<>();
         command.add(SmEnv.cli().toString());
         command.addAll(List.of(args));
         ProcessBuilder pb = new ProcessBuilder(command);
         SmEnv.apply(pb, store.toString(), SmEnv.repoRoot().toString(),
                 SmEnv.sandboxUnder(workspaceOf(store)));
-        return Procs.run(ctx, label, pb);
+        return pb;
     }
 
     /** Run an arbitrary executable — a generated shim — with the same sandbox. */
@@ -420,12 +424,20 @@ final class ArtifactDagSupport {
      * <p>{@code cache/applied-shape.json} is not one: it is the record of the
      * shape the home was given (docs/cache-description.md,
      * {@code policy/CacheShapeRecord}), which every clone holds since MRC-11,
-     * and it is a file, not a built tree. Nothing else is excluded, so any
-     * other entry still counts.
+     * and it is a file. WTA also creates a runtime venv during checkout
+     * registration. Only its known layout is outside the unit artifact DAG.
      */
     static List<String> cacheTrees(Path store) {
         List<String> out = new ArrayList<>(names(store.resolve("cache")));
         out.remove(SHAPE_RECORD);
+        Path runtime = store.resolve("cache/wta");
+        List<String> versions = names(runtime);
+        if (!versions.isEmpty() && versions.stream().allMatch(version -> {
+            Path dir = runtime.resolve(version);
+            return names(dir).equals(List.of("venv"))
+                    && Files.isRegularFile(dir.resolve("venv/pyvenv.cfg"))
+                    && Files.isExecutable(dir.resolve("venv/bin/python"));
+        })) out.remove("wta");
         return out;
     }
 
@@ -466,7 +478,7 @@ final class ArtifactDagSupport {
     }
 
     /**
-     * A digest over the whole home EXCEPT its journals.
+     * Digest excluding journals and the additive WTA store index, checked separately.
      *
      * <p>{@code logs/}, {@code audit.log} and {@code tmp/} are append-only
      * records of what happened; an install/uninstall pair is not expected to
@@ -486,7 +498,7 @@ final class ArtifactDagSupport {
     }
 
     /** The top-level entries a home rewrites as a matter of record-keeping. */
-    static final Set<String> JOURNALS = Set.of("logs", "audit.log", "tmp");
+    static final Set<String> JOURNALS = Set.of("logs", "audit.log", "tmp", ".wta-home.json");
 
     /** The same inventory, readable, for naming what moved in a failure. */
     static List<String> homeInventory(Path store) throws IOException {

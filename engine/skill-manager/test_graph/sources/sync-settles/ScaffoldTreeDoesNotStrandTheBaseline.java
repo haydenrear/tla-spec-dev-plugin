@@ -11,131 +11,14 @@ import com.hayden.testgraphsdk.sdk.Procs;
 
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A unit carrying a dereferenced in-unit store link stays syncable — and a sync
- * that fails partway does not strand the installed baseline behind a merge it
- * already committed.
- *
- * <h2>The drag this pins</h2>
- *
- * <p>Measured on the operator's own project home, twice, nine days apart, and
- * it is the single biggest productivity drag the home mechanism has produced.
- * Two units — {@code deploy-helm} and {@code spec-double-compiler} — sat
- * permanently unsyncable, each reporting
- *
- * <pre>
- *   has extra local changes (working tree edits, or commits ahead of the
- *   installed baseline) — sync would overwrite them.
- *   re-run with: skill-manager sync &lt;unit&gt; --merge
- * </pre>
- *
- * <p>and, when that remedy was run,
- *
- * <pre>
- *   is not stale — its store is mid-merge (MERGE_CONFLICT): unmerged paths
- *   remain. Local work is preserved at stash@{0}.
- *   resolve with: git -C .../skills/&lt;unit&gt; status  # resolve, then: git add + git commit
- * </pre>
- *
- * <p>Neither remedy cleared either state. Every agent in every worktree cloned
- * from that home inherited both. Releasing them took removing the scaffold
- * trees by hand and then {@code sync --merge}, which is not a remedy anything
- * can print.
- *
- * <h2>The chain, which is four links and not one</h2>
- *
- * <ol>
- *   <li><b>The trigger.</b> The test-graph scaffolder writes
- *       {@code test_graph/build-logic}, {@code sdk} and {@code standard-nodes}
- *       into a consuming unit as symlinks into the test-graph store copy, and
- *       ALSO generates the {@code .gitignore} that declares all three
- *       not-content ({@code ensure_provider_binding_ignores},
- *       the installed test-graph skill's {@code scripts/_common.py}, in
- *       {@code ensure_provider_binding_ignores})).
- *       {@code ChildHomeMaterializer} dereferences them into real directories
- *       so the child home is independent (CHM-5) — correct — and the unit's
- *       repository still tracks those paths at mode {@code 120000}.</li>
- *   <li><b>The mechanism.</b> {@code git status} reads the dereference as a
- *       DELETION, so every sync refuses. Forced through with {@code --merge},
- *       sync stashes, merges — <em>the merge commit lands</em> — then pops, and
- *       the pop conflicts, because the working tree cannot hold both a
- *       directory and a symlink at one path.</li>
- *   <li><b>The permanence, and the load-bearing link.</b> The merge is already
- *       committed but {@code installed/<unit>.json} was never updated. Measured:
- *       record {@code gitHash c72d03a6} written 2026-07-25, store {@code HEAD}
- *       at {@code eab28837}. HEAD is now ahead of the baseline <em>forever</em>,
- *       so every later sync reports "commits ahead of the installed baseline".
- *       Fixing links 1 and 2 alone does not release a home already in this
- *       state.</li>
- *   <li><b>The invisibility.</b> The {@code errors[{kind: MERGE_CONFLICT}]}
- *       entry carries no {@code resolvedAt}, and the residue it names — an
- *       abandoned {@code stash@{0}} and a baseline behind HEAD — is not what
- *       its own probe asks about.</li>
- * </ol>
- *
- * <h2>Why this asserts the whole chain in one node</h2>
- *
- * <p>Because any single link left in place reproduces the drag. A node that
- * only proved "the deref'd tree is excluded from the digest" would pass over a
- * home that is still stranded at link 3, which is the state the operator was
- * actually in. So the fixture drives one sync across a unit that has all four
- * conditions and asserts the outcome an operator cares about: <b>the unit is
- * still syncable afterwards</b>.
- *
- * <h2>THE TIER IS THE FIXTURE. Read this before changing it.</h2>
- *
- * <p>An earlier version of this node drove a <b>root-tier</b> {@code install}
- * then {@code sync} and <b>passed</b>, which was worse than a red node: a green
- * {@code sync-settles} in a nightly summary reads as "the drag is covered". It
- * passed because <b>the root tier never dereferences anything</b>. Only
- * {@code ChildHomeMaterializer} does, and it only runs when a home is
- * materialized FROM another home. Two reproductions were tried at root tier and
- * ruled out by measurement — an ordinary gitignored directory that never
- * existed upstream (git ignores it: no stash, no pop, no conflict), and a
- * tracked upstream symlink dereferenced by hand with upstream re-pointing it
- * (merges cleanly) — and they are recorded so nobody re-spends them.
- *
- * <p>So this fixture is a PROJECT-tier one and every ingredient below is
- * load-bearing:
- *
- * <ul>
- *   <li>A <b>provider unit</b> installed alongside the consumer, because the
- *       link has to point at something that is really in the parent store.
- *       {@code ChildHomeMaterializer.walk} dereferences only links whose target
- *       resolves INSIDE the parent store and OUTSIDE the unit; a link to
- *       anywhere else is copied as a link and nothing happens.</li>
- *   <li>The link is <b>tracked at mode {@code 120000}</b>. {@code .gitignore}
- *       has no effect on an already-tracked path, which is exactly the real
- *       units' state — the ignore block arrived with the managed-bindings
- *       migration, after the links were already in history.</li>
- *   <li>{@code project resolve} does the dereference, not the node. A fixture
- *       that mkdir'd the directory itself would be asserting over state the
- *       test wrote, and could never observe the product being fixed.</li>
- *   <li>Upstream <b>re-points</b> a store link the unit's {@code .gitignore}
- *       does NOT cover, which is what turns the refusal into a stash-pop
- *       conflict when the remedy is run. Measured: with only the ignored path
- *       present, {@code --merge} "succeeds" and silently REVERTS the
- *       materialization instead.</li>
- * </ul>
- *
- * <h2>The negative control is half the node</h2>
- *
- * <p>The cheap fix for all of this — "a deleted symlink is never a local
- * change" — silently discards an author's work, which is the CHM-24 shape this
- * epic has already been bitten by once. So phase 2 writes a REAL edit into the
- * child copy and asserts the sync still refuses. A green phase 1 with a green
- * phase 2 is the only combination that means anything.
- *
- * <p>Hermetic: the unit's origin is a local bare clone, so nothing this node
- * declares is fetched. As {@code HomeIntegrityFixture} already records, that
- * does not make it network-free end to end — {@code install} runs
- * {@code EnsureGateway} — and overstating it would be the kind of comfortable
- * claim this epic keeps having to retract.
+ * A child checkout keeps the consumer's relative links to the provider in
+ * that same home. Sync a real upstream link change, check the recorded and
+ * actual revisions, repeat, and check refusal over an agent's own edit.
  */
 public class ScaffoldTreeDoesNotStrandTheBaseline {
 
@@ -147,22 +30,13 @@ public class ScaffoldTreeDoesNotStrandTheBaseline {
     /** The unit under test. Named for what it carries, not for what breaks. */
     private static final String UNIT = "scaffolded-unit";
 
-    /** The unit the store links point INTO. Without it nothing is dereferenced. */
+    /** Sibling provider in each home. */
     private static final String PROVIDER = "scaffold-provider";
 
-    /**
-     * The gitignored scaffold tree, under {@code test_graph/} and named exactly
-     * as the real scaffolder names it. The name matters: a fix that
-     * special-cases {@code build} but not {@code build-logic} is the gap this
-     * pins.
-     */
+    /** Relative SDK link emitted by the scaffolder. */
     private static final String SCAFFOLD_DIR = "test_graph/build-logic";
 
-    /**
-     * A store link the unit's own {@code .gitignore} does NOT cover. This is
-     * the one upstream re-points, and it is what makes the deadlock reachable:
-     * git can see both sides of it, so the stash and the merge collide.
-     */
+    /** Upstream changes this tracked link to a second provider directory. */
     private static final String OPEN_LINK = "shared-docs";
 
     public static void main(String[] args) {
@@ -199,9 +73,7 @@ public class ScaffoldTreeDoesNotStrandTheBaseline {
                             + "about sync if the subject was never installed");
         }
 
-        // 2. MATERIALIZE. `project resolve` builds the child home, and CHM-5's
-        //    dereference is what puts a real directory where the unit's own
-        //    repository tracks a symlink. The product does this, not the node.
+        // Resolve both checkouts through the public project command.
         Path project = scratch.resolve("project");
         Files.createDirectories(project);
         Files.writeString(project.resolve("skill-project.toml"), """
@@ -221,37 +93,22 @@ public class ScaffoldTreeDoesNotStrandTheBaseline {
         if (resolve.exitCode() != 0) {
             return NodeResult.fail(SPEC.id(),
                     "project resolve exited " + resolve.exitCode() + "; without a materialized "
-                            + "child home there is no dereference and this node is about "
-                            + "nothing");
+                            + "child home the link targets cannot be verified");
         }
 
         Path child = project.resolve(".skill-manager");
         Path store = child.resolve("skills").resolve(UNIT);
 
-        // THE VACUITY GUARD. Every assertion below is about a dereferenced
-        // store link, so the node fails loudly if the materializer did not make
-        // one -- rather than passing over a fixture that reproduced nothing,
-        // which is what the root-tier version of this node did.
-        for (String rel : List.of(SCAFFOLD_DIR, OPEN_LINK)) {
-            Path at = store.resolve(rel);
-            if (Files.isSymbolicLink(at) || !Files.isDirectory(at, LinkOption.NOFOLLOW_LINKS)) {
-                return NodeResult.fail(SPEC.id(),
-                        "the child home did not dereference " + rel + " into a real directory, "
-                                + "so the defect this node is named for is not present in the "
-                                + "fixture and a pass would mean nothing");
-            }
-        }
-        if (!capture(store, "git", "status", "--porcelain").contains(SCAFFOLD_DIR)) {
-            return NodeResult.fail(SPEC.id(),
-                    "git does not read the dereference of " + SCAFFOLD_DIR + " as a change, so "
-                            + "there is no divergence to be wrong about");
+        Path childProvider = child.resolve("skills").resolve(PROVIDER);
+        if (!linkedTo(store.resolve(SCAFFOLD_DIR), childProvider.resolve("project_sdk_sources/build-logic"))
+                || !linkedTo(store.resolve(OPEN_LINK), childProvider.resolve("shared-docs"))
+                || !capture(store, "git", "status", "--porcelain").isBlank()) {
+            return NodeResult.fail(SPEC.id(), "expected clean child links into its own provider");
         }
 
         String baselineBefore = recordedGitHash(child);
 
-        // 3. Upstream moves, exactly as a skill repo does between syncs -- and
-        //    re-points the open store link, which is an ordinary scaffolder
-        //    change and the thing the child home has dereferenced.
+        // Upstream changes both the document and the tracked link.
         Files.writeString(work.resolve("SKILL.md"), """
                 ---
                 name: %s
@@ -260,8 +117,6 @@ public class ScaffoldTreeDoesNotStrandTheBaseline {
 
                 Upstream moved after the scaffold tree was materialized.
                 """.formatted(UNIT));
-        Files.createDirectories(provider.resolve("shared-docs-v2"));
-        Files.writeString(provider.resolve("shared-docs-v2").resolve("NOTE.md"), "shared v2\n");
         Files.delete(work.resolve(OPEN_LINK));
         Files.createSymbolicLink(work.resolve(OPEN_LINK),
                 Path.of("..", PROVIDER, "shared-docs-v2"));
@@ -277,8 +132,7 @@ public class ScaffoldTreeDoesNotStrandTheBaseline {
 
         if (sync.exitCode() != 0) {
             failures.add("sync exited " + sync.exitCode()
-                    + "; a unit whose only divergence is the child home's own dereference must "
-                    + "stay syncable at every tier");
+                    + " for a clean child checkout");
         }
 
         String baselineAfter = recordedGitHash(child);
@@ -301,15 +155,11 @@ public class ScaffoldTreeDoesNotStrandTheBaseline {
 
         String errors = recordedErrors(child);
         if (errors != null && errors.contains("MERGE_CONFLICT")) {
-            failures.add("sync recorded a MERGE_CONFLICT over a tree the child home dereferenced "
-                    + "for its own independence: " + errors);
+            failures.add("sync recorded a MERGE_CONFLICT for a clean child checkout: " + errors);
         }
 
         String stashes = capture(store, "git", "stash", "list");
         if (!stashes.isBlank()) {
-            // A stash nobody will ever pop is local work the product took and
-            // did not give back. It is also what the old remedy's "local
-            // changes preserved at stash@{0}" was pointing at.
             failures.add("sync left a stash behind: " + stashes);
         }
 
@@ -317,19 +167,13 @@ public class ScaffoldTreeDoesNotStrandTheBaseline {
         // must not become licence to delete it, or to quietly put the symlink
         // back. Both were MEASURED before the fix -- the tree was reverted to a
         // link into the store in one shape and deleted outright in another.
-        for (String rel : List.of(SCAFFOLD_DIR, OPEN_LINK)) {
-            Path at = store.resolve(rel);
-            if (Files.isSymbolicLink(at)) {
-                failures.add(rel + " is a symlink again after the sync — the child home's "
-                        + "independence was undone by the very command that was supposed to "
-                        + "leave it alone");
-            } else if (!Files.isDirectory(at, LinkOption.NOFOLLOW_LINKS)) {
-                failures.add(rel + " was destroyed by the sync; skipping a path must make it "
-                        + "invisible, not disposable");
-            }
+        if (!linkedTo(store.resolve(SCAFFOLD_DIR), childProvider.resolve("project_sdk_sources/build-logic"))) {
+            failures.add("scaffold link no longer resolves inside the child home");
+        }
+        if (!linkedTo(store.resolve(OPEN_LINK), childProvider.resolve("shared-docs-v2"))) {
+            failures.add("upstream link change did not reach the child home");
         }
 
-        // 5. The state an agent actually meets: does the NEXT command settle?
         ProcessRecord second = sm(ctx, "sync-again", child, "sync", UNIT, "--yes");
         if (second.exitCode() != 0) {
             failures.add("a second sync with nothing changed exited " + second.exitCode()
@@ -339,9 +183,7 @@ public class ScaffoldTreeDoesNotStrandTheBaseline {
         // ------------------------------------------------------------------
         // PHASE 2 — THE NEGATIVE CONTROL.
         //
-        // Everything above is satisfied by a "fix" that answers "clean" for any
-        // unit holding a dereferenced path, and that fix loses an agent's work.
-        // So: put a real edit in the child copy and require the refusal back.
+        // Verify that a real edit in the child still blocks the update.
         // ------------------------------------------------------------------
         Files.writeString(store.resolve("SKILL.md"),
                 Files.readString(store.resolve("SKILL.md")) + "\nAN AGENT WROTE THIS\n");
@@ -383,8 +225,8 @@ public class ScaffoldTreeDoesNotStrandTheBaseline {
                 {"store_head_matches_installed_record", "the store's HEAD"},
                 {"no_merge_conflict_recorded", "MERGE_CONFLICT"},
                 {"no_stash_left_behind", "sync left a stash"},
-                {"scaffold_tree_and_open_link_stay_real", "symlink again"},
-                {"scaffold_tree_and_open_link_not_destroyed", "destroyed by the sync"},
+                {"scaffold_link_stays_local", "scaffold link no longer"},
+                {"open_link_tracks_upstream", "upstream link change"},
                 {"second_sync_settles", "second sync with nothing changed"},
                 {"agent_edit_refused_by_sync", "ran straight over an agent's edit"},
                 {"agent_edit_survives_refusal", "the agent's edit is gone"},
@@ -394,6 +236,10 @@ public class ScaffoldTreeDoesNotStrandTheBaseline {
             result = result.assertion(check[0], failures.stream().noneMatch(f -> f.contains(check[1])));
         }
         return result;
+    }
+
+    private static boolean linkedTo(Path link, Path expected) throws IOException {
+        return Files.isSymbolicLink(link) && Files.isDirectory(link) && Files.isSameFile(link, expected);
     }
 
     // ----------------------------------------------------------- the fixture
@@ -417,6 +263,8 @@ public class ScaffoldTreeDoesNotStrandTheBaseline {
                 """.formatted(PROVIDER));
         Files.writeString(dir.resolve("project_sdk_sources").resolve("build-logic")
                 .resolve("build.gradle.kts"), "// scaffold source, v1\n");
+        Files.createDirectories(dir.resolve("shared-docs-v2"));
+        Files.writeString(dir.resolve("shared-docs-v2/NOTE.md"), "shared v2\n");
         Files.writeString(dir.resolve("shared-docs").resolve("NOTE.md"), "shared v1\n");
         return dir;
     }
@@ -462,12 +310,7 @@ public class ScaffoldTreeDoesNotStrandTheBaseline {
                 """);
         Files.writeString(tg.resolve("build.gradle.kts"), "// fixture test_graph project\n");
 
-        // THE SHAPE THAT MATTERS. Both links escape the unit and land inside
-        // the PARENT STORE once installed -- `../../<provider>/...` from
-        // `skills/<unit>/test_graph/` is `skills/<provider>/...` -- which is
-        // precisely what ChildHomeMaterializer.walk() dereferences and what the
-        // scaffolder's `os.path.relpath(source, destination.parent)` emits for
-        // a workspace-relative provider.
+        // Both relative links should resolve within whichever home owns the checkout.
         Files.createSymbolicLink(tg.resolve("build-logic"),
                 Path.of("..", "..", PROVIDER, "project_sdk_sources", "build-logic"));
         Files.createSymbolicLink(work.resolve(OPEN_LINK),

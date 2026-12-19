@@ -57,12 +57,8 @@ import java.util.List;
  *
  * <h2>The build under test is pinned, and a release FAILS the fixture</h2>
  *
- * <p>{@code skill-manager 0.20.0} means the launcher resolved a released jar;
- * {@code 0.20.0+g68ce6ec} means it compiled this checkout. The distinction is
- * not cosmetic — a release run measures a binary that does not contain the
- * change under test, and reports it as evidence. So the version string is
- * matched against {@link OnboardingSupport#SOURCE_BUILD} and a mismatch is a
- * FAILURE, never a skip.
+ * <p>The CLI and plugin share a version. Check the absolute source launcher
+ * and JBang artifact via {@link OnboardingSupport#sourceBuild(String)}.
  *
  * <h2>The isolation baseline covers the file the last eval's own filter missed</h2>
  *
@@ -151,7 +147,7 @@ public class OnboardingFixtureBuilt {
                     "--version");
             String versionText = OnboardingSupport.log(ctx, version);
             boolean theBuildUnderTestIsCompiledFromSource = version.exitCode() == 0
-                    && OnboardingSupport.SOURCE_BUILD.matcher(versionText).find();
+                    && OnboardingSupport.sourceBuild(versionText);
 
             // --- the unit sources -------------------------------------------
             for (String unit : List.of(OnboardingSupport.ALPHA, OnboardingSupport.BETA,

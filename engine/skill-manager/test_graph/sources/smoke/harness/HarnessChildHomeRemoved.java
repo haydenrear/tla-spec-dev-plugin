@@ -1,6 +1,7 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
 //SOURCES ../../../sdk/java/src/main/java/com/hayden/testgraphsdk/sdk/*.java
 //SOURCES ../../lib/SmEnv.java
+//SOURCES ../../lib/ReviewedRemoval.java
 
 import com.hayden.testgraphsdk.sdk.Node;
 import com.hayden.testgraphsdk.sdk.NodeResult;
@@ -14,9 +15,8 @@ import java.nio.file.Path;
 
 /**
  * Teardown for a harness instance created with --child-home-dir.
- * The parent-side child-home registry claim must be removed with the
- * harness instance, otherwise plain remove stays blocked by a stale
- * child home record.
+ * Removing bindings releases the harness claim. The remaining child store
+ * still protects its parent until a separately reviewed close-out.
  */
 public class HarnessChildHomeRemoved {
     static final NodeSpec SPEC = NodeSpec.of("harness.child.home.removed")
@@ -69,6 +69,25 @@ public class HarnessChildHomeRemoved {
                 }
             }
 
+            // Removing bindings leaves the independently editable child store.
+            // Its live Git registrations must still protect the parent.
+            ProcessBuilder blocked = new ProcessBuilder(
+                    sm.toString(), "remove", "pip-cli-skill", "--dry-run");
+            SmEnv.apply(ctx, blocked, home);
+            ProcessRecord before = Procs.run(ctx, "parent-before-child-close", blocked);
+            boolean protectedParent = before.exitCode() != 0
+                    && Files.readString(Procs.logFile(ctx, "parent-before-child-close"))
+                            .contains("close or reparent child");
+            if (!protectedParent || !childStoreStays || rmRc != 0
+                    || !target.getFileName().toString().startsWith("sm-child-harness-project-")
+                    || !target.resolve(".skill-manager").equals(Path.of(childHome))) {
+                return NodeResult.fail("harness.child.home.removed", "expected protected scratch child");
+            }
+            ProcessBuilder close = new ProcessBuilder(sm.toString(), "home", "close-out", "--home", childHome);
+            SmEnv.apply(ctx, close, home);
+            ProcessRecord closed = ReviewedRemoval.run(ctx, "close-child", close);
+            boolean childRetired = closed.exitCode() == 0 && !existsNoFollow(Path.of(childHome));
+
             ProcessBuilder dryRunRemovePb = new ProcessBuilder(
                     sm.toString(), "remove", "pip-cli-skill", "--dry-run");
             SmEnv.apply(ctx, dryRunRemovePb, home);
@@ -78,7 +97,7 @@ public class HarnessChildHomeRemoved {
             boolean staleClaimReleased = dryRunRemoveProc.exitCode() == 0
                     && !dryRunRemoveLog.contains("child skill-manager home");
 
-            boolean pass = rmRc == 0
+            boolean pass = rmRc == 0 && childRetired
                     && sandboxGone
                     && childHomeRecordGone
                     && childAgentProjectionsGone
@@ -97,7 +116,11 @@ public class HarnessChildHomeRemoved {
                                     + " staleClaimReleased=" + staleClaimReleased);
             return result
                     .process(rmProc)
+                    .process(before)
+                    .process(closed)
                     .process(dryRunRemoveProc)
+                    .assertion("parent_protected_while_child_registered", protectedParent)
+                    .assertion("reviewed_child_close_out", childRetired)
                     .assertion("harness_rm_ok", rmRc == 0)
                     .assertion("sandbox_removed", sandboxGone)
                     .assertion("child_home_registry_removed", childHomeRecordGone)

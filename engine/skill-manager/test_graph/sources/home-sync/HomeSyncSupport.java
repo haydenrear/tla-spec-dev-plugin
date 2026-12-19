@@ -84,6 +84,10 @@ final class HomeSyncSupport {
      * merely slow it down.
      */
     static ProcessRecord sm(NodeContext ctx, String label, String home, String... args) {
+        return Procs.run(ctx, label, command(ctx, home, args));
+    }
+
+    static ProcessBuilder command(NodeContext ctx, String home, String... args) {
         String[] command = new String[args.length + 1];
         command[0] = skillManager().toString();
         System.arraycopy(args, 0, command, 1, args.length);
@@ -91,7 +95,7 @@ final class HomeSyncSupport {
         SmEnv.apply(ctx, pb, home);
         ctx.get("env.prepared", "home")
                 .ifPresent(sandbox -> SmEnv.alsoRedirectPosixHome(pb, sandbox));
-        return Procs.run(ctx, label, pb);
+        return pb;
     }
 
     /**

@@ -124,3 +124,67 @@ findings:
   effect: The default eval still requested the standalone v0.30.0 checkout and included nested engine evidence in discovery.
   fix: Move the archived engine outside the plugin view and use its CLI for both arms.
   pinned_by: test_view_engine_precedes_ambient_cli
+- id: R2L-16
+  channel: doc-smoke, project-resolve, project-smoke, home-sync, harness-smoke and artifact-dag
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: engine/skill-manager/test_graph/sources
+  effect: Fixture teardown treated a WTA preview as deletion or supplied --yes without a digest.
+  fix: Confirm the fresh plan for the named disposable target and keep checking the resulting state.
+  pinned_by: ReviewedRemoval callers in the affected nodes
+- id: R2L-17
+  channel: harness-smoke
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: HarnessChildHomeMaterialized and HarnessChildHomeRemoved
+  effect: A nested child overlapped its parent. The test also expected copy records and immediate parent retirement after unbinding.
+  fix: Use a sibling home, verify independent checkout records, require parent protection and close the child explicitly before retiring its parent.
+  pinned_by: harness.child.home.removed
+- id: R2L-18
+  channel: home-sync
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: HomeSyncFixtureBuilt
+  effect: Loose-file reconciliation cases used managed checkouts whose uncommitted edits must be held back.
+  fix: Retire the generated registrations and seed the original loose-file fixture. Keep managed checkout custody in worktree-homes.
+  pinned_by: home.sync.root.to.project and home.sync.authored.agent.tree
+- id: R2L-19
+  channel: artifact-dag
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: ArtifactDagSupport.cacheTrees
+  effect: The lazy clone test counted a WTA runtime venv as a provisioned unit tree.
+  fix: Recognize the runtime only when the version directory holds a venv with a Python executable and configuration.
+  pinned_by: lazy.clone.declares.without.building
+- id: R2L-20
+  channel: uninstall.prunes.the.subgraph
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: ArtifactDagSupport.homeDigest
+  effect: The additive WTA store index changed size after successful teardown, even though all transient artifacts were gone.
+  fix: Check the exact new store against the Git worktree and verify the index remains unchanged through uninstall. Compare the rest of the home separately.
+  pinned_by: uninstall.prunes.the.subgraph
+- id: R2L-21
+  channel: onboarding.fixture.built
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: OnboardingSupport
+  effect: The shared version omitted the standalone Git suffix and the fixture rejected the source launcher.
+  fix: Check the checkout launcher path and JBang artifact together.
+  pinned_by: onboarding.fixture.built
+- id: R2L-22
+  channel: sync-settles
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: ScaffoldTreeDoesNotStrandTheBaseline
+  effect: The fixture expected copied directories and failed before exercising sync on managed worktrees.
+  fix: Verify clean child-local provider links, follow a real upstream link change and protect a local edit.
+  pinned_by: sync.settles.scaffold.tree.does.not.strand.baseline
+- id: R2L-23
+  channel: honest-pins
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: RecordAHomeSyncArmsDrift and RecordBRecordedVersion
+  effect: Uncommitted fixture edits were held back by sync, so the expected version never reached the store.
+  fix: Commit each fixture change before testing propagation and recorded versions.
+  pinned_by: honest.record-a and honest.record-b

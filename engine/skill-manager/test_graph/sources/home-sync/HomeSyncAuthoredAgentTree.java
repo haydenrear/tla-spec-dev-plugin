@@ -1,6 +1,7 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
 //SOURCES ../../sdk/java/src/main/java/com/hayden/testgraphsdk/sdk/*.java
 //SOURCES HomeSyncSupport.java
+//SOURCES ../lib/ReviewedRemoval.java
 
 import com.hayden.testgraphsdk.sdk.Node;
 import com.hayden.testgraphsdk.sdk.NodeResult;
@@ -121,15 +122,15 @@ public class HomeSyncAuthoredAgentTree {
 
             // And uninstall must not take an authored directory with it. The
             // removal path walked the same six lines.
-            ProcessRecord removeColliding = HomeSyncSupport.sm(ctx, "authored-remove-colliding",
-                    root.toString(), "uninstall", COLLIDING);
+            ProcessRecord removeColliding = ReviewedRemoval.run(ctx, "authored-remove-colliding",
+                    HomeSyncSupport.command(ctx, root.toString(), "uninstall", COLLIDING));
             boolean uninstallLeftTheHandWrittenSkillAlone =
                     Files.isDirectory(authored, LinkOption.NOFOLLOW_LINKS)
                             && HomeSyncSupport.read(authored.resolve("private-notes.md"))
                                     .equals(AUTHORED_BODY);
 
-            ProcessRecord removeOrdinary = HomeSyncSupport.sm(ctx, "authored-remove-ordinary",
-                    root.toString(), "uninstall", ORDINARY);
+            ProcessRecord removeOrdinary = ReviewedRemoval.run(ctx, "authored-remove-ordinary",
+                    HomeSyncSupport.command(ctx, root.toString(), "uninstall", ORDINARY));
             boolean uninstallStillRemovesItsOwnProjection = removeOrdinary.exitCode() == 0
                     && !Files.exists(projected, LinkOption.NOFOLLOW_LINKS)
                     && !Files.isSymbolicLink(projected);

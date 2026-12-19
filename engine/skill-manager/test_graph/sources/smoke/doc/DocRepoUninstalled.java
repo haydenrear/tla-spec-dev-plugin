@@ -1,11 +1,11 @@
 ///usr/bin/env jbang "$0" "$@" ; exit $?
 //SOURCES ../../../sdk/java/src/main/java/com/hayden/testgraphsdk/sdk/*.java
 //SOURCES ../../lib/SmEnv.java
+//SOURCES ../../lib/ReviewedRemoval.java
 
 import com.hayden.testgraphsdk.sdk.Node;
 import com.hayden.testgraphsdk.sdk.NodeResult;
 import com.hayden.testgraphsdk.sdk.NodeSpec;
-import com.hayden.testgraphsdk.sdk.Procs;
 import com.hayden.testgraphsdk.sdk.ProcessRecord;
 
 import java.nio.file.Files;
@@ -53,7 +53,7 @@ public class DocRepoUninstalled {
             ProcessBuilder pb = new ProcessBuilder(
                     sm.toString(), "uninstall", "hello-doc-repo");
             SmEnv.apply(ctx, pb, home);
-            ProcessRecord proc = Procs.run(ctx, "uninstall", pb);
+            ProcessRecord proc = ReviewedRemoval.run(ctx, "uninstall", pb);
             int rc = proc.exitCode();
 
             Path storeDir = Path.of(home, "docs", "hello-doc-repo");

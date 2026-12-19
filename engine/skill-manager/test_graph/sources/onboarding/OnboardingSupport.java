@@ -136,15 +136,14 @@ final class OnboardingSupport {
     static final List<String> DOCUMENTED_IGNORES =
             List.of("/.skill-manager/", "/.claude/", "/.codex/", "/.gemini/");
 
-    /**
-     * A build under test must be compiled from source, not a release.
-     *
-     * <p>{@code 0.20.0} alone means the launcher resolved a released jar and the
-     * run measured the wrong binary; {@code +g<sha>} is the marker that it came
-     * from this checkout. The fixture FAILS on a mismatch rather than skipping.
-     */
-    static final Pattern SOURCE_BUILD =
-            Pattern.compile("^skill-manager \\d+\\.\\d+\\.\\d+\\+g[0-9a-f]+", Pattern.MULTILINE);
+    /** The shared release version has no Git suffix. Verify the launcher path
+     * and the JBang source artifact instead of accepting a version alone. */
+    static boolean sourceBuild(String output) {
+        return output.lines().anyMatch(line -> line.startsWith("cli:")
+                        && line.substring(4).strip().equals(SmEnv.cli().toString()))
+                && output.lines().anyMatch(line -> line.startsWith("build:")
+                        && line.endsWith("(SkillManager.jar)"));
+    }
 
     // --------------------------------------------------------------- process
 
