@@ -56,6 +56,19 @@ links. With a local Git distribution, repair repointed all three into
 `repos/tla-spec-dev`. Repeat resolve found three valid links and made zero
 repairs. The project had a linked checkout and no duplicate plugin directory.
 
+## Follow-up on shared installs and close-out
+
+In 20261219-185912 the first six cheap checks passed. Clean close-out
+of the 38,274-file fixture fell from 7.75 s to a median 4.39 s. All three
+clean runs finished under five seconds. Both unpublished edits blocked
+removal. The independent read-only custody and sync checks now overlap.
+
+The seventh check exposed lost sparse exclusions in shared homes. Git
+moved core.bare into config.worktree and the Java reader only recognized
+a .git directory. After fixing both, 20261219-190655 passed the isolated
+install-exclusion replay. Eight WTA tests cover a filtered shared store,
+a child, a full sibling and rejection of unsafe patterns.
+
 ## Outstanding
 
 These are targeted results across integration commits. A full matched

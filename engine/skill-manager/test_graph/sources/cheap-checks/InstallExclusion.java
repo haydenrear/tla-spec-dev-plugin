@@ -81,7 +81,7 @@ public class InstallExclusion {
                 return NodeResult.fail(ID, "setup failed: " + e).assertion("setup_ok", false);
             }
             Path unit = root.resolve("home/skills").resolve(UNIT);
-            boolean setupInstalled = install.exitCode() == 0 && Files.isDirectory(unit.resolve(".git"));
+            boolean setupInstalled = install.exitCode() == 0 && Files.isRegularFile(unit.resolve(".git"));
             boolean controlKeptFilePresent = Files.isRegularFile(unit.resolve("SKILL.md"));
             long excludedFiles;
             try {
@@ -199,7 +199,7 @@ public class InstallExclusion {
                 CheapChecksKit.sm(ctx, "install-plain", root, plainHome,
                         "install", "git+" + plainBare.toUri(), "--yes", "--no-bind-default");
                 Path plainUnit = plainHome.resolve("skills/cc-plain-unit");
-                controlPlain = Files.isDirectory(plainUnit.resolve(".git"))
+                controlPlain = Files.isRegularFile(plainUnit.resolve(".git"))
                         && !Files.exists(plainUnit.resolve(".git/info/sparse-checkout"))
                         && CheapChecksKit.gitTry(plainUnit, "config", "--get", "remote.origin.promisor")[1].isBlank()
                         && CheapChecksKit.gitTry(plainUnit, "config", "--get", "core.sparseCheckout")[1].isBlank()

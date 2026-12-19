@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
 
 /**
  * The question a worktree teardown has to ask before it deletes anything:
@@ -190,7 +192,24 @@ public final class HomeCloseOut {
         // still a report nobody can act on.
         NotAHomeException.require(homeRoot, "home close-out --home");
         NotAHomeException.require(intoRoot, "home close-out --into");
-        HomeSync.Report report = HomeSync.run(home, into, new HomeSync.Options(true, true));
+        // Both inspections read the same explicit stores and neither applies
+        // a sync. Overlap the independent repository checks with the unit
+        // preview, keeping the caller's policy and unit context on this thread.
+        // The executor is scoped to this inspection, even on early refusal.
+        HomeSync.Report report;
+        List<MonoRepoCustody.Custody> repos;
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var custody = worker.submit(() -> MonoRepoCustody.inspect(home));
+            report = HomeSync.run(home, into, new HomeSync.Options(true, true));
+            repos = custody.get();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted checking repository custody", interrupted);
+        } catch (ExecutionException failed) {
+            if (failed.getCause() instanceof RuntimeException cause) throw cause;
+            if (failed.getCause() instanceof Error cause) throw cause;
+            throw new IOException("Could not inspect repository custody", failed.getCause());
+        }
         // `home sync --dry-run` now reports against a frozen destination rather
         // than refusing (#51). The gate must NOT inherit that: every remedy it
         // could print is a write into `--into`, and a frozen project home
@@ -264,7 +283,6 @@ public final class HomeCloseOut {
         // MRC-12: a mono-repo's checkout is one unit of custody. Removing the
         // home removes its git worktree and its branch, so it is refused over
         // held-back edits and over commits the parent's checkout lacks.
-        List<MonoRepoCustody.Custody> repos = MonoRepoCustody.inspect(home);
         boolean reposSafe = repos.stream().noneMatch(MonoRepoCustody.Custody::blocked);
         // MRC-23 (#508), MAN2-4: the cache trees go with the home too. Each is
         // held to the proof `cache apply` asks before it removes a tree; one

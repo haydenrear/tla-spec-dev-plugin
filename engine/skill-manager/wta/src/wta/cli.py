@@ -87,6 +87,7 @@ def _parser() -> _Parser:
     s.add_argument("--local-dir", help="snapshot a plain local directory in its own shared store without changing the source")
     s.add_argument("--import-clone", help="save every local branch and HEAD from a legacy clone, then announce its release")
     s.add_argument("--parent-checkout", help="start from this registered home checkout in the same bare store")
+    s.add_argument("--exclude-path", action="append", default=[], help="omit a declared path from this checkout")
     s.add_argument("--shared", action="store_true", help="retain the bare store even after its last home leaves")
 
     s = sub.add_parser("sync-local", help="advance a clean local snapshot from its source directory")

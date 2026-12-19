@@ -269,8 +269,10 @@ def locate(path: str | Path) -> Path:
 
 def load(common: Path) -> Store:
     common = norm(common)
-    cfg = git.run(["config", "--file", str(common / "config"), "--get", "core.bare"])
-    bare = cfg.out.strip() == "true"
+    # Sparse checkout can move core.bare into the main config.worktree.
+    # Query the common repository even when the caller supplied a linked checkout.
+    cfg = git.run(["--git-dir", str(common), "rev-parse", "--is-bare-repository"])
+    bare = cfg.code == 0 and cfg.out.strip() == "true"
     st = Store(common=common, bare=bare, managed=(common / "wta" / "store.json").is_file())
     _read_refs(st)
     _read_registrations(st)

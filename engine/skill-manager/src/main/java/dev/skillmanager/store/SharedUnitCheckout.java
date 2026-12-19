@@ -4,6 +4,7 @@ import dev.skillmanager.bindings.ChildHomeMaterializer.SyncStatus;
 import dev.skillmanager.bindings.ChildHomeMaterializer.UnitSync;
 import dev.skillmanager.model.UnitKind;
 import dev.skillmanager.source.GitOps;
+import dev.skillmanager.source.SparseInstall;
 import dev.skillmanager.wta.WtaClient;
 
 import java.io.IOException;
@@ -55,9 +56,16 @@ public final class SharedUnitCheckout {
         // One id across all repositories in this home. Read it back from the
         // durable marker on subsequent calls so moving the home doesn't rename it.
         String id = homeId(child);
-        WtaClient.forStore(child).runOrThrow(List.of("add", "--store", source.toString(),
+        WtaClient.forStore(child).runOrThrow(withExclusions(source, List.of("add", "--store", source.toString(),
                 "--parent-checkout", source.toString(), "--home-id", id, "--home", child.root().toString(),
-                "--path", dest.toString()));
+                "--path", dest.toString())));
+    }
+
+    private static List<String> withExclusions(Path source, List<String> args) {
+        var command = new ArrayList<>(args);
+        SparseInstall.managedExclusions(source).ifPresent(paths ->
+                paths.forEach(path -> command.add("--exclude-path=" + path)));
+        return command;
     }
 
     public static String homeId(SkillStore child) throws IOException {
@@ -91,10 +99,10 @@ public final class SharedUnitCheckout {
         if (origin == null || origin.isBlank() || commit == null) {
             throw new IOException("cannot establish origin and commit of " + source);
         }
-        var result = WtaClient.forStore(home).runOrThrow(List.of("add", "--store-root",
+        var result = WtaClient.forStore(home).runOrThrow(withExclusions(source, List.of("add", "--store-root",
                 SharedStore.open().root().resolve("repositories").toString(), "--url", origin,
                 "--from", commit, "--shared", "--home-id", homeId(home), "--home",
-                home.root().toString(), "--path", dest.toString()));
+                home.root().toString(), "--path", dest.toString())));
         if (!result.ok() || !commit.equals(result.result().get("head"))) {
             throw new IOException("checkout did not reach reviewed commit " + commit + " at " + dest);
         }

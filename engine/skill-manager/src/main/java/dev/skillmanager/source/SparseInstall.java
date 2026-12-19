@@ -29,6 +29,11 @@ public final class SparseInstall {
 
     private SparseInstall() {}
 
+    private static boolean hasGitMarker(Path root) {
+        Path marker = root.resolve(".git");
+        return Files.isDirectory(marker) || Files.isRegularFile(marker);
+    }
+
     /** Make {@code exclusions} the checkout's excluded set. */
     public static boolean apply(Path dir, List<String> exclusions) {
         List<String> argv = new ArrayList<>(List.of("git", "sparse-checkout", "set", "--no-cone", INCLUDE_ALL));
@@ -41,7 +46,7 @@ public final class SparseInstall {
      * sparse checkout in the shape an install writes.
      */
     public static Optional<Set<String>> managedExclusions(Path dir) {
-        if (dir == null || !Files.isDirectory(dir.resolve(".git"))) return Optional.empty();
+        if (dir == null || !hasGitMarker(dir)) return Optional.empty();
         GitOps.Result enabled = GitOps.run(dir, List.of("git", "config", "--bool", "core.sparseCheckout"));
         if (enabled.exit() != 0 || !"true".equals(enabled.stdout().strip())) return Optional.empty();
         GitOps.Result where = GitOps.run(dir, List.of("git", "rev-parse", "--git-path", "info/sparse-checkout"));
@@ -111,7 +116,7 @@ public final class SparseInstall {
     public static void applyDeclared(Path root) throws IOException {
         List<String> exclusions = InstallExclusion.declaredIn(root);
         if (exclusions.isEmpty()) return;
-        if (Files.isDirectory(root.resolve(".git"))) {
+        if (hasGitMarker(root)) {
             if (!apply(root, exclusions)) {
                 Log.warn("could not apply %s in %s; the excluded paths remain on disk",
                         InstallExclusion.KEY, root);

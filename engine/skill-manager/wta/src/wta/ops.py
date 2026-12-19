@@ -212,7 +212,7 @@ def store_path_for(root: str, url: str) -> Path:
 
 
 @contextmanager
-def creating_store(spath: Path, url: str) -> Iterator[bool]:
+def creating_store(spath: Path, url: str, *, filtered: bool = False) -> Iterator[bool]:
     """Create the store at ``spath`` (G6). Yields whether this run created it; while the context
     is open the new store's engine lock is held.
 
@@ -245,7 +245,10 @@ def creating_store(spath: Path, url: str) -> Iterator[bool]:
     _HELD[key] = (fd, 1)
     created = False
     try:
-        r = git.effect(["--git-dir", str(tmp), "fetch", "-q", "origin"])
+        # Git records the promisor remote on a filtered fetch. Servers without
+        # filter support return all objects, but the checkout stays sparse.
+        options = ["--filter=blob:none"] if filtered else []
+        r = git.effect(["--git-dir", str(tmp), "fetch", "-q", *options, "origin"])
         if r.code != 0:
             discard()
             raise refuse(WtaCase.STEP_FAILED, f"fetch {url}", f"`{' '.join(r.argv)}` exited {r.code}: "
@@ -477,6 +480,13 @@ def do_add(args: Any, report: Report) -> None:
         raise refuse(WtaCase.USAGE_INVALID, hid, "a home id must be one valid ref component (no '/')")
     if not git.valid_ref_component(args.branch):
         raise refuse(WtaCase.USAGE_INVALID, args.branch, "a branch name must be one valid ref component")
+    exclusions = getattr(args, "exclude_path", ())
+    for item in exclusions:
+        if (not item or any(part in ("", ".", "..", ".git") for part in item.split("/"))
+                or any(c in item for c in "\r\n*?[]\\") or item != item.strip()):
+            raise refuse(WtaCase.USAGE_INVALID, item, "a sparse exclusion must be a literal relative path")
+    if exclusions and (getattr(args, "local_dir", None) or getattr(args, "import_clone", None)):
+        raise refuse(WtaCase.USAGE_INVALID, "--exclude-path", "use exclusions only for repository checkouts")
     if getattr(args, "local_dir", None):
         if (not args.store_root or args.url or args.store or args.start or args.parent_checkout or args.import_clone):
             raise refuse(WtaCase.USAGE_INVALID, args.local_dir, "use --local-dir with --store-root and no other source")
@@ -511,7 +521,7 @@ def do_add(args: Any, report: Report) -> None:
             if not args.url:
                 raise refuse(WtaCase.NOT_INSTALLED, str(spath), "no store here; pass --url to create it",
                              store=str(spath))
-            created = held.enter_context(creating_store(spath, args.url))
+            created = held.enter_context(creating_store(spath, args.url, filtered=bool(exclusions)))
         st, head, branch = _add_locked(args, report, spath, path, hid, refresh=not created and bool(args.url))
     report.result = {"store": str(st.common), "created_store": created, "home_id": hid, "checkout": str(path),
                      "branch": branch, "head": head}
@@ -604,8 +614,11 @@ def _add_locked(args: Any, report: Report, spath: Path, path: Path, hid: str, *,
                  None, f"create {branch}")
             made = sha
         path.parent.mkdir(parents=True, exist_ok=True)
+        exclusions = getattr(args, "exclude_path", ())
+        checkout_options = ["--no-checkout"] if exclusions else []
         try:
-            step(["--git-dir", str(st.common), "worktree", "add", "-q", str(path), branch[len("refs/heads/"):]],
+            step(["--git-dir", str(st.common), "worktree", "add", "-q", *checkout_options,
+                  str(path), branch[len("refs/heads/"):]],
                  None, f"add the worktree at {path}")
         except Stop:
             # Undo only what this add made: the branch it created (still at the commit it made it
@@ -623,6 +636,12 @@ def _add_locked(args: Any, report: Report, spath: Path, path: Path, hid: str, *,
             write_home_marker(Path(args.home), hid, st.common)
             if shared and str(st.common) not in (read_home_marker(Path(args.home)) or {}).get(hid, []):
                 raise refuse(WtaCase.STEP_FAILED, str(path), "checkout registered but home marker was not saved")
+        if exclusions:
+            # Register first so a failed materialization remains accounted for.
+            # Only this new worktree gets sparse patterns and an index.
+            step(["sparse-checkout", "set", "--no-cone", "/*", *["!/" + p for p in exclusions]],
+                 path, "configure the declared install exclusions")
+            step(["read-tree", "-mu", "HEAD"], path, "populate the sparse checkout")
         # A fresh checkout can leave thousands of entries with timestamps
         # indistinguishable from the index write. Let Git refresh this new
         # worktree's stat cache once. A missed optimization is harmless:
