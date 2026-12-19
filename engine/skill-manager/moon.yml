@@ -10,9 +10,11 @@ tasks:
     outputs:
       - 'dist/skill-manager.jar'
   test:
-    command: 'jbang RunTests.java'
+    command: 'bash .github/scripts/test-cli.sh'
     inputs:
+      - '.github/scripts/test-cli.sh'
       - 'RunTests.java'
+      - 'wta/uv.lock'
       - 'SkillManager.java'
       - 'src/**/*'
       - 'wta/src/**/*'

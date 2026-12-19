@@ -16,6 +16,7 @@ REPO = "hello-mono-repo"
 
 def exercise(root, sm):
     full_install = os.environ.get("MRC_FULL_PLUGIN") == "1"
+    cli = Path(os.environ.get("MRC_BOOTSTRAP_CLI", sm / "skill-manager")).resolve()
     project = root / "acme"
     ticket = root / "acme-MRC-7"
     home = project / ".skill-manager"
@@ -29,8 +30,7 @@ def exercise(root, sm):
                JBANG_DIR=os.environ.get("JBANG_DIR", str(Path.home() / ".jbang")),
                JBANG_REPO=os.environ.get("JBANG_REPO", str(Path.home() / ".m2/repository")),
                npm_config_cache=os.environ.get("npm_config_cache", str(Path.home() / ".npm")),
-               PATH=f"{sm}:{env['PATH']}", SKILL_MANAGER_SHARED_STORE=str(root / "shared"),
-               SKILL_MANAGER_INSTALL_DIR=str(sm), SKT_WTA=str(sm / "wta"),
+               PATH=f"{cli.parent}:{env['PATH']}", SKILL_MANAGER_SHARED_STORE=str(root / "shared"),
                CLAUDE_HOME=str(user / ".claude"), CLAUDE_CONFIG_DIR=str(user / ".claude"),
                CODEX_HOME=str(user / ".codex"), GEMINI_HOME=str(user / ".gemini"),
                GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="fixture", GIT_AUTHOR_EMAIL="test@example.org",
@@ -62,7 +62,7 @@ def exercise(root, sm):
         return home / "repos" / REPO
 
     def show():
-        return json.loads(run(sm / "skill-manager", "repo", "show", REPO, "--json", cwd=home.parent))["build"]
+        return json.loads(run(cli, "repo", "show", REPO, "--json", cwd=home.parent))["build"]
 
     project.mkdir()
     (project / ".gitignore").write_text(".skill-manager/\n.claude/skills/\n.codex/skills/\n.gemini/skills/\n.claude/.claude.json\n.codex/config.toml\n.gemini/settings.json\n")
@@ -112,7 +112,6 @@ mkdir -p report
     node = Path(os.environ.get("MRC_NODE_CACHE", Path.home() / ".skill-manager/pm/node"))
     if (node / "current/bin/node").is_file():
         shutil.copytree(node, home / "pm/node", symlinks=True)
-    cli = sm / "skill-manager"
     run(cli, "install", f"git+file://{bare}", "--yes")
     run(cli, "repo", "provision", REPO)
     run(cli, "home", "shims", "--home", home)
@@ -291,7 +290,7 @@ mkdir -p report
     # DEF-MRC53-003. Measure an installed home, including its CLI environments.
     # Only preview. A zero exit here cannot replace the ticket safety gate.
     started = time.monotonic()
-    preview = json.loads(run(skt, "wta", "close-out", "--home", home, SKT_WTA=str(sm / "wta")))
+    preview = json.loads(run(skt, "wta", "close-out", "--home", home))
     seconds = time.monotonic() - started
     require(preview["outcome"] == "announced" and preview["result"]["plan"]
             and str(home) in preview["result"]["delete"]["directories"]
@@ -302,4 +301,4 @@ mkdir -p report
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
-        exercise(Path(tmp).resolve(), Path(os.environ["MRC_SKILL_MANAGER_ROOT"]).resolve())
+        exercise(Path(tmp).resolve(), Path(os.environ.get("MRC_SKILL_MANAGER_ROOT", PLUGIN / "engine/skill-manager")).resolve())

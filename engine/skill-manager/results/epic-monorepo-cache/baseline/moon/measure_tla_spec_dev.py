@@ -156,7 +156,7 @@ def steps_for(args):
             yield name, ".", [args.moon, "run", targets[name]]
         else:
             yield name, rel, argv
-    yield "wta-test", "@engine", ([args.moon, "run", "wta:test"] if args.moon else
+    yield "wta-test", "." if args.moon else "@engine", ([args.moon, "run", "wta:test"] if args.moon else
         ["uv", "run", "--project", "wta", "--frozen", "--group", "dev",
          "python", "-m", "pytest", "-q", "wta/tests"])
 
@@ -184,10 +184,9 @@ def measure_home(label: str, args, scratch: Path, out: Path) -> dict:
         return record
 
     verified_commit(plugin, args.plugin_commit)
-    engine = workspace / "engine"
-    for directory in ("wta", ".moon"):
-        shutil.copytree(args.checkout / directory, engine / directory,
-                        ignore=shutil.ignore_patterns(".venv", "__pycache__", ".pytest_cache", "dist", ".git", "cache"))
+    engine = plugin / "engine/skill-manager"
+    if not (engine / "wta/pyproject.toml").is_file():
+        raise RuntimeError("installed plugin is missing the embedded engine")
     env["SKT_WTA"] = str(engine / "wta")
     env["SKT_REAL_WTA"] = env["SKT_WTA"]
     env["SKT_TG_GIW"] = str(plugin / "skills/git-issue-workflow")

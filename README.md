@@ -393,3 +393,54 @@ the root, because it belongs to the repository rather than to any one skill.
 - `test_graph/`: parent repository Test Graph, including `specWorkflow` for the ticket workflow CLI.
 - `tests/`: unit tests for parsers, generators, runners, and workflow scripts.
 - `tickets/`: small roadmap/history notes for this skill implementation.
+
+## Developing the plugin and CLI together
+
+The CLI lives in `engine/skill-manager`. Its original Git history is reachable
+through the subtree merge. The documentation skill remains in
+`skills/skill-manager`. Use Java 21, JBang, uv and Moon 2.6.8.
+
+```sh
+moon run engine-cli:build
+moon run engine-cli:test wta:test skt:test
+python3 scripts/release-version.py
+```
+
+An existing CLI bootstraps a home and provisions the pinned runner with
+`skill-manager repo provision tla-spec-dev`. In that home, `skt engine --version`
+asks Moon for the JAR from the selected checkout before executing it. Related
+Git worktrees can restore identical outputs from the shared cache. An ordinary
+plugin installation alone does not replace the bootstrap CLI or populate a
+JAR in every worktree. Keep the bootstrap available for recovery.
+
+Run `MRC_FULL_PLUGIN=1 python3 test_graph/run-graphs.py --only sktMonorepo`
+with the installed graph SDK to exercise the real plugin and ticket lifecycle.
+Set `MRC_BOOTSTRAP_CLI` to the unpacked release's absolute `bin/skill-manager`
+path to test the packaged launcher. Check the node reports even on exit zero.
+
+### Release and migration
+
+Use `python3 scripts/release-version.py --set X.Y.Z` to advance the plugin,
+CLI and services together. Commit the changes and run
+`bash scripts/package-release.sh` from a clean tree. A matching `vX.Y.Z`
+tag publishes both archives and their checksums and updates the Homebrew tap.
+The tap automation needs the repository secret `SKILL_MANAGER_HOMEBREW_TAP_BUMPER`.
+
+Before switching homes, export an array of project objects with a `roots` list
+from iTerm Orchestrator. Run the following with Python 3.11 or newer in a
+private directory for the output. The report contains local paths.
+
+```sh
+umask 077
+python3 scripts/inventory-homes.py projects.json --directory ~/IdeaProjects --patches previews > inventory.json
+```
+
+The previews change only unpinned standard declarations. Check each with
+`git apply --check --unidiff-zero /absolute/path/to/preview.patch` from the
+matching project. Check the remote revision contains the repository manifest
+before applying. Review missing roots, pins, feature branches, local refs,
+ignored files, SDK links and manifests separately. Local remote-tracking refs
+may be stale. Back up each checkout, home and lockfile before cutover. Verify
+the new home in isolation, including agent links, ticket creation, cache hits
+and close-out. Keep the original home and launcher until rollback has been
+tested. Archive the former repository only after all consumers have migrated.

@@ -91,7 +91,7 @@ RUN: dict[str, str] = {
 # dropped -- the reason below is printed on every run, which is what keeps
 # "did not run" distinguishable from "is not run here" (SI-13's rule).
 OPT_IN: dict[str, str] = {
-    "sktMonorepo": "set MRC_SKILL_MANAGER_ROOT to the engine checkout, then run --only sktMonorepo",
+    "sktMonorepo": "use the embedded engine and run --only sktMonorepo",
     "sktSurface": (
         "provisions a pinned CPython 3.11/3.13 matrix through uv "
         "(net:external) to execute install-skt.sh, the wrapper it writes, the "
@@ -134,12 +134,10 @@ def skill_runner() -> Path | None:
     tree. An edit to `skills/test-graph` reaches the graphs after
     `skt sync tla-spec-dev` pulls it into the home.
     """
-    rel = Path("plugins") / "tla-spec-dev" / "skills" / "test-graph" / "scripts" / "run.py"
-    candidates = []
+    rel = Path("tla-spec-dev/skills/test-graph/scripts/run.py")
     home = os.environ.get("SKILL_MANAGER_HOME")
-    if home:
-        candidates.append(Path(home) / rel)
-    candidates.append(REPO_ROOT / ".skill-manager" / rel)
+    homes = ([Path(home)] if home else []) + [REPO_ROOT / ".skill-manager"]
+    candidates = [base / layout / rel for base in homes for layout in ("repos", "plugins")]
     for candidate in candidates:
         if candidate.is_file():
             return candidate

@@ -49,4 +49,4 @@ def exercise(root, wrapper, engine):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
-        exercise(Path(tmp).resolve(), sys.argv[1], Path(os.environ["MRC_SKILL_MANAGER_ROOT"]).resolve())
+        exercise(Path(tmp).resolve(), sys.argv[1], Path(os.environ.get("MRC_SKILL_MANAGER_ROOT", Path(__file__).resolve().parents[2] / "engine/skill-manager")).resolve())

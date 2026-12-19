@@ -5,7 +5,6 @@
 # testgraphsdk = { path = "../sdk/python", editable = true }
 # ///
 """Verify a real ticket and the pinned runner against the selected engine checkout."""
-import os
 from pathlib import Path
 import sys
 
@@ -17,8 +16,6 @@ SPEC = (NodeSpec("skt.moon-ticket").kind("assertion").tags("skt", "moon", "ticke
 
 @node(SPEC)
 def main(ctx):
-    if not os.environ.get("MRC_SKILL_MANAGER_ROOT"):
-        return NodeResult.fail(ctx.node_id, "Set MRC_SKILL_MANAGER_ROOT to the skill-manager epic checkout")
     script = Path(__file__).resolve().parents[1] / "support/skt_moon_workflow.py"
     record = procs.run(ctx, "ticket-moon", [sys.executable, str(script)])
     result = NodeResult.pass_(ctx.node_id)

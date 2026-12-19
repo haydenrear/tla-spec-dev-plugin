@@ -66,6 +66,9 @@ def _resolve_runner() -> Path:
     operator's root home so a checkout measures what it resolved, not what
     happens to be installed globally.
     """
+    embedded = REPO_ROOT.parents[1] / "skills/test-graph/scripts/run.py"
+    if embedded.is_file() and (REPO_ROOT.parents[1] / "skill-manager-repo.toml").is_file():
+        return embedded
     homes = [REPO_ROOT / ".skill-manager"]
     env_home = os.environ.get("SKILL_MANAGER_HOME")
     if env_home:
