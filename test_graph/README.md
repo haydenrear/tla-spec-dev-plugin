@@ -3,6 +3,16 @@
 This graph validates the `tla-spec-dev` workflow against a disposable git
 repository created under `test_graph/build/validation-reports/<runId>/`.
 
+## Embedded engine
+
+From the plugin root, use `python3 test_graph/run-graphs.py --engine --list`.
+Omit `--list` for the default suite or repeat `--only NAME` to select graphs,
+including local opt-ins. Reports and sweep ledgers are in
+`engine/skill-manager/test_graph/build/`. Read the ledger for failures.
+The engine runner shares the workspace SDK and keeps its own working
+directory for relative fixtures. The live RunPod case study was retired.
+The regular source-tracking and gateway tests remain.
+
 ## One command
 
 ```bash

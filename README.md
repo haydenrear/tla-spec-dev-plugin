@@ -1,5 +1,10 @@
 # tla-spec-dev
 
+The [workspace specs and attribution index](specs/README.md) cover the
+plugin and embedded engine. See the [graph runner](test_graph/README.md)
+and [eval suite](evals/README.md) for validation.
+
+
 Development repository for the **`tla-spec-dev` plugin**: the TLA+ program-model
 toolchain and the workflow skills that drive it, versioned, installed, synced and
 improved as ONE unit.

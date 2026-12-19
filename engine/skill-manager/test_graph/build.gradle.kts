@@ -3,24 +3,10 @@ plugins {
 }
 
 /**
- * THIRTY integration test graphs for skill-manager, not two.
- *
- * This comment said "Two integration test graphs" and named `smoke` and
- * `sponsored` until 2026-09-19. It had been wrong for a long time and it is
- * the first thing a reader of this file believes, so the count is now stated
- * where it can be checked: thirty `testGraph(...)` registrations below,
- * one of them (`hyper-experiments`) conditional on an opt-in env var and
- * otherwise replaced by a same-named task that explains itself.
- *
- * Run them — one command, which also names what it did NOT run and why:
- *
- *   python3 test_graph/run-graphs.py            # the 29 graphs meant to run here
- *   python3 test_graph/run-graphs.py --list     # classification only, runs nothing
- *
- * One is opt-in rather than dead: `hyper-experiments` reaches github, npm and
- * the live RunPod API (#143). `run-graphs.py` prints it with its reason and its
- * opt-in command, because a graph excluded silently cannot be told apart from a
- * graph that failed to run.
+ * From the plugin workspace, list the current engine suite and its opt-ins
+ * with python3 test_graph/run-graphs.py --engine --list.
+ * The live RunPod case study was retired with the repository migration.
+ * Local source-tracking and MCP coverage remain in the default suite.
  *
  * `sponsored` was removed at HP-11 (#426), and `browser-auth`,
  * `password-reset` and `refresh-flow` at HP-12 (#427): all four tested only
@@ -167,108 +153,6 @@ validationGraph {
     }
 
     /*
-     * `hyper-experiments` — onboarding round-trip for the
-     * hyper-experiments-skill repo:
-     *
-     *   1. git clone (or copy from HYPER_LOCAL_DIR) the source.
-     *   2. install it from a fresh cwd by COORDINATE — git+<HYPER_GIT_URL>
-     *      at HYPER_GIT_REF, or file:<the HYPER_LOCAL_DIR copy>. (#427: it
-     *      used to publish to a per-run registry and install by name; the
-     *      registry is gone, and with it the publish/persistence nodes.)
-     *   3. assert tb-query CLI dep landed under bin/cli/.
-     *   4. assert runpod MCP dep is registered with the gateway.
-     *   5. teardown.
-     *
-     * This graph reaches THREE third-party services it does not control:
-     * github.com (the clone in hyper.checkout), npm (the runpod MCP server
-     * in hyper.installed), and the live RunPod API (hyper.runpod.*, which
-     * needs X_RUNPOD_KEY). None of them answer a question about
-     * skill-manager, so a failure here is not a release signal — and in
-     * practice it was one, repeatedly: hyper.checkout timed out against
-     * github during release validation for 0.21.0, and hyper.installed sits
-     * on its own timeout doing a cold npm install (#143).
-     *
-     * The comment here has always said this graph is opt-in. Registration
-     * did not agree: `testGraph(...)` puts a task into `ext.graphs`, and
-     * `validationRunAll` fans out to every entry — so "run everything"
-     * could not pass without network, a RunPod key, and luck. The opt-in is
-     * now enforced rather than described.
-     *
-     * Opt in with either:
-     *
-     *   HYPER_EXPERIMENTS=1 ./gradlew hyper-experiments
-     *   HYPER_LOCAL_DIR=/path/to/hyper-experiments-skill ./gradlew hyper-experiments
-     *
-     * HYPER_LOCAL_DIR also removes the github dependency, since
-     * hyper.checkout copies that tree instead of cloning.
-     *
-     * Documented as a case study in
-     * the tla-spec-dev plugin's unit-authoring/references/runpod-mcp-onboarding.md.
-     */
-    val hyperOptIn = !System.getenv("HYPER_LOCAL_DIR").isNullOrBlank()
-            || System.getenv("HYPER_EXPERIMENTS") == "1"
-    if (!hyperOptIn) {
-        // Register a task under the same name so `./gradlew hyper-experiments`
-        // explains itself instead of failing with "task not found". This is
-        // deliberately NOT a `testGraph(...)` call: staying out of
-        // `ext.graphs` is the whole point, since that map is what
-        // `validationRunAll` walks.
-        tasks.register("hyper-experiments") {
-            group = "validation"
-            description = "Third-party onboarding round-trip (opt-in: needs github, npm, RunPod)."
-            doFirst {
-                throw GradleException(
-                    "hyper-experiments talks to github, npm and the live RunPod API, " +
-                    "so it is opt-in and excluded from validationRunAll.\n" +
-                    "  HYPER_EXPERIMENTS=1 ./gradlew hyper-experiments\n" +
-                    "  HYPER_LOCAL_DIR=<hyper-experiments-skill checkout> ./gradlew hyper-experiments  " +
-                    "(no github clone)"
-                )
-            }
-        }
-    } else testGraph("hyper-experiments") {
-        node("sources/common/EnvPrepared.java")
-        // Bring the gateway venv up before the gateway itself.
-        node("sources/common/GatewayPythonVenvReady.java")
-        node("sources/smoke/GatewayUp.java")
-
-        node("sources/hyper/HyperCheckout.java")
-        node("sources/hyper/HyperInstalled.java")
-        node("sources/hyper/HyperCliTbquery.java")
-        node("sources/hyper/HyperRunpodRegistered.java")
-        // After install with X_RUNPOD_KEY in env, runpod auto-deployed.
-        // Enumerate its tools, then invoke list-gpu-types to prove the
-        // npx subprocess actually started, the API key reached it via
-        // the install-time env-init path, and the gateway can talk to
-        // it. Each step dumps its full response to a log artifact.
-        node("sources/hyper/HyperRunpodDeployed.java")
-        node("sources/hyper/HyperRunpodTools.java")
-        node("sources/hyper/HyperRunpodToolInvoked.java")
-
-        // Source-provenance + sync against the real git-installed
-        // hyper-experiments install — exercises the implicit-origin
-        // path (install pins the github URL as the source-record
-        // origin, so sync without --from just works):
-        //   1. recorded — kind=GIT, origin=github URL, hash=HEAD
-        //   2. clean.noop — sync after install succeeds, no working-tree
-        //      drift
-        //   3. refuses.on.local.commit — reset to HEAD~1 + add a unique
-        //      local commit; sync (no --merge) exits 7 with --merge in
-        //      its banner
-        //   4. merges.after.commit — sync --merge succeeds, the local
-        //      file survives the 3-way merge, source-record hash
-        //      refreshed
-        node("sources/hyper/HyperSourceRecorded.java")
-        node("sources/hyper/HyperSyncCleanNoOp.java")
-        node("sources/hyper/HyperSyncRefusesOnLocalCommit.java")
-        node("sources/hyper/HyperSyncMergesAfterCommit.java")
-
-        node("sources/common/ServersDown.java")
-                .dependsOn("hyper.cli.tbquery", "hyper.runpod.tool.invoked",
-                        "hyper.sync.merges.after.commit")
-    }
-
-    /*
      * `onboard` — single-command bootstrap path that ships in the CLI as
      * `skill-manager onboard`: the CLI command installs the bundled units
      * end-to-end and leaves the gateway up (`onboard.completed` →
@@ -330,8 +214,7 @@ validationGraph {
      *     (MRC-6, #469)
      *
      * No registry / postgres needed — only env.prepared + the gateway
-     * (install touches it). The github side of the same flow is tested
-     * by the `hyper-experiments` graph.
+     * (install touches it).
      */
     testGraph("source-tracking") {
         node("sources/common/EnvPrepared.java")

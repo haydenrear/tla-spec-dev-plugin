@@ -145,12 +145,6 @@ CORE: list[str] = [
 # printed into the job summary of every run rather than living in a comment.
 # ---------------------------------------------------------------------------
 EXCLUDED: dict[str, str] = {
-    "hyper-experiments": (
-        "skill-manager#143 — reaches github, npm and the live RunPod API; none "
-        "of the three answer a question about skill-manager. Already opt-in at "
-        "the build level (HYPER_EXPERIMENTS=1 / HYPER_LOCAL_DIR), so it is not "
-        "in validationRunAll either. Run it deliberately, not on a push."
-    ),
     "cheap-checks": (
         "skill-manager#414 — a local verdict graph: its timing nodes need macOS "
         "`/usr/bin/time -l` and a checkout project home (<repo>/.skill-manager), "
@@ -190,9 +184,7 @@ EXCLUDED: dict[str, str] = {
 # with the registry server itself: all three drove its OAuth/account surface
 # through Selenium, so there is nothing left for them to test, and the
 # test-graph-browser CI job went with them. refresh-flow's EXCLUDED entry
-# (integration-repo #53) went too. hyper-experiments was CONVERTED, not
-# deleted: it installs from a git/file coordinate now, and stays EXCLUDED for
-# its third-party reach (#143).
+# (integration-repo #53) went too.
 
 # honest-pins was REMOVED from EXCLUDED at HP-9 (#413). It was opt-in while it was the
 # honest-pins epic's baseline harness (one node per planted pin/record shape,
@@ -204,10 +196,7 @@ EXCLUDED: dict[str, str] = {
 # Its nodes are independent; locally, TESTGRAPH_CONTINUE_AFTER_FAILURE=1 keeps
 # one red shape from skipping the rest.
 
-# Deliberately not line-anchored: `hyper-experiments` is registered as
-# `} else testGraph("hyper-experiments") {`, and a graph that is conditionally
-# registered still has to be visible to this script so its exclusion can be
-# stated rather than inferred from its absence.
+# Include conditional registrations.
 _TESTGRAPH_RE = re.compile(r'(?<![\w.])testGraph\("([^"]+)"\)')
 _TESTGRAPH_OPEN_RE = re.compile(r'(?<![\w.])testGraph\("([^"]+)"\)\s*\{')
 _NODE_RE = re.compile(r'node\("([^"]+)"\)')
@@ -248,13 +237,6 @@ def _graph_nodes(repo_root: Path) -> dict[str, list[str]]:
             if m:
                 current = m.group(1)
                 # Count braces from the match onwards, not over the whole line.
-                # `hyper-experiments` is registered as
-                # `} else testGraph("hyper-experiments") {`, and counting the
-                # whole line let that leading `}` cancel the block's own `{`:
-                # depth 0 on the first line, so the block closed immediately and
-                # the graph was recorded with ZERO nodes instead of its 24. Not
-                # cosmetic — this node list is what `gateway_graphs()` reads, so
-                # the graph was reported as booting no gateway when it boots one.
                 tail = line[m.start():]
                 depth = tail.count("{") - tail.count("}")
                 nodes = []

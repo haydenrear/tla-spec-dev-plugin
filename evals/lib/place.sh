@@ -763,7 +763,7 @@ fi
 
 record="$plugin/toolchain/RECORD.json"
 if [ -f "$record" ]; then
-    echo "place: the pinned toolchain (evals/lib/toolchain.lock.toml):"
+    echo "place: the selected CLI (toolchain/RECORD.json):"
     python3 - "$record" <<'PY' || echo "  (the record is present but could not be read)"
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as fh:

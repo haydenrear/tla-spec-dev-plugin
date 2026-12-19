@@ -207,7 +207,18 @@ def main() -> int:
                              "naming it IS the opt-in, which is what the OPT_IN entries "
                              "below tell you to do. Some provision interpreters over the "
                              "network, so they stay out of the default set.")
+    parser.add_argument("--engine", action="store_true",
+                        help="use the embedded skill-manager graph registry and report directory")
     args = parser.parse_args()
+    if args.engine:
+        engine = REPO_ROOT / "engine/skill-manager"
+        command = [sys.executable, "test_graph/run-graphs.py"]
+        if args.list:
+            command.append("--list")
+        for graph in args.only:
+            command.extend(["--only", graph])
+        return subprocess.call(command, cwd=engine)
+
 
     registered = registered_graphs()
     classified = set(RUN) | set(OPT_IN) | set(DEAD)

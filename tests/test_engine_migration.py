@@ -1,0 +1,82 @@
+"""Offline migration checks. No GitHub writes or model calls."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def module(name):
+    spec = importlib.util.spec_from_file_location("subject", ROOT / name)
+    obj = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(obj)
+    return obj
+
+
+def test_graph_registry_and_sdk():
+    runner = ROOT / "test_graph/run-graphs.py"
+    result = subprocess.check_output([sys.executable, runner, "--engine", "--list"], text=True)
+    assert "mono-repo" in result and "session-hooks" in result and "cheap-checks" in result
+    assert "hyper-experiments" not in result
+    assert subprocess.run([sys.executable, runner, "--engine", "--only", "no-such-graph"]).returncode == 2
+    for component in ["build-logic", "sdk", "standard-nodes"]:
+        assert (ROOT / "engine/skill-manager/test_graph" / component).samefile(
+            ROOT / "skills/test-graph/project_sdk_sources" / component)
+
+
+def test_view_engine_precedes_ambient_cli(tmp_path):
+    stage = module("evals/lib/stage_engine.py").stage
+    engine = tmp_path / "skill-manager"
+    engine.mkdir()
+    wrapper = engine / "skill-manager"
+    wrapper.write_text('#!/bin/sh\necho "$SKILL_MANAGER_EVAL_COMMIT $1"\n')
+    wrapper.chmod(0o755)
+    record = tmp_path / "record.json"
+    with pytest.raises(SystemExit):
+        stage(tmp_path, "main", record)
+    stage(tmp_path, "a" * 40, record)
+    env = {"PATH": str(tmp_path / "bin") + os.pathsep + os.defpath}
+    out = subprocess.check_output(["skill-manager", "probe"], env=env, text=True)
+    assert out.strip() == json.loads(record.read_text())["units"][0]["pinned_commit"] + " probe"
+
+
+@pytest.mark.parametrize("resume", [False, True])
+def test_transfer_reconciles_redirect_before_labelling(monkeypatch, resume):
+    m = module("scripts/transfer-engine-issues.py")
+    calls = []
+    original = dict(html_url=f"https://github.com/{m.SOURCE}/issues/5", state="closed")
+    moved = dict(html_url=f"https://github.com/{m.TARGET}/issues/61", state="closed",
+                 labels=[], number=61)
+
+    def run(*args):
+        calls.append(args)
+        if args[1] == "api":
+            assert args[2] == f"repos/{m.TARGET}/issues/61/labels"
+            moved["labels"].append({"name": m.LABEL})
+
+    monkeypatch.setattr(m, "run", run)
+    monkeypatch.setattr(m, "api", lambda path: moved if resume or calls else original)
+    row = {"state": "closed"}
+    m.transfer("5", row)
+    assert row["url"] == moved["html_url"]
+    assert len(calls) == (1 if resume else 2)
+    m.transfer("5", row)
+    assert len(calls) == (1 if resume else 2)
+
+
+def test_archive_blocked_if_issues_remain(monkeypatch, tmp_path):
+    m = module("scripts/transfer-engine-issues.py")
+    calls = []
+    monkeypatch.setattr(m, "run", lambda *args: calls.append(args) or str(tmp_path))
+    monkeypatch.setattr(m, "inventory", lambda: {"10": "open"})
+    monkeypatch.setattr(m, "verify_push", lambda: None)
+    monkeypatch.setattr(m, "transfer", lambda *args: None)
+    monkeypatch.setattr(sys, "argv", ["transfer", "--apply", "--archive"])
+    with pytest.raises(SystemExit, match="still contains issues"):
+        m.main()
+    assert not any("archive" in c for c in calls)

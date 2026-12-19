@@ -158,10 +158,7 @@ def main() -> int:
     print(f"\nOPT-IN, not run here ({len(opt_in)}) — 'did not run' is not 'is not run here':")
     for graph, reason in opt_in.items():
         print(f"  {graph}\n      {reason}")
-        if graph == "hyper-experiments":
-            print("      opt in: HYPER_EXPERIMENTS=1 ./gradlew hyper-experiments")
-        else:
-            print(f"      opt in: python3 {RUNNER} {graph}")
+        print(f"      opt in: python3 {RUNNER} {graph}")
     print(f"\nDEAD ({len(DEAD)}):")
     for graph, reason in DEAD.items():
         print(f"  {graph}  {reason}")
@@ -218,10 +215,6 @@ def main() -> int:
             if graph not in seen:
                 print(f"  {'UNDECIDED':9} {graph:28} no ledger row — it did not execute")
     for graph, reason in opt_in.items():
-        # `--only hyper-experiments` runs an opt-in graph deliberately. Printing
-        # "NOT RUN ... opt-in" for it in the same block that just reported its
-        # ledger row contradicts the report, and the contradiction is worse
-        # than the omission: a reader cannot tell which line is true.
         if graph in wanted:
             continue
         print(f"  {'NOT RUN':9} {graph:28} opt-in: {reason[:80]}")

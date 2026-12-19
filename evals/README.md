@@ -149,9 +149,7 @@ target plugin's hooks**, and *both arms score 1.00* — the score is completely
 blind to it. Every fixture here is placed by a `SessionStart` hook, so such a
 case would be handed an empty workspace and scored 0 as a skill failure. The
 unit a moved case is *about* is delivered instead by the view itself:
-`run.sh` stages the **pinned** `skt`'s skills into it, so those cases load
-their subject at the commit `lib/toolchain.lock.toml` names rather than
-whatever the operator's home holds today.
+The view supplies the skills and CLI from the same archived plugin commit.
 
 ### The six that need a home
 
@@ -228,8 +226,8 @@ Nineteen cases under `evals/mono-repo/`, all `w-mr-*`, for what the
 `cache` verbs. Three additional cases under `evals/wta/` cover deletion warnings.
 
 ```bash
-evals/run.sh --case 'w-mr-*' --case 'w-wta-*' --toolchain-ref origin/epic/monorepo-cache --runs 6
-evals/run.sh --case 'w-mr-*' --case 'w-wta-*' --toolchain-ref origin/epic/monorepo-cache --runs 6 --baseline-ref origin/main
+evals/run.sh --case 'w-mr-*' --case 'w-wta-*' --runs 6
+evals/run.sh --case 'w-mr-*' --case 'w-wta-*' --runs 6 --baseline-ref origin/main
 ```
 
 The first line is the **treatment arm**, the second the **baseline arm**: the
@@ -237,8 +235,7 @@ same cases, graders, fixtures and CLI, with the view's `skills/` and the two
 shipped skt hooks replaced by `origin/main`'s, where there is no `mono-repo`
 skill and the skt skill has no mono-repo sections. Each result directory gets an
 `ARM` file (`treatment`, or `baseline@<sha>`), and `place.sh` prints the arm
-into the run's trace. `--toolchain-ref` is needed until the lock is re-pinned
-past the epic: the pin is `v0.30.0`, which has no `repo` verb.
+into the run's trace. The CLI stays at the treatment commit in both arms.
 
 `--ablation with-without` is not the baseline and must stay `none`: its second
 arm loads no plugin, so no fixture is placed.
@@ -339,76 +336,20 @@ the withheld strings mechanically):
 
 ## Which toolchain the score belongs to
 
-Every run resolves a toolchain, and until SI-14 **no run recorded which one**.
-`skt` came from the operator's live home at whatever `main` pointed to that day:
-the project home's record said `gitRef main, gitHash 286a3694, installed
-2026-09-14`, and by 2026-09-19 `main` was `0f380781`. Five days, two different
-toolchains, one name — so no two runs a week apart were known to be comparable,
-and a score that moved could not be attributed to the change meant to move it.
+`run.sh` moves the archived `engine/skill-manager` outside the plugin view.
+This keeps engine evidence and its sandbox probe out of case discovery.
+The run-specific PATH selects the archived CLI. The run records its Git
+commit in `evals/results/toolchain/` and in `toolchain/RECORD.json` inside
+the view. The CLI stays fixed when comparing skill baselines.
 
-**The pin is `evals/lib/toolchain.lock.toml`**, under change control, naming a
-**commit** for each unit. It cannot be declared to the CLI — `claude plugin
-eval` has no version pinning for plugin dependencies, and `plugins:` takes
-relative filesystem paths only — so `evals/lib/toolchain.py` **materialises**
-it: fetches each pinned commit, verifies the checkout *is* that commit, stages
-it beside the view, and writes a run record that the `SessionStart` hook prints
-into the run's own trace.
+Use `--toolchain-ref` only to reproduce a standalone engine revision.
+This explicitly selects the old repository in `lib/toolchain.lock.toml`.
+A missing checkout stops an override run. The archived repository is
+unnecessary for the default workflow.
 
-```bash
-evals/run.sh                                   # asks which skt, at a terminal
-evals/run.sh --toolchain-ref <commit>          # answer it up front
-SI14_TOOLCHAIN_REF=<commit> evals/run.sh       # same, from the environment
-python3 evals/lib/toolchain.py print-ref       # what is pinned, no network
-python3 evals/lib/toolchain.py materialise --check-drift   # and has it moved?
-```
-
-* **A full-suite run ASKS**, because a silent default is the defect this closes.
-  Pressing Enter takes the pin; asking is not refusing.
-* **With no terminal** (CI) it takes the pin and *says so*. Refusing there would
-  block a run on a question nobody can answer, which is a gate.
-* **A single-case run defaults** to the pin and **says what it defaulted to**.
-* Anything you answer other than the pin is recorded as an `OVERRIDE`.
-
-Each run writes `evals/results/toolchain/<timestamp>.json` — origin, pinned
-commit, the verified `HEAD`, whether the branch has drifted since, and what the
-operator's ambient home *would* have used instead.
-
-### The CLI under test is the epic branch's, not the brew install
-
-`evals/bin/skill-manager` is a shim, the sibling of `evals/bin/tla-spec-dev` and
-for the same measured reason. It execs `./skill-manager` — the 346-byte wrapper
-in the materialised checkout — so reaching the epic branch's CLI is a PATH entry,
-**not a rebuild and not an install**, and nothing is written over
-`/opt/homebrew/Cellar/skill-manager`. Like its sibling it exits 127 rather than
-falling through to the installed copy. The wrapper names its own commit, so the
-record quotes the CLI's own account of what ran:
-
-```
-skill-manager 0.28.1+g6ffacb88ff96
-build:  6ffacb88ff96 (detached)
-```
-
-The materialised checkouts live in `.toolchain/` at the repository root
-(gitignored) — **not** under `evals/`, because case discovery is a recursive
-glob over the eval dir and the skill-manager checkout ships 56 `case.yaml` files
-of its own, which would otherwise be discovered, scored and billed as ours.
-
-### What is not yet wired, and why
-
-The pinned unit is materialised, verified, staged and recorded — but **no case
-loads it through `plugins:`**, and that is deliberate. Measured over 4 runs on
-2.1.276: a case declaring `plugins:` **silently loses the target plugin's
-hooks**, scoring 1.00 either way.
-
-```
-si14-target-noplug     hook fired 2 of 2 runs    score 1.00
-si14-target-withplug   hook fired 0 of 2 runs    score 1.00
-```
-
-Every fixture in this suite is placed by `lib/place.sh`, a `SessionStart` hook.
-A `plugins:` entry added to any case here would hand the agent an **empty
-workspace** and score it 0 — reported as a skill failure. `tests/test_eval_toolchain_pin.py`
-holds that line until the defect is resolved upstream.
+For local checks, run `python3 evals/lib/check_cases_parse.py evals` and
+`python3 -m pytest --noconftest tests/test_wave27_eval_hooks.py tests/test_mono_repo_eval_cases.py`.
+These exercise fixtures and graders without a model call.
 
 ## Why there is a script and not a command to copy
 

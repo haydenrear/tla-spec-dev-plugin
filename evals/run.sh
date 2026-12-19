@@ -76,34 +76,8 @@
 # 5. HARVESTS THE RESULTS BACK. The CLI writes its report next to the plugin,
 #    which is the throwaway view, so the report would vanish with it.
 #
-# 6. MATERIALISES THE PINNED TOOLCHAIN, ASKS ABOUT IT, AND RECORDS IT. (SI-14.)
-#    Before this, every run resolved its toolchain from the OPERATOR'S LIVE
-#    HOME: the project home's `skt` said `gitRef main, gitHash 286a3694,
-#    installed 2026-09-14`, and by 2026-09-19 `main` was `0f380781`. Zero runs
-#    recorded what they ran against, so no two runs a week apart were known to
-#    be comparable and a score that moved could not be attributed to the change
-#    that was supposed to move it.
-#
-#    `claude plugin eval` cannot help: its `plugins:` field takes relative
-#    filesystem PATHS only -- no git ref, no marketplace constraint, no
-#    lockfile, no manifest-level plugin-depends-on-plugin. So the pin cannot be
-#    DECLARED to the CLI, only MATERIALISED: `lib/toolchain.py` fetches each
-#    commit named in `lib/toolchain.lock.toml`, verifies the checkout IS that
-#    commit, stages it beside the view and writes a run record that
-#    `lib/place.sh` prints into the run's own trace.
-#
-#    "Which version?" is therefore a RUNNER obligation, not a schema one: there
-#    is no field for the CLI to prompt about, and `execution.env` refuses
-#    everything but `EVAL_*`, so the operator's shell is the only channel.
-#
-# NOTHING HERE REFUSES -- with one bounded exception added in SI-14, below.
-# Every check warns on one line and carries on: an eval is an instrument, and an
-# instrument that blocks the work is a gate wearing a lab coat. The exception is
-# not a gate either: on a FULL-SUITE run at a terminal the script ASKS which
-# toolchain to use, because a silent default is the defect SI-14 exists to
-# close. Asking is not refusing -- pressing Enter takes the pin -- and with no
-# terminal to ask at, it takes the pin and SAYS SO rather than blocking a CI
-# run. A single-case run defaults to the pin and says what it defaulted to.
+# 6. Stage the CLI from the same Git archive as the plugin. The historical
+#    toolchain.lock.toml remains available through an explicit --toolchain-ref.
 set -euo pipefail
 
 here=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -196,6 +170,10 @@ git -C "$repo" archive "$view_commit" | tar -xf - -C "$view"
 # TRACKED, so `git archive` carries it and the exclude has to happen here rather
 # than in the enumeration. No case reads it.
 rm -rf "$view/specs/.history"
+# Keep engine history, reports and its sandbox probe outside plugin discovery.
+engine_cache=$(mktemp -d "${TMPDIR:-/tmp}/tla-eval-engine.XXXXXXXX")
+trap 'rm -rf "$engine_cache"' EXIT
+mv "$view/engine/skill-manager" "$engine_cache/skill-manager"
 
 entries=$(find "$view" | wc -l | tr -d ' ')
 echo "eval: the view holds $entries entries (the limit is 20000; tracked at this commit is $(git -C "$repo" ls-tree -r --name-only "$view_commit" | wc -l | tr -d ' '), and the working tree on disk is $(find "$repo" -path "$repo/.git" -prune -o -print | wc -l | tr -d ' '))"
@@ -293,120 +271,23 @@ if [[ " $grant " == *" Bash "* ]] && [ -z "${EVAL_HOME:-}" ]; then
 fi
 
 # --------------------------------------------------------- the toolchain pin
-# WHICH skt, AND SAID OUT LOUD. See header item 6. The rule this implements:
-# a full-suite run ASKS and never guesses silently; a single-case run may
-# default, but it must say what it defaulted to. A silent default is the defect;
-# a loud one is a convenience.
-pinned=$(python3 "$here/lib/toolchain.py" print-ref --unit skt 2>/dev/null || echo "")
-ref_args=()
-if [ -n "$toolchain_ref" ]; then
-    ref_args=(--ref "$toolchain_ref")
-    echo "eval: toolchain -- using the ref you named: $toolchain_ref (recorded as an OVERRIDE)"
-elif [ -n "${SI14_TOOLCHAIN_REF:-}" ]; then
-    ref_args=(--ref "$SI14_TOOLCHAIN_REF")
-    echo "eval: toolchain -- using SI14_TOOLCHAIN_REF=$SI14_TOOLCHAIN_REF (recorded as an OVERRIDE)"
-elif [ "$all_cases" = 1 ] && [ -t 0 ]; then
-    # THE ASK. Only for a full suite, and only where there is somebody to answer.
-    echo "eval: ------------------------------------------------------------"
-    echo "eval: this is a FULL-SUITE run. Which skt is it graded against?"
-    echo "eval:   pinned:  ${pinned:-UNREADABLE} "
-    echo "eval:            (evals/lib/toolchain.lock.toml, under change control)"
-    echo "eval:   the operator's home would instead have used whatever its"
-    echo "eval:   install record says today -- that is what the pin replaces."
-    printf 'eval: press Enter to use the pin, or type a commit/branch: '
-    read -r answer || answer=''
-    if [ -n "$answer" ]; then
-        ref_args=(--ref "$answer")
-        echo "eval: toolchain -- you answered $answer (recorded as an OVERRIDE)"
-    else
-        echo "eval: toolchain -- using the pin ${pinned:-?}"
-    fi
-    echo "eval: ------------------------------------------------------------"
-elif [ "$all_cases" = 1 ]; then
-    # NO TERMINAL. Refusing here would block CI on a question nobody can answer,
-    # which is a gate. Taking the PIN is not a guess -- it is the declared value,
-    # read from a file under change control -- so it is taken, and announced.
-    echo "eval: toolchain -- FULL SUITE with no terminal to ask at."
-    echo "eval:   using the PINNED ${pinned:-?} from evals/lib/toolchain.lock.toml."
-    echo "eval:   Nothing was guessed. To choose: --toolchain-ref <commit> or SI14_TOOLCHAIN_REF."
-else
-    echo "eval: toolchain -- ${#case_globs[@]} case selector(s) ('$case_glob'); DEFAULTING to the pinned ${pinned:-?}"
-    echo "eval:   (override with --toolchain-ref <commit>)"
-fi
-
 record_dir="$repo/evals/results/toolchain"
 mkdir -p "$record_dir" "$view/toolchain"
 record="$record_dir/$(date -u +%Y%m%dT%H%M%SZ).json"
-echo "eval: materialising the toolchain (this fetches pinned commits)"
-# `${arr[@]+"${arr[@]}"}` AND NOT `"${arr[@]}"`: macOS ships bash 3.2.57, where
-# an EMPTY array expanded under `set -u` is an "unbound variable" error. Measured
-# here -- the first version of this line died with
-# `run.sh: line 217: ref_args[@]: unbound variable` on the ordinary path where
-# the operator took the pin and named no override, i.e. on almost every run.
-if python3 "$here/lib/toolchain.py" materialise \
-        ${ref_args[@]+"${ref_args[@]}"} --check-drift --stage-into "$view" --record "$record"; then
-    cp "$record" "$view/toolchain/RECORD.json"
-    echo "eval: the run record is $record (and staged for the hook to print)"
-
-    # ---------------------------------------------------- the unit under test
-    # THE MOVED CASES' UNIT, DELIVERED WITHOUT `plugins:`. (SI-15.)
-    #
-    # 54 cases moved here from skill-manager, and 18 of them ask about `skt` or
-    # the `skill-manager` CLI -- units this plugin does not nest. On the other
-    # side each case reached its unit through a `plugins:` entry. That route is
-    # closed here, and the reason is measured rather than stylistic: a case
-    # declaring `plugins:` SILENTLY LOSES the target plugin's hooks, and both
-    # arms still score 1.00 (SI-14-DF-01, four runs, hook fired 2/2 without and
-    # 0/2 with). Every fixture in this suite is placed by a SessionStart hook,
-    # so such a case would be handed an empty workspace and scored 0 as a skill
-    # failure.
-    #
-    # The view IS the plugin, so its `skills/` is what loads. Staging the
-    # pinned skt's skills into it delivers the unit through the plugin itself
-    # -- no `plugins:` entry -- and AT THE PINNED COMMIT rather than whatever
-    # the operator's home holds today, which is what SI-14 bought.
-    #
-    # STAGED, NEVER COMMITTED, exactly like hooks.json above: the shipped
-    # plugin gains no skills it does not own. And it is cheap -- the pinned skt
-    # is 183 entries and ships NO case.yaml of its own, so it cannot contribute
-    # cases to this suite's discovery the way the 11,481-entry skill-manager
-    # checkout would (which is why that one is reached by a PATH shim instead).
-    # THE STAGING IS GONE, AND SO IS THE PIN IT STAGED.
-    #
-    # This block copied the pinned skt's skills into the view, refusing to put
-    # one OVER a skill the plugin owns. SI-16 nested skt here, so the pinned
-    # unit's three skills -- skill-manager, skt, unit-authoring -- ALL collide
-    # now. Every candidate was skipped, `staged_units` stayed empty, and the
-    # success line never printed: a silent no-op that read as provisioning.
-    #
-    # The view IS the plugin and its skills/ is what loads, so the w-skt and
-    # w-sm cases reach their units from the branch under test. That is the
-    # outcome the skip rule wanted all along -- grade the branch, not the pin.
-    #
-    # What replaces it is the CHECK, not the copy. A case about a unit the view
-    # does not carry scores as a skill failure and reads as a model problem, so
-    # the absence is named here, loudly, before anything runs.
-    missing_units=""
-    for unit_name in skt skill-manager unit-authoring; do
-        [ -d "$view/skills/$unit_name" ] || missing_units="$missing_units $unit_name"
-    done
-    if [ -n "$missing_units" ]; then
-        echo "eval: WARNING -- the view carries no:$missing_units"
-        echo "eval:            the w-skt and w-sm cases are ABOUT those units and will"
-        echo "eval:            run without them, scoring as skill failures."
-        echo "eval:            Do not quote their scores. This plugin is supposed to"
-        echo "eval:            nest them (SI-16); check skills/ in the view."
-    else
-        echo "eval: the view carries skt, skill-manager and unit-authoring from this branch"
-    fi
-
+ref="${toolchain_ref:-${SI14_TOOLCHAIN_REF:-}}"
+if [ -n "$ref" ]; then
+    echo "eval: explicit legacy CLI override $ref"
+    python3 "$here/lib/toolchain.py" materialise --ref "$ref" --check-drift \
+        --stage-into "$view" --record "$record"
 else
-    # WARN, NEVER REFUSE -- but be explicit about what the run now cannot say.
-    echo "eval: WARNING -- the toolchain could not be materialised."
-    echo "eval:            The run below will proceed, and it will NOT be able to"
-    echo "eval:            name the toolchain it used. Do not quote its score"
-    echo "eval:            against a toolchain version."
+    echo "eval: using the embedded CLI from $view_commit"
+    export SI14_TOOLCHAIN_CACHE="$engine_cache"
+    python3 "$here/lib/stage_engine.py" "$engine_cache" "$view_commit" "$record"
 fi
+cp "$record" "$view/toolchain/RECORD.json"
+for unit_name in skt skill-manager unit-authoring; do
+    [ -d "$view/skills/$unit_name" ] || { echo "Missing skill $unit_name" >&2; exit 1; }
+done
 
 # The entry count above was taken BEFORE the toolchain was staged, so re-check:
 # a view that crosses 20,000 is refused by the CLI with a message about plugin
@@ -468,6 +349,8 @@ fi
 
 export SI10_CHECKOUT="$repo"
 export PATH="$repo/evals/bin:$PATH"
+# The sandbox can strip environment variables. Resolve the selected CLI by PATH.
+if [ -z "$ref" ]; then export PATH="$engine_cache/bin:$PATH"; fi
 export CLAUDE_CODE_WALNUT_SPIRE=1
 
 # --------------------------------------------- the skill scripts' dependencies
@@ -592,7 +475,7 @@ if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
     # Prime it. `--version` is the cheapest call that resolves every dependency
     # and builds the jar, and it prints the CLI's own account of which commit it
     # is, which is the line a run record wants anyway.
-    if sm_version=$("$repo/evals/bin/skill-manager" --version 2>/dev/null | head -1); then
+    if sm_version=$(skill-manager --version 2>/dev/null | head -1); then
         echo "eval:   the CLI starts: $sm_version"
     else
         echo "eval:   WARNING -- skill-manager did not start even with a JDK; skill-manager" >&2
