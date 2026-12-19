@@ -141,7 +141,7 @@ mkdir -p report
         print(install, flush=True)
         require("cli:" in install and "install failed for" not in install
                 and not re.search(r"\b[1-9]\d* failed\b", install), "plugin CLI dependencies installed")
-        require(run("git", "rev-parse", "HEAD", cwd=carrier) == run("git", "rev-parse", "HEAD", cwd=PLUGIN),
+        require(run("git", "rev-parse", "HEAD", cwd=carrier) == run("git", "rev-parse", "HEAD", cwd=distribution),
                 "installed plugin matches this commit")
         require((carrier / ".git").is_file() and (home / "bin/cli/skt").is_file(),
                 "root plugin installed its wrapper from a linked checkout")
