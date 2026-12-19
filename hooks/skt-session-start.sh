@@ -128,9 +128,19 @@ claim_session_start() {
   [ -w "$claims" ] || return 0
   now="$(date +%s 2>/dev/null)" || return 0
   case "$now" in ''|*[!0-9]*) return 0 ;; esac
-  claim="$claims/$SESSION.$SOURCE.$((now / window))"
+  # A load at :59 and one at :01 are two seconds apart. Check the last
+  # winner across the bucket boundary without extending its lifetime.
+  bucket=$((now / window))
+  previous="$claims/$SESSION.$SOURCE.$((bucket - 1))"
+  if [ -f "$previous" ] && [ ! -L "$previous" ] && IFS= read -r won < "$previous"; then
+    case "$won" in
+      ''|*[!0-9]*) ;;
+      *) if [ "$won" -le "$now" ] && [ "$((now - won))" -lt "$window" ]; then return 1; fi ;;
+    esac
+  fi
+  claim="$claims/$SESSION.$SOURCE.$bucket"
   find "$claims" -type f -mmin +1440 -delete 2>/dev/null || true
-  if ( set -C; : > "$claim" ) 2>/dev/null; then
+  if ( set -C; printf '%s\n' "$now" > "$claim" ) 2>/dev/null; then
     return 0
   fi
   [ -e "$claim" ] || return 0

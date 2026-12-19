@@ -224,6 +224,23 @@ def test_another_session_and_another_source_each_get_their_report(two_homes):
     assert "skt status" in run_session_start(two_homes["repo"], source="compact", **kwargs).stdout
 
 
+def test_session_dedup_spans_clock_boundary_without_renewing(two_homes, tmp_path):
+    clock = tmp_path / "date"
+    clock.write_text('#!/bin/sh\nif [ "$1" = +%s ]; then echo "$TEST_TIME"; else exec /bin/date "$@"; fi\n')
+    clock.chmod(0o755)
+
+    def load(now):
+        env = {**two_homes["env"], "TEST_TIME": str(now), "SKT_HOOK_DEDUP_WINDOW": "60"}
+        result = run_session_start(two_homes["repo"], env_extra=env, path=f"{tmp_path}:{two_homes['path']}")
+        assert result.returncode == 0
+        return result.stdout
+
+    assert "skt status" in load(119)
+    assert load(121) == ""
+    assert load(178) == ""
+    assert "skt status" in load(179)
+
+
 def test_the_window_bounds_the_silence(two_homes):
     """The same source again, after the window, is a new session start."""
     env = {**two_homes["env"], "SKT_HOOK_DEDUP_WINDOW": "1"}

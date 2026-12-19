@@ -107,3 +107,20 @@ findings:
   effect: The real-home guard refused ancestor lookup when the worker lost the caller's scratch HOME.
   fix: Pass the caller's baseline, agent overrides and write confinement to the single-use worker.
   pinned_by: MonoRepoSyncPublishTest between homes
+- id: R2L-14
+  channel: session.hooks.status.names.owning.home
+  repo: tla-spec-dev-plugin
+  ticket: MRC-4
+  origin: hooks/skt-session-start.sh
+  evidence: "20261219-195608 recorded the same root startup in buckets 29961836 and 29961837, four seconds apart."
+  effect: A duplicate load printed 1663 bytes when it crossed a clock boundary.
+  fix: Check the previous claim's timestamp and allow a new report when its full window elapses.
+  pinned_by: test_session_dedup_spans_clock_boundary_without_renewing
+- id: R2L-15
+  channel: migration review
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/run.sh
+  effect: The default eval still requested the standalone v0.30.0 checkout and included nested engine evidence in discovery.
+  fix: Move the archived engine outside the plugin view and use its CLI for both arms.
+  pinned_by: test_view_engine_precedes_ambient_cli
