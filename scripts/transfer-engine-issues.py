@@ -4,6 +4,8 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
+import time
+from functools import cache
 
 SOURCE = "haydenrear/skill-manager"
 TARGET = "haydenrear/tla-spec-dev-plugin"
@@ -41,23 +43,70 @@ def save(path, rows):
     tmp.replace(path)
 
 
+def await_update(path, ready):
+    # GitHub can acknowledge a mutation before REST reads reflect it.
+    # Retry only reads. Never repeat a transfer or label write here.
+    for delay in (0, 1, 2, 4, 8, 16):
+        if delay:
+            time.sleep(delay)
+        issue = api(path)
+        if ready(issue):
+            return issue
+    raise SystemExit(f"Timed out verifying {path}. Last URL {issue['html_url']}")
+
+
+@cache
+def target_id():
+    return api(f"repos/{TARGET}")["node_id"]
+
+
+def graphql(query, **variables):
+    fields = [arg for key, value in variables.items() for arg in ("-f", f"{key}={value}")]
+    return json.loads(run("gh", "api", "graphql", "-f", f"query={query}", *fields))["data"]
+
+
 def transfer(number, row):
-    # A prior attempt can stop after transfer but before labelling. GitHub
-    # redirects the old REST URL, so always reconcile before mutating.
     path = f"repos/{SOURCE}/issues/{number}"
     issue = api(path)
-    if issue["html_url"] == f"https://github.com/{SOURCE}/issues/{number}":
-        run("gh", "issue", "transfer", number, TARGET, "-R", SOURCE)
-        issue = api(path)
+    original = f"https://github.com/{SOURCE}/issues/{number}"
+    if issue["state"] != row["state"]:
+        raise SystemExit(f"State changed for #{number}. Inspect before retrying.")
+    if issue["html_url"] == original:
+        if "url" in row:
+            raise SystemExit(f"Missing redirect for verified issue #{number}")
+        receipt = graphql("""mutation($source: ID!, $target: ID!) {
+          transferIssue(input:{issueId:$source,repositoryId:$target,createLabelsIfMissing:true}) {
+            issue { id url }
+          }
+        }""", source=issue["node_id"], target=target_id())["transferIssue"]["issue"]
+        issue = await_update(path, lambda item: item["html_url"] != original)
+        if (receipt["id"], receipt["url"]) != (issue["node_id"], issue["html_url"]):
+            raise SystemExit(f"Transfer receipt mismatch for #{number}. Inspect before retrying.")
+    elif "node_id" not in row:
+        # Interrupted between the mutation and the journal write. Require
+        # both GitHub's original-number redirect and a matching transfer event.
+        node = graphql("""query($id: ID!) { node(id:$id) { ... on Issue {
+          id url timelineItems(itemTypes:[TRANSFERRED_EVENT],last:1) {
+            nodes { ... on TransferredEvent { fromRepository { nameWithOwner } } }
+          }
+        } } }""", id=issue["node_id"])["node"]
+        events = node["timelineItems"]["nodes"]
+        if (not events or events[0]["fromRepository"]["nameWithOwner"] != SOURCE
+                or node["url"] != issue["html_url"] or node["id"] != issue["node_id"]):
+            raise SystemExit(f"Unverified transfer history for #{number}")
+    identity = issue["node_id"]
     url = issue["html_url"]
-    if not url.startswith(f"https://github.com/{TARGET}/issues/") or issue["state"] != row["state"]:
+    if (row.get("node_id", identity) != identity or row.get("url", url) != url
+            or issue["state"] != row["state"]
+            or url != f"https://github.com/{TARGET}/issues/{issue['number']}"):
         raise SystemExit(f"Unverified transfer of #{number} to {url}. Inspect before retrying.")
     dest = f"repos/{TARGET}/issues/{issue['number']}"
     if LABEL not in {v["name"] for v in issue["labels"]}:
         run("gh", "api", dest + "/labels", "-f", "labels[]=" + LABEL)
-    if LABEL not in {v["name"] for v in api(dest)["labels"]}:
-        raise SystemExit(f"Missing label on {url}")
-    row["url"] = url
+    verified = await_update(dest, lambda item: LABEL in {v["name"] for v in item["labels"]})
+    if verified["node_id"] != identity or verified["html_url"] != url or verified["state"] != row["state"]:
+        raise SystemExit(f"Unexpected identity or state at {url}")
+    row.update(url=url, node_id=identity)
 
 
 def main():
@@ -84,8 +133,11 @@ def main():
     for number, row in rows.items():
         transfer(number, row)
         save(path, rows)
+        print(f"Verified #{number} -> {row['url']} ({row['state']})", flush=True)
     if inventory():
         raise SystemExit("Source still contains issues. Rerun to reconcile.")
+    if len({row["node_id"] for row in rows.values()}) != len(rows):
+        raise SystemExit("Duplicate destination issue. Refusing archive.")
     if args.archive:
         verify_push()
         run("gh", "repo", "archive", SOURCE, "--yes")

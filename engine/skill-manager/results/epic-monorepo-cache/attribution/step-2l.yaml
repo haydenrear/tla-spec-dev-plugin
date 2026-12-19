@@ -204,3 +204,19 @@ findings:
   effect: The preflight missed all 114 cases when the package index was unreachable despite provisioned PyYAML wheels.
   fix: Resolve from the local eval wheels first and retain the existing fallback.
   pinned_by: test_case_parser_uses_local_wheels_first
+- id: R2L-26
+  channel: live issue migration
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: scripts/transfer-engine-issues.py
+  effect: A successful transfer initially returned the old URL and later a different ID. Immediate reads failed verification.
+  fix: Match the mutation receipt against the redirect and destination. On recovery verify the source transfer event. Retry only reads.
+  pinned_by: test_transfer_reconciles_redirect_before_labelling and test_transfer_rejects_unrelated_redirect
+- id: R2L-27
+  channel: release CI
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: .github/workflows/release.yml
+  effect: The shallow PR checkout lacked main and Moon stopped before building the CLI in GitHub run 50556021356.
+  fix: Fetch full history and supply the local comparison branch on detached checkouts.
+  pinned_by: scripts/verify-engine-cache.sh

@@ -12,6 +12,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Moon resolves the default branch even for an explicit target on a detached PR ref.
+      - name: Prepare Moon comparison base
+        run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

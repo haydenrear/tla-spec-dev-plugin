@@ -57,8 +57,8 @@ def test_view_engine_precedes_ambient_cli(tmp_path):
 def test_transfer_reconciles_redirect_before_labelling(monkeypatch, resume):
     m = module("scripts/transfer-engine-issues.py")
     calls = []
-    original = dict(html_url=f"https://github.com/{m.SOURCE}/issues/5", state="closed")
-    moved = dict(html_url=f"https://github.com/{m.TARGET}/issues/61", state="closed",
+    original = dict(node_id="old", html_url=f"https://github.com/{m.SOURCE}/issues/5", state="closed")
+    moved = dict(node_id="new", html_url=f"https://github.com/{m.TARGET}/issues/61", state="closed",
                  labels=[], number=61)
 
     def run(*args):
@@ -68,7 +68,20 @@ def test_transfer_reconciles_redirect_before_labelling(monkeypatch, resume):
             moved["labels"].append({"name": m.LABEL})
 
     monkeypatch.setattr(m, "run", run)
-    monkeypatch.setattr(m, "api", lambda path: moved if resume or calls else original)
+    def graphql(query, **variables):
+        receipt = dict(id="new", url=moved["html_url"])
+        if "mutation" in query:
+            assert variables == {"source": "old", "target": "target"}
+            calls.append(("transfer",))
+            return {"transferIssue": {"issue": receipt}}
+        events = [{"fromRepository": {"nameWithOwner": m.SOURCE}}]
+        return {"node": dict(receipt, timelineItems={"nodes": events})}
+
+    monkeypatch.setattr(m, "graphql", graphql)
+    monkeypatch.setattr(m, "target_id", lambda: "target")
+    reads = iter(([original, original] if not resume else []) + [moved, dict(moved, labels=[])])
+    monkeypatch.setattr(m, "api", lambda path: next(reads, moved))
+    monkeypatch.setattr(m.time, "sleep", lambda delay: None)
     row = {"state": "closed"}
     m.transfer("5", row)
     assert row["url"] == moved["html_url"]
@@ -83,7 +96,7 @@ def test_archive_blocked_if_issues_remain(monkeypatch, tmp_path):
     monkeypatch.setattr(m, "run", lambda *args: calls.append(args) or str(tmp_path))
     monkeypatch.setattr(m, "inventory", lambda: {"10": "open"})
     monkeypatch.setattr(m, "verify_push", lambda: None)
-    monkeypatch.setattr(m, "transfer", lambda *args: None)
+    monkeypatch.setattr(m, "transfer", lambda number, row: row.update(url="mock"))
     monkeypatch.setattr(sys, "argv", ["transfer", "--apply", "--archive"])
     with pytest.raises(SystemExit, match="still contains issues"):
         m.main()
@@ -111,3 +124,13 @@ def test_case_parser_uses_local_wheels_first(tmp_path, monkeypatch, offline_rc):
     assert "--offline" in calls[0] and str(wheels) in calls[0]
     if offline_rc:
         assert "--offline" not in calls[1]
+
+
+def test_transfer_rejects_unrelated_redirect(monkeypatch):
+    m = module("scripts/transfer-engine-issues.py")
+    issue = dict(node_id="wrong", html_url=f"https://github.com/{m.TARGET}/issues/10",
+                 number=10, state="open", labels=[])
+    monkeypatch.setattr(m, "api", lambda path: issue)
+    monkeypatch.setattr(m, "graphql", lambda *a, **kw: {"node": {"timelineItems": {"nodes": []}}})
+    with pytest.raises(SystemExit, match="history"):
+        m.transfer("1", {"state": "open"})
