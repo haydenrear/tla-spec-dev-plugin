@@ -440,7 +440,11 @@ The previews change only unpinned standard declarations. Check each with
 matching project. Check the remote revision contains the repository manifest
 before applying. Review missing roots, pins, feature branches, local refs,
 ignored files, SDK links and manifests separately. Local remote-tracking refs
-may be stale. Back up each checkout, home and lockfile before cutover. Verify
+may be stale. Back up each checkout, home and lockfile before cutover. For projects with
+`vendored_graph_paths`, inspect the old links and run
+`skill-manager project resolve --repair-vendored` against the staged project
+home. Check each link resolves inside that home under `repos/tla-spec-dev`.
+Run ordinary resolve again and require zero findings and zero repairs. Verify
 the new home in isolation, including agent links, ticket creation, cache hits
 and close-out. Keep the original home and launcher until rollback has been
 tested. Archive the former repository only after all consumers have migrated.

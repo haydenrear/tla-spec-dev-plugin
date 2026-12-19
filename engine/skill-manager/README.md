@@ -1,5 +1,11 @@
 # skill-manager
 
+This CLI now builds in the [tla-spec-dev workspace](../../README.md).
+Resolve the project from that workspace root. The former standalone project
+manifest is a migration fixture in `test_graph/fixtures/legacy-engine-project.toml`
+at the workspace root. Use the top-level release workflow for the plugin,
+the executable and bundled services.
+
 A JBang-based CLI + Python services that acts as a **build tool for agent
 skills and plugins**. Like `uv` / `cargo` / `gradle`, but for both unit
 kinds: install from git or local sources, manage dependencies, and register

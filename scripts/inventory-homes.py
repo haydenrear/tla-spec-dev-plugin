@@ -11,6 +11,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("projects", type=Path, help="JSON array from list_projects")
 parser.add_argument("--directory", type=Path, action="append", default=[])
 parser.add_argument("--patches", type=Path, help="new private folder for unpinned manifest previews")
+parser.add_argument("--exclude", type=Path, action="append", default=[], help="omit a scratch root and its descendants")
 args = parser.parse_args()
 if args.patches:
     args.patches.mkdir(mode=0o700)
@@ -32,6 +33,10 @@ def inventory(home):
     if manifest.is_file():
         try:
             doc = tomllib.loads(manifest.read_text())
+            item["vendored_graph_paths"] = [
+                path for group in doc.get("vendored", []) if group.get("from_unit") == "test-graph"
+                for path in group.get("paths", [])
+            ]
             for section in ("repos", "plugins", "skills"):
                 if "tla-spec-dev" in doc.get(section, {}):
                     item["manifest"] = section
@@ -54,6 +59,8 @@ def inventory(home):
         reasons.append("revision pinned")
     if item["manifest"] != "plugins":
         reasons.append("no legacy plugin table")
+    if home.is_symlink():
+        reasons.append("linked home")
     if "repos" in item:
         reasons.append("repository checkout already present")
     if "plugins" in item:
@@ -64,9 +71,10 @@ def inventory(home):
         original = manifest.read_text()
         candidate, count = re.subn(r"(?m)^\[plugins\.tla-spec-dev\]", "[repos.tla-spec-dev]", original)
         dependency = doc["plugins"]["tla-spec-dev"]
-        if count != 1 or dependency.get("source") != "github:haydenrear/tla-spec-dev-plugin" or set(dependency) - {"source", "install"}:
+        if manifest.is_symlink() or count != 1 or dependency.get("source") != "github:haydenrear/tla-spec-dev-plugin" or set(dependency) - {"source", "install"}:
             reasons.append("custom declaration")
-        elif isinstance(doc.get("repos", {}), dict) and "tla-spec-dev" not in doc.get("repos", {}) and "repos" not in doc.get("project", {}):
+        elif (isinstance(doc.get("repos", {}), dict) and "tla-spec-dev" not in doc.get("repos", {})
+              and "repos" not in doc.get("project", {}) and not isinstance(doc.get("project"), list)):
             assert tomllib.loads(candidate)["repos"]["tla-spec-dev"] == dependency
             if args.patches:
                 patch = args.patches / f"{len(list(args.patches.iterdir())):03d}.patch"
@@ -101,6 +109,7 @@ for root in list(roots):
             path = Path(line[9:])
             if path.is_dir() and ".skill-manager" not in path.parts:
                 roots.add(path.resolve())
+roots = {p for p in roots if not any(p.is_relative_to(e.resolve()) for e in args.exclude)}
 homes = [Path.home()/".skill-manager"] + [p/".skill-manager" for p in sorted(roots)
         if (p/".skill-manager").exists() or (p/"skill-project.toml").is_file()]
 print(json.dumps({"homes": [inventory(p) for p in dict.fromkeys(homes)],

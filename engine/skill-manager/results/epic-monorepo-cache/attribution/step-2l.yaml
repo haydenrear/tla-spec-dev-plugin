@@ -1,0 +1,45 @@
+epic: monorepo-cache
+reviewed_commits:
+  skill-manager: [07085885]
+  tla-spec-dev-plugin: [9814fcba, d287364a, 78d7219a, 9f3f37d1, fc070071, bc9f28ca]
+findings:
+- id: R2L-01
+  channel: sktMonorepo
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: test_graph/support/skt_moon_workflow.py
+  effect: Moving the development branch during installation invalidated an otherwise identical fixture.
+  fix: Compare the installed revision with the immutable local distribution used for the install.
+  pinned_by: skt.moon-ticket
+- id: R2L-02
+  channel: engine-cli:test
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: engine/skill-manager/moon.yml
+  effect: A direct JBang invocation lost the WTA executable. Exporting the install directory also gave an unnamed test CLI a pin.
+  fix: Resolve the WTA executable from the locked project and leave the install directory unset.
+  pinned_by: JsonContractTest
+- id: R2L-03
+  channel: session-hooks
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: SessionHooksKit.pluginSource
+  effect: The hook fixture required a second installed copy under the legacy plugin path.
+  fix: Prefer the containing workspace and support both installed layouts.
+  pinned_by: session.hooks.one.registration
+- id: R2L-04
+  channel: manual-review
+  repo: tla-spec-dev-plugin
+  ticket: MRC-35
+  origin: skills/skt/src/skt/regress.py
+  effect: A ticket runner in repos could be bypassed for a different home.
+  fix: Search the ticket repository before legacy plugins in the same home.
+  pinned_by: test_an_adopted_tree_uses_its_own_home_runner_over_the_session_and_main_homes
+- id: R2L-05
+  channel: cheap-checks
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: CheapChecksKit.projectHome
+  effect: The embedded engine checkout lacked the assumed legacy plugin fixture.
+  fix: Accept a prepared isolated timing home and resolve repository checkouts in both timing nodes.
+  pinned_by: cheap.stale-time

@@ -14,6 +14,27 @@ PLUGIN = Path(__file__).resolve().parents[2]
 REPO = "hello-mono-repo"
 
 
+def check_sdk_migration(project, home, distribution, cli, run):
+    """Exercise the old engine project's three vendored links against its new carrier."""
+    legacy = (PLUGIN / "test_graph/fixtures/legacy-engine-project.toml").read_text()
+    manifest = legacy.replace("[plugins.tla-spec-dev]", "[repos.tla-spec-dev]").replace(
+        "github:haydenrear/tla-spec-dev-plugin", "git+" + distribution.as_uri())
+    (project / "skill-project.toml").write_text(manifest)
+    graph = project / "test_graph"
+    graph.mkdir()
+    sdk = "skills/test-graph/project_sdk_sources"
+    paths = [graph / name for name in ("sdk", "standard-nodes", "build-logic")]
+    for path in paths:
+        path.symlink_to(f"../.skill-manager/plugins/tla-spec-dev/{sdk}/{path.name}")
+    run(cli, "project", "resolve", "--skip-gateway", "--repair-vendored")
+    for path in paths:
+        expected = home / "repos/tla-spec-dev" / sdk / path.name
+        if not path.is_symlink() or not path.is_dir() or not path.samefile(expected):
+            raise RuntimeError(f"vendored link outside the migrated checkout: {path}")
+    run(cli, "project", "resolve", "--skip-gateway")
+    print("PASS legacy SDK links resolve in the migrated home", flush=True)
+
+
 def exercise(root, sm):
     full_install = os.environ.get("MRC_FULL_PLUGIN") == "1"
     cli = Path(os.environ.get("MRC_BOOTSTRAP_CLI", sm / "skill-manager")).resolve()
@@ -286,6 +307,9 @@ mkdir -p report
     run("git", "show-ref", "--verify", "--quiet", "refs/heads/feature/MRC-7", code=1)
     require(backup.read_bytes() == b"ticket only", "verified notes survive full ticket removal")
     print("PASS announced ticket branch removed")
+
+    if full_install:
+        check_sdk_migration(project, home, distribution, cli, run)
 
     # DEF-MRC53-003. Measure an installed home, including its CLI environments.
     # Only preview. A zero exit here cannot replace the ticket safety gate.
