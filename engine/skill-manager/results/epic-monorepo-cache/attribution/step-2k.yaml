@@ -1,0 +1,186 @@
+epic: monorepo-cache
+reviewed_commits:
+  skill-manager: [2f358e36, b1e29116, 405f420b, 82cd0e1d]
+  tla-spec-dev-plugin: [030bde21, 74b6f7f1, 2cafb850, 45f1f0ff, d9725c77, 1255ceae]
+# Channel identifies where a defect surfaced. Ticket identifies the correction.
+# Do not infer the first introducing commit from the observation.
+findings:
+- id: R2K-01
+  channel: manual-project-remove
+  repo: skill-manager
+  ticket: MRC-37
+  origin: wta/plan.py
+  effect: A new top-level operator file did not invalidate a home deletion plan.
+  fix: Include direct entry metadata in the digest and announce direct files.
+  pinned_by: test_direct_operator_file_invalidates_home_confirmation
+- id: R2K-02
+  channel: sktMonorepo
+  repo: skill-manager
+  ticket: MRC-38
+  origin: InstalledUnit
+  effect: A dot path dropped the root member from an installed distribution.
+  fix: Preserve the root member and check installed membership.
+  pinned_by: sktMonorepo installed distribution
+- id: R2K-03
+  channel: sktMonorepo
+  repo: skill-manager
+  ticket: MRC-34
+  origin: WtaClient
+  effect: The bundled CLI tried to build a Python backend offline.
+  fix: Run bundled sources with the isolated interpreter without syncing packages.
+  pinned_by: sktMonorepo installed CLI
+- id: R2K-04
+  channel: manual-Moon-and-Java-regression
+  repo: skill-manager
+  ticket: MRC-38
+  origin: BuildRunner
+  effect: Moon selected a fallback store when its shared cache pointed at an unprepared bare repository.
+  fix: Align the runner environment and check the actual cache manifest on disk.
+  pinned_by: MonoRepoBuildTest and sktMonorepo
+- id: R2K-05
+  channel: Java-regression
+  repo: skill-manager
+  ticket: MRC-34
+  origin: SkillScriptBackend
+  effect: Executing an installer changed the tracked file mode and dirtied the checkout.
+  fix: Invoke the interpreter without changing the file mode.
+  pinned_by: skill script tests
+- id: R2K-06
+  channel: integration-review
+  repo: skill-manager
+  ticket: MRC-37
+  origin: Executor and CacheReshaper
+  effect: Rollback could remove a registered worktree pointer.
+  fix: Retain registered checkouts for explicit review.
+  pinned_by: managed checkout rollback checks
+- id: R2K-07
+  channel: integration-review
+  repo: tla-spec-dev-plugin
+  ticket: MRC-35
+  origin: skt closeout.py
+  effect: A successful preview could be mistaken for completed retirement during PR acceptance.
+  fix: Stop for separate WTA approval.
+  pinned_by: skt closeout tests
+- id: R2K-08
+  channel: sktSurface
+  repo: tla-spec-dev-plugin
+  ticket: MRC-35
+  origin: skt_ticket_roundtrip.py and bootstrap diagnostics
+  effect: The graph expected a preview to delete a checkout and retain its branch.
+  fix: Check preview, confirmation, branch retirement and recoverability after bootstrap failure.
+  pinned_by: sktSurface 20261218-023220
+- id: R2K-09
+  channel: agentic-cache
+  repo: skill-manager
+  ticket: MRC-34
+  origin: AgenticCacheDescriptionLayers
+  effect: A second cache.creation TOML table invalidated a fixture after directory import.
+  fix: Add the probe to the existing table when present.
+  pinned_by: agentic.cache.description.layers
+- id: R2K-10
+  channel: smoke
+  repo: skill-manager
+  ticket: MRC-34
+  origin: SkillScriptForceRerun and related removal fixtures
+  effect: Reinstall encountered the unit retained by preview.
+  fix: Confirm the exact plan printed for the disposable unit.
+  pinned_by: skill.script.force.rerun
+- id: R2K-11
+  channel: plugin-smoke
+  repo: skill-manager
+  ticket: MRC-34
+  origin: PluginSupersessionMigrates
+  effect: A fresh unpublished WTA branch was used as a pre-WTA directory migration fixture.
+  fix: Seed the historical directory shape without bypassing unpublished-work protection.
+  pinned_by: plugin.supersession.migrates
+- id: R2K-12
+  channel: plugin-Moon-regression
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: Gradle failure fixture
+  effect: Missing executedReportDirectory made the fixture error before reaching the intended failure.
+  fix: Give the task an owned report directory.
+  pinned_by: test-graph:test
+- id: R2K-13
+  channel: agentic-cache
+  repo: skill-manager
+  ticket: MRC-37
+  origin: SkillScriptBackend.storeFingerprint
+  effect: Shared installs hashed the per-worktree .git pointer. Two identical homes built four entries.
+  evidence: agentic.cache.shared.store 20261218-023445 and 20261218-024806
+  fix: Skip .git files as well as .git directories. The next home materialized both entries without running either script.
+  pinned_by: "SkillScriptSharedStoreTest shared: per-home gitdir pointers do not change the entry key"
+- id: R2K-14
+  channel: ticket-lifecycle
+  repo: skill-manager
+  ticket: MRC-37
+  origin: TicketLifecycleConcurrentCloseOut.remediesIn
+  effect: The race ran publish and sync as one command containing the word or. Both exited 2 before acquiring a lock.
+  fix: Parse the alternatives and run the actual home sync remedy in each process.
+  pinned_by: ticket.lifecycle.concurrent.close.out
+- id: R2K-15
+  channel: smoke
+  repo: skill-manager
+  ticket: MRC-34
+  origin: MarkdownImportFixture
+  effect: Setting HOME to the installation root put the shared store inside its checkout home.
+  fix: Give the fixture a separate sibling repository store if none is provided.
+  pinned_by: markdown.imports.cross_kind.targets
+- id: R2K-16
+  channel: home-clone
+  repo: skill-manager
+  ticket: MRC-37
+  origin: HomeCloneFixtureBuilt
+  effect: Adding test symlinks and history after install made a managed source dirty. Cloning correctly refused.
+  fix: Explicitly retire the two synthetic checkouts and seed the legacy copies for relocation checks.
+  pinned_by: home.cloned.into.project
+- id: R2K-17
+  channel: onboarding
+  repo: skill-manager
+  ticket: MRC-34
+  origin: OnboardingFixtureBuilt
+  effect: Worktree metadata reconstructed provenance after the fixture deleted its records.
+  fix: Plant two actual legacy directories for the migration diagnostic.
+  pinned_by: onboarding.fixture.built
+- id: R2K-18
+  channel: home-clone
+  repo: skill-manager
+  ticket: MRC-37
+  origin: HomeCloneToolchainsReprovisionable
+  effect: The empty-cache assertion classified a newly bootstrapped WTA environment as a copied toolchain.
+  fix: Require the activation path to point at this clone and reject linked environments.
+  pinned_by: home.clone.toolchains.reprovisionable
+- id: R2K-19
+  channel: ticket-lifecycle
+  repo: skill-manager
+  ticket: MRC-37
+  origin: TicketLifecycleFixtureBuilt
+  effect: The file conflict scenario expected uncommitted edits to cross a managed Git boundary.
+  fix: Exercise file conflicts with the historical directory layout. Separately verify the dirty hold and real sibling branch conflict and merge.
+  pinned_by: ticket.lifecycle.conflict and worktree.homes.cli
+- id: R2K-20
+  channel: agentic-cache
+  repo: skill-manager
+  ticket: MRC-37
+  origin: SharedUnitCheckout.cloneUnit and SyncGitHandler
+  effect: A private copy of a local snapshot retained the clone source as a remote, and full-profile sync tried to fetch it.
+  evidence: agentic.cache.apply.report 20261218-024806
+  fix: Remove the temporary origin when the managed source has none and respect LOCAL_DIR in a private clone.
+  pinned_by: agentic-cache/git_unit.py private snapshot and sync
+- id: R2K-21
+  channel: plugin-smoke
+  repo: skill-manager
+  ticket: MRC-34
+  origin: UpgradeCommand
+  effect: Upgrade treated local snapshot history as an available upstream and reported success without upgrading.
+  fix: Refuse a named local snapshot without an upstream and give the sync --from remedy. Skip it in bulk upgrade.
+  pinned_by: plugin.command.coverage and manual local snapshot upgrade
+environment:
+- channel: onboard
+  evidence: 20261218-023909
+  effect: The isolated graph disallowed HTTPS. A separate GitHub ls-remote outside the sandbox failed DNS resolution.
+  disposition: Requires an online rerun. No product fix inferred.
+- channel: plugin-smoke
+  evidence: 20261218-024902
+  effect: The HTTP fixture failed MCP registration during concurrent smoke runs.
+  disposition: The later run passed registration. The exact cause was not isolated.

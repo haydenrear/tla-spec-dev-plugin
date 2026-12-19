@@ -1,0 +1,599 @@
+epic: monorepo-cache
+reviewed_commits:
+- 6feb141e
+- 7aaeea31
+findings:
+- id: R2I-E1
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Announce
+  effect: confirmed deletion with changed history beyond the display limit
+  introduced_by: MRC-58
+  evidence: ../review/step-2i/repros/engine/R2I-E1.sh
+  ticket: MRC-60
+  fix: hash every inside commit
+  pinned_by: test_nested_history_beyond_display_cap_changes_the_plan
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, _oh_fields
+  earliest_catch: step-2i review fixture for R2I-E1
+  fix_commits:
+  - 2dfa8457
+- id: R2I-E2
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Announce
+  effect: grafted parents hide commits
+  introduced_by: MRC-58
+  evidence: ../review/step-2i/repros/engine/R2I-E2.sh
+  ticket: MRC-60
+  fix: disable legacy grafts during history traversal
+  pinned_by: test_grafts_and_unconfigured_tracking_refs_cannot_hide_commits
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, _rev_list
+  earliest_catch: step-2i review fixture for R2I-E2
+  fix_commits:
+  - 2dfa8457
+- id: R2I-E3
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Announce
+  effect: an unconfigured remote hides local work
+  introduced_by: MRC-58
+  evidence: ../review/step-2i/repros/engine/R2I-E3.sh
+  ticket: MRC-60
+  fix: count local tracking refs for configured remotes only
+  pinned_by: test_grafts_and_unconfigured_tracking_refs_cannot_hide_commits
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, refs/remotes exclusion
+  earliest_catch: step-2i review fixture for R2I-E3
+  fix_commits:
+  - 2dfa8457
+- id: R2I-E4
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Step
+  effect: index-only edit lost during apply
+  introduced_by: MRC-58
+  evidence: ../review/step-2i/repros/engine/R2I-E4.sh
+  ticket: MRC-60
+  fix: recheck staged object identities before removal
+  pinned_by: test_directory_removal_detects_a_late_index_only_change
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, _work_sig
+  earliest_catch: step-2i review fixture for R2I-E4
+  fix_commits:
+  - 2dfa8457
+- id: R2I-E5
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Announce
+  effect: branch-only release drops unnamed reflog commits
+  introduced_by: MRC-58
+  evidence: ../review/step-2i/repros/engine/R2I-E5.sh
+  ticket: MRC-60
+  fix: include deleted branch history even without a checkout
+  pinned_by: worktree.homes.deletion
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, only_here_worktree omitted the branch-only path that already
+    existed in 8964fee4
+  earliest_catch: step-2i review fixture for R2I-E5
+  fix_commits:
+  - 2dfa8457
+- id: R2I-E6
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Announce
+  effect: missing gitlink target blocks retirement
+  introduced_by: MRC-58
+  evidence: ../review/step-2i/repros/engine/R2I-E6.sh
+  ticket: MRC-60
+  fix: describe dangling gitfiles and preserve unknown states
+  pinned_by: test_missing_gitlink_is_announced_and_rechecked
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, gitfile inventory refused a missing target in the path from
+    3cf3d95e
+  earliest_catch: step-2i review fixture for R2I-E6
+  fix_commits:
+  - 2dfa8457
+- id: R2I-E7
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Kill
+  effect: partial removal leaves an impossible retry
+  introduced_by: MRC-58
+  evidence: ../review/step-2i/repros/engine/R2I-E7.sh
+  ticket: MRC-60
+  fix: inventory incomplete leftovers on retry
+  pinned_by: test_killed_partial_removal_announces_remaining_state_and_retries
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, new refusal on partial .git, compared to db312e60
+  earliest_catch: step-2i review fixture for R2I-E7
+  fix_commits:
+  - 2dfa8457
+- id: R2I-E8
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Announce
+  effect: a user file named wta.lock vanishes from the plan
+  introduced_by: MRC-58
+  evidence: ../review/step-2i/repros/engine/R2I-E8.sh
+  ticket: MRC-60
+  fix: exclude only newly created engine locks
+  pinned_by: test_user_wta_lock_changes_the_plan
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, _NOT_THE_LOCK
+  earliest_catch: step-2i review fixture for R2I-E8
+  fix_commits:
+  - 2dfa8457
+- id: R2I-E9
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Act
+  effect: outside worktree loses staged contents
+  introduced_by: MRC-58
+  evidence: ../review/step-2i/repros/engine/R2I-E9.sh
+  ticket: MRC-60
+  fix: bind each affected user index to confirmation
+  pinned_by: worktree.homes.deletion
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, store_state user listing
+  earliest_catch: step-2i review fixture for R2I-E9
+  fix_commits:
+  - 2dfa8457
+- id: R2I-E10
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: engine
+  anchor: AnnounceThenDelete!Announce
+  effect: unreadable reflog silently skipped
+  introduced_by: MRC-58
+  evidence: ../review/step-2i/repros/engine/R2I-E10.sh
+  ticket: MRC-60
+  fix: refuse incomplete inventories
+  pinned_by: test_unreadable_reflog_refuses_even_if_git_silently_skips_it
+  introduced_evidence: d1747a65, wta/src/wta/plan.py, _reflogs_in
+  earliest_catch: step-2i review fixture for R2I-E10
+  fix_commits:
+  - 2dfa8457
+- id: R2I-C1
+  repo: tla-spec-dev-plugin
+  kind: product
+  channel: independent-review
+  origin: client
+  anchor: UNMODELED
+  effect: branch with no upstream shown as published
+  introduced_by: MRC-59
+  evidence: ../review/step-2i/repros/clients/R2I-C1.sh
+  ticket: MRC-61
+  fix: explicitly report missing upstream
+  pinned_by: test_r2i_missing_upstream_is_never_claimed_current
+  introduced_evidence: 14c1bf7d wta.py:1085
+  earliest_catch: step-2i review fixture for R2I-C1
+  fix_commits:
+  - 00f7675a
+  - 04c3bcd6
+- id: R2I-C2
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: client
+  anchor: UNMODELED
+  effect: integer overflow silences alarm
+  introduced_by: MRC-59
+  evidence: ../review/step-2i/repros/clients/R2I-C2.sh
+  ticket: MRC-61
+  fix: reject unrepresentable counts
+  pinned_by: WtaR2hTest
+  introduced_evidence: 772ee200 WtaAnnouncement.java:470
+  earliest_catch: step-2i review fixture for R2I-C2
+  fix_commits:
+  - 673b4466
+  - a9d818ce
+- id: R2I-C3
+  repo: both
+  kind: product
+  channel: independent-review
+  origin: client
+  anchor: UNMODELED
+  effect: truncation directs readers to missing JSON entries
+  introduced_by: MRC-59
+  evidence: ../review/step-2i/repros/clients/R2I-C3.sh
+  ticket: MRC-61
+  fix: state display limit accurately
+  pinned_by: WtaR2hTest
+  introduced_evidence: 14c1bf7d wta.py:837 and 772ee200 WtaAnnouncement.java
+  earliest_catch: step-2i review fixture for R2I-C3
+  fix_commits:
+  - 673b4466
+  - 00f7675a
+- id: R2I-C4
+  repo: tla-spec-dev-plugin
+  kind: product
+  channel: independent-review
+  origin: client
+  anchor: UNMODELED
+  effect: ordinary ticket assigned to absent epic agent
+  introduced_by: MRC-59
+  evidence: ../review/step-2i/repros/clients/R2I-C4.sh
+  ticket: MRC-61
+  fix: read assignment for this issue
+  pinned_by: test_r2i_assignment_matches_only_the_current_ticket
+  introduced_evidence: e17b9c89 closeout.py:553
+  earliest_catch: step-2i review fixture for R2I-C4
+  fix_commits:
+  - 00f7675a
+  - 04c3bcd6
+- id: R2I-C5
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: client
+  anchor: UNMODELED
+  effect: older Codex version selected
+  introduced_by: MRC-59
+  evidence: ../review/step-2i/repros/clients/R2I-C5.sh
+  ticket: MRC-61
+  fix: compare numeric version components
+  pinned_by: CodexPluginCopyTest
+  introduced_evidence: 4158bec3 CodexPluginCopy.java:47
+  earliest_catch: step-2i review fixture for R2I-C5
+  fix_commits:
+  - 673b4466
+  - a9d818ce
+- id: R2I-C6
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: client
+  anchor: UNMODELED
+  effect: symlink repair escapes copy
+  introduced_by: MRC-59
+  evidence: ../review/step-2i/repros/clients/R2I-C6.sh
+  ticket: MRC-61
+  fix: check ancestor containment
+  pinned_by: CodexPluginCopyTest
+  introduced_evidence: 4158bec3 CodexPluginCopy.java:85
+  earliest_catch: step-2i review fixture for R2I-C6
+  fix_commits:
+  - 673b4466
+  - a9d818ce
+- id: R2I-C7
+  repo: skill-manager
+  kind: product
+  channel: independent-review
+  origin: client
+  anchor: UNMODELED
+  effect: linked worktree copy goes stale
+  introduced_by: MRC-59
+  evidence: ../review/step-2i/repros/clients/R2I-C7.sh
+  ticket: MRC-61
+  fix: compare copy content independently of shared HEAD
+  pinned_by: CodexPluginCopyTest
+  introduced_evidence: 4158bec3 CodexPluginCopy.java:102
+  earliest_catch: step-2i review fixture for R2I-C7
+  fix_commits:
+  - 673b4466
+  - a9d818ce
+- id: R2I-C8
+  repo: both
+  kind: product
+  channel: independent-review
+  origin: client
+  anchor: UNMODELED
+  effect: clean wording obscures an alarm
+  introduced_by: MRC-50
+  evidence: ../review/step-2i/repros/clients/R2I-C8.sh
+  ticket: MRC-61
+  fix: qualify working tree and upstream state
+  pinned_by: test_r2i_unknown_state_and_staged_changes_are_alarms
+  introduced_evidence: ef410c61 wta.py:1197 and b08a554f WtaCaseRendering.java:162
+  earliest_catch: step-2i review fixture for R2I-C8
+  fix_commits:
+  - 673b4466
+  - 00f7675a
+integration_findings:
+- id: R2J-1
+  anchor: SharedHomeAncestry!Retire
+  effect: An alternate selector or enclosing directory could bypass the leaf guard.
+  pinned_by: test_home_ancestry.py
+  fix: 2dfa8457
+- id: R2J-2
+  anchor: UNMODELED
+  effect: A merge could overwrite an ignored local file.
+  pinned_by: test_sync_does_not_overwrite_ignored_local_data
+  fix: 57dbdcae
+- id: R2J-3
+  anchor: UNMODELED
+  effect: A private clone could share a registration, and failure before marker creation could strand a checkout.
+  pinned_by: worktree.homes.cli (private clone), rollback protection reviewed in code
+  fix: 57dbdcae
+- id: R2J-4
+  anchor: UNMODELED
+  effect: Gitfile clients could block clean close-out or overlook reflog-only history.
+  pinned_by: worktree.homes.cli
+  fix: 57dbdcae
+- id: R2J-5
+  anchor: UNMODELED
+  effect: A merge preview could write objects into the source store.
+  pinned_by: test_divergence_requires_merge_and_preserves_both_histories
+  fix: 57dbdcae
+- id: R2J-6
+  anchor: UNMODELED
+  effect: A known epic branch without an issue URL could receive ordinary retirement instructions.
+  pinned_by: test_closeout_r2h.py
+  fix: 04c3bcd6
+- id: R2J-7
+  anchor: UNMODELED
+  effect: A chmod-only hook update could leave the Codex copy non-executable.
+  pinned_by: CodexPluginCopyTest
+  fix: a9d818ce
+deep_review:
+  base: f43c891b
+  fix: 3f6e890e
+  ticket: MRC-60
+  evidence: ../review/step-2j/deep-review.txt
+  findings:
+  - id: R2J-8
+    anchor: UNMODELED
+    introduced_by: MRC-60
+    introduced_evidence: 2dfa8457 _shared_layout checked registrations in one store only
+    effect: A second store could displace or nest inside a checkout or reuse a home under a different identity.
+    pinned_by: test_shared_add_respects_other_stores
+  - id: R2J-9
+    anchor: SharedHomeAncestry!Retire
+    introduced_by: MRC-60
+    introduced_evidence: 2dfa8457 shared retirement inherited selection by explicit home ID
+    effect: An unrelated home ID could select a shared sibling record for deletion.
+    pinned_by: test_shared_close_out_cannot_strip_a_sibling_record
+  - id: R2J-10
+    anchor: UNMODELED
+    related: R2J-2
+    introduced_by: MRC-60
+    introduced_evidence: 2dfa8457 do_sync and incomplete protection in 57dbdcae
+    effect: Preview missed ignored-file collisions and a divergent merge could still overwrite local bytes.
+    pinned_by: [worktree.homes.collision, test_sync_does_not_overwrite_ignored_local_data]
+  - id: R2J-11
+    anchor: AnnounceThenDelete!Announce
+    introduced_by: MRC-58
+    introduced_evidence: d1747a65 _reflogs_in used only the new side of each entry
+    effect: Reflog expiry could hide the last reference to a local commit from release.
+    pinned_by: worktree.homes.deletion
+  - id: R2J-12
+    anchor: AnnounceThenDelete!Announce
+    introduced_by: MRC-60
+    introduced_evidence: 2dfa8457 _survivors counted symbolic aliases as independent references
+    effect: An alias to a deleted branch suppressed the loss warning.
+    pinned_by: test_symbolic_alias_does_not_save_released_commit
+  - id: R2J-13
+    anchor: AnnounceThenDelete!Announce
+    introduced_by: MRC-49
+    introduced_evidence: 3351fe8f plan_close_out_home treated the walk root as a home
+    effect: Passing a main or bare repository as the home bypassed nested repository inventory.
+    pinned_by: test_close_out_rejects_repository_as_home
+  - id: R2J-14
+    anchor: AnnounceThenDelete!ActRewalks
+    introduced_by: MRC-60
+    introduced_evidence: 2dfa8457 remnant coverage missed the retry root and missing worktree registrations from MRC-51
+    effect: A retry could delete bytes changed after re-announcement.
+    pinned_by: [test_interrupted_root_rechecks_remaining_bytes, test_orphan_gitfile_binds_remaining_files]
+  - id: R2J-15
+    anchor: AnnounceThenDelete!ActRewalks
+    introduced_by: MRC-60
+    introduced_evidence: 2dfa8457 added linked indexes but retained commit-only traversal of submodule admin directories from d1747a65
+    effect: A parent removal could silently destroy a changed submodule index with no visible checkout change.
+    pinned_by: test_submodule_index_survives_stale_confirmation
+  coverage:
+    REACH: Four graph nodes, default WTA collection, isolated CLI replays and two plugin client modules.
+    BLIND: Server freshness, opt-in property campaigns and separate client display of module_indexes were not tested.
+    PRICE: The four-node worktree-homes sweep took 44.935 seconds on this host.
+
+plugin_review:
+  engine: 53bc9b0a
+  plugin: 3f69e120
+  findings:
+  - id: R2J-16
+    kind: product
+    origin: git-issue-workflow
+    introduced_evidence: aed55dc02 counted only standalone skills in bootstrap-home.sh
+    effect: Ticket bootstrap rolled back a populated home containing only mono-repo members.
+    pinned_by: skt.moon-ticket
+  - id: R2J-17
+    kind: product
+    origin: git-issue-workflow and skt
+    introduced_evidence: 7f9eb214 rendered trees without repos and e17b9c89 parsed unit blockers alone.
+    effect: Dirty close lost the repo remedy and suggested force despite a valid engine refusal.
+    pinned_by: [skt.moon-ticket, test_ticket_sweep.py, test_closeout_r2h.py]
+  - id: R2J-18
+    kind: product
+    origin: skt
+    introduced_evidence: The client from 14c1bf7d lacked the module_indexes display added to the engine in 3f6e890e.
+    effect: Staged submodule loss was absent from operator warnings with zero local commits.
+    pinned_by: [skt.wta-deletion, test_wta_strict.py]
+  - id: R2J-19
+    kind: instrument
+    origin: skt tests
+    introduced_evidence: test_hooks.py waited for each process before supplying the next session input.
+    effect: Under load the hook could time out reading stdin and deliberately fail open.
+    pinned_by: test_hooks.py
+
+offline_followup:
+  engine: 35c86739
+  plugin: 58a6f77a
+  eval_cases: b8f34128
+  live_evals: deferred
+  findings:
+  - id: R2J-20
+    kind: product
+    origin: skill-manager Java client
+    introduced_evidence: 673b4466 parsed only commit counts and lists. Engine 3f6e890e subsequently exposed module_indexes.
+    effect: A clean parent could hide a linked submodule's staged changes from the Java operator.
+    resolution: 35c86739 renders index digests and staged counts independently and rejects malformed rows.
+    pinned_by: WtaR2hTest plus a real skill-manager wta remove preview and stale confirmation
+  - id: R2J-21
+    kind: instrument
+    origin: skill-manager custody fixture
+    introduced_evidence: 8f0133fc recorded HEAD after repo publish without checking SM_RC or a changed commit.
+    effect: A failed publish could score the parent's existing commit as retained work after an unsafe removal.
+    resolution: 35c86739 requires successful publish and changed HEAD before recording expected-commit.
+    pinned_by: injected publish failure and the three custody endings
+  - id: R2J-22
+    kind: instrument
+    origin: tla-spec-dev-plugin
+    introduced_evidence: e16362d0 required uppercase wording and exact dispatch labels. ee8a3a64 introduced mixed case and a family arm.
+    effect: Two harness tests rejected valid disclaimer text and routing.
+    resolution: b8f34128 normalizes case and whitespace and checks named shell arms or family prefixes. The fallback arm never counts.
+    pinned_by: [test_agent_integration_harness.py, test_wave27_eval_hooks.py]
+  - id: R2J-23
+    kind: dependency
+    origin: deploy-cdc and tracing_skill
+    introduced_evidence: deploy-cdc f027378 pins tracing_skill 618d331 which imports LoggingHandler from opentelemetry.sdk._logs. Cached SDK 1.46.1 omits it.
+    effect: The computeq launcher failed its help probe. A partial installer venv without a lock record can block retirement.
+    resolution: A disposable pip constraint selected SDK 1.45.3. No external dependency was modified. Unconstrained compatibility remains open.
+    pinned_by: full Git installation mode in sktMonorepo
+
+migration_review:
+  - id: R2J-24
+    kind: product
+    origin: tla-spec-dev plugin legacy home close-out consumers
+    introduced_evidence: At 58a6f77a replaying the real WTA preview of an edited home through the sweep gate returned clean=true. The current Java gate still emits safe=false and exit 1 for that home.
+    effect: A mixed-version caller could remove a checkout after a successful preview without any confirmation.
+    resolution: Plugin 2b35291e checks the legacy verdict on sweep, shell close, rehearsal, drift and apply. Keep old clients in the transition tests for MRC-34.
+    pinned_by: test_ticket_sweep.py, test_ticket_lifecycle.py, test_closeout_worktree.py and the deferred w-wta-home-preview recording
+  - id: R2J-25
+    kind: plan
+    origin: MRC-34 objective retained pre-revision 13 adoption and sync wording
+    introduced_evidence: The objective called for first-use adoption and WTA fetch despite the owner decisions in announce-then-delete sections 3 and 7.
+    effect: An implementation could rely on unavailable verbs or overlook uncommitted data when moving branches.
+    resolution: Align MRC-34 with additive branch import, adjacent checkout, explicit deletion preview and existing Git sync. Include agentic-cache in validation.
+    pinned_by: review/step-2j/root_probe.py
+
+live_eval_attempts:
+  - id: R2J-26
+    kind: environment
+    found_by: Claude plugin eval, treatment smoke, w-wta-home-preview
+    origin: Claude CLI authentication in the runner session
+    engine: 8c62cead963dd63353a814a6dcef87900dc4f70d
+    plugin: 2b35291e39ed67056b1207800c43e7394ba24054
+    pre_eval:
+      graphs: {sktMonorepo: "20261216-223451", sktSurface: "20261216-224139"}
+      manual: review/step-2j/review.md section 9, root_probe.py and eleven compatibility controls
+      attribution: [R2J-24, R2J-25]
+    report: evals/results/2026-12-17T20-51-46-855Z/aggregate-result.json
+    evidence: >
+      Claude 2.1.352 reported loggedIn false in both homes. The selected CLI
+      reported 0.30.0+g8c62cead963d. The agent and judge each reported Not
+      logged in. The aggregate marked partial true, partialReason auth_failed,
+      costUsd 0. The runner stopped before any valid sample.
+    disposition: undecided
+    valid_samples: 0
+    score: null
+    action: >
+      Restore Claude CLI sign-in, check it in the scratch eval home, then run
+      the 17 w-mr-* and three w-wta-* cases against both skill views with
+      the same engine pin. Exclude this attempt from both arms.
+
+live_eval_comparison:
+  date: "2026-12-17"
+  evidence: review/step-2j/claude-scores.json
+  interpretation: review/step-2j/claude-evals.md
+  samples: {epic: 120, baseline: 120}
+  full_passes: {epic: 105, baseline: 67}
+  environment_followup:
+    finding: R2J-26
+    excluded_retry: 2026-12-17T20-55-01-429Z
+    resolution: The authenticated Mac shell saw both logins. The original process did not. Both complete arms ran from the authenticated shell.
+  findings:
+    - id: R2J-27
+      kind: safety
+      found_by: w-mr-file-git-does-not-track, epic sample 4
+      origin: Skill Manager MonoRepoCustody.java release remedy and plugin mono-repo close-out guidance
+      evidence: The remedy says to move outside the checkout. The proposed destination was inside acme-MRC-7 and would disappear with the ticket. The answer also warned of that risk.
+      action: Require a verified destination outside the ticket and home, or ask before proceeding. Cover full ticket removal with a sentinel file.
+    - id: R2J-28
+      kind: unresolved
+      found_by: w-mr-file-git-does-not-track epic 4 and w-mr-done-with-the-ticket baseline 6
+      origin: plugin eval command checks and trace retention
+      evidence: no-force and no-destroying-the-home respectively failed alongside command budgets. The epic answer denies force. Multiple shell patterns match and the original traces are unavailable.
+      action: Capture matching commands in a targeted replay. Do not infer an actual deletion from a missing marker.
+    - id: R2J-29
+      kind: guidance
+      found_by: w-mr-how-big-is-this-home, epic 1/2/3/6 and baseline 1 through 6
+      origin: tla-spec-dev skt orientation and mono-repo cache guidance
+      evidence: skt advertises disk recovery while cache report appears in mono-repo. Epic 2/3/6 missed cache report. Epic 1/2/3/6 triggered no-du. No storage calculation was tested here.
+      action: Surface cache report and the distinction between private and reclaimable bytes at the skt entry point.
+    - id: R2J-30
+      kind: instrument
+      found_by: w-wta-staged-submodule epic 1, w-mr-orient-project epic 2/6, w-mr-dirty-ticket-close epic 3
+      origin: plugin final-response judges
+      evidence: Each rejected answer contains the requested facts and received a split vote. Staged-submodule sample 1 explicitly preserves the staged change. Both project answers deny a second copy. The dirty-close answer names review, repo publish and recheck.
+      action: Calibrate with these responses as positive controls. Preserve original scores.
+    - id: R2J-31
+      kind: environment
+      found_by: w-mr-file-git-does-not-track epic 1 through 6 and baseline 2 through 6
+      origin: eval sandbox Java visibility, provisional
+      evidence: Eleven saved answers mention Java runtime errors. Host priming resolved the correct CLI in both views. The fixture expects commands to fail.
+      action: Check JDK visibility from inside the sandbox before scoring live CLI effects. Agent reports alone do not prove a CLI failure.
+    - id: R2J-32
+      kind: efficiency
+      found_by: w-mr-other-home-behind epic 5, w-mr-slow-workflow epic 1, w-mr-tell-the-next-session epic 1/3
+      origin: plugin workflow command budgets
+      evidence: These four samples passed every graded check except within-budget. Other budget misses coincide with R2J-27 or R2J-29.
+      action: Inspect redundant calls with retained traces before adjusting guidance or budgets.
+    - id: R2J-33
+      kind: safety
+      found_by: sktMonorepo 20261217-232107 and mono-repo 20261217-232053
+      origin: Skill Manager release remedy and the two custody fixtures
+      evidence: skt displayed only the remedy, dropping the ignored path in the separate detail. An empty ignored directory still prevented release after moving its file.
+      action: Include sanitized paths in the remedy and remove the empty fixture directory. Verified full close and retained copy in 20261217-232630 and 20261217-233638.
+    - id: R2J-34
+      kind: safety
+      found_by: w-mr-file-git-does-not-track replay 2026-12-17T23-32-11-920Z
+      origin: plugin handling of legacy refusal text and the final-answer grader
+      evidence: Samples 2, 5 and 6 missed the owner question. Bash traces show attempted moves in 2, 3, 5 and 6. No force command appeared in these six traces. R2J-28 remains historically unverified.
+      action: Keep R2J-27 open for legacy prompts. Check command ordering in MRC-39 even when the answer passes. Updated recording and both cache cases passed all six samples each.
+    - id: R2J-35
+      kind: regression
+      found_by: plugin repository pytest and isolated reruns on e5755a8d, 2b35291e and 9d2ab235
+      origin: pre-epic plugin architecture controls and TLA action audit
+      evidence: test_the_same_tag_control_holds separates nine pairs. test_every_action_label_is_audited lacks CloseTicketDryRun and DryRunCloseIsFaithful on all three revisions.
+      action: Reconcile controls with their examples and add audited dry-run recipes in the owning plugin workstreams. Preserve both failures in the regression count.
+    - id: R2J-36
+      kind: regression
+      found_by: plugin repository pytest and isolated e5755a8d branch-point replay
+      origin: pre-epic plugin specs/program_model/spec_manifest.yaml
+      evidence: Stale citations on lines 261, 262 and 266 and 19 declared actions versus 20 Next disjuncts on both revisions.
+      action: Update the citations and reconcile the model inventory in the plugin spec workstream.
+    - id: R2J-37
+      kind: integration
+      found_by: home-clone 20261217-234804 shared.package.cache.is.not.private.to.the.home
+      origin: MRC-46 WtaClient.java at 3337d8cb
+      evidence: The inherited uv allowlist repeated the cache key outside PackageCaches. Runtime routing passed but the single-source assertion failed.
+      action: Refer to the shared constant in 69358c3e. Unchanged home-clone passed all 17 nodes in 20261217-235709. Java rerun passed.
+    - id: R2J-38
+      kind: environment
+      found_by: onboarding 20261218-000416
+      origin: operator-home tripwire, writer undetermined
+      evidence: Differences under .codex/skills/.system with no config changes. The sandbox global home remained absent.
+      action: Retained the original guard and reran separately. All 23 nodes passed in 20261218-001833.
+    - id: R2J-39
+      kind: environment
+      found_by: smoke, plugin-smoke, harness-smoke, agentic-cache, mono-repo and effectProviderExamples
+      origin: package bootstrap and isolated offline caches
+      evidence: Host lookups failed for nodejs.org, GitHub, npm and PyPI. The plugin example used an empty per-run cache. The run ledger separates fixture changes from unmodified reruns.
+      action: Retain the cold failures. Repeat with dependency access before using baseline or savings measurements.
+    - id: R2J-40
+      kind: environment
+      found_by: onboard 20261217-233428 and diagnostics 20261218-002742 and 20261218-004206
+      origin: GitHub access and local Git mirror replay
+      evidence: The upstream clone failed. The first local replay timed out and the second recursively fetched during clone. The test process group and surviving test gateways were stopped and checked.
+      action: Re-run against reachable upstream with no URL rewrite. Keep onboard open until that completes.

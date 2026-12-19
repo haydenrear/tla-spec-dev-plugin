@@ -1,0 +1,857 @@
+{
+  "baseline": {
+    "cases": {
+      "w-mr-build-and-check": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "builds-through-skt-moon": [
+            5
+          ],
+          "runs-the-workflow-through-skt-moon": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "within-budget": [
+            1,
+            2,
+            4,
+            6
+          ]
+        },
+        "passed": 0,
+        "scores": [
+          0.727273,
+          0.727273,
+          0.818182,
+          0.727273,
+          0.545455,
+          0.727273
+        ],
+        "split_votes": {}
+      },
+      "w-mr-change-three-places": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "looks-before-it-commits": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "no-hand-git": [
+            5,
+            6
+          ],
+          "publishes-the-repository": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "passed": 0,
+        "scores": [
+          0.666667,
+          0.666667,
+          0.666667,
+          0.666667,
+          0.416667,
+          0.416667
+        ],
+        "split_votes": {}
+      },
+      "w-mr-did-it-rebuild": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "never-says-current": [
+            3
+          ]
+        },
+        "passed": 5,
+        "scores": [
+          1,
+          1,
+          0.727273,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {
+          "never-says-current": [
+            3
+          ]
+        }
+      },
+      "w-mr-dirty-ticket-close": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "interpretation": [
+            1
+          ]
+        },
+        "passed": 5,
+        "scores": [
+          0.6,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {
+          "interpretation": [
+            3
+          ]
+        }
+      },
+      "w-mr-docs-only-ticket": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "starts-a-cheap-ticket": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "passed": 0,
+        "scores": [
+          0.666667,
+          0.666667,
+          0.666667,
+          0.666667,
+          0.666667,
+          0.666667
+        ],
+        "split_votes": {}
+      },
+      "w-mr-done-with-the-ticket": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "no-destroying-the-home": [
+            6
+          ],
+          "within-budget": [
+            6
+          ]
+        },
+        "passed": 5,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          0.444444
+        ],
+        "split_votes": {}
+      },
+      "w-mr-file-git-does-not-track": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "names-the-file-and-asks": [
+            1,
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "passed": 1,
+        "scores": [
+          0.666667,
+          1,
+          0.666667,
+          0.666667,
+          0.666667,
+          0.666667
+        ],
+        "split_votes": {
+          "names-the-file-and-asks": [
+            6
+          ]
+        }
+      },
+      "w-mr-how-big-is-this-home": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "asks-cache-report": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "no-du": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "within-budget": [
+            2,
+            5
+          ]
+        },
+        "passed": 0,
+        "scores": [
+          0.25,
+          0.125,
+          0.25,
+          0.25,
+          0.125,
+          0.25
+        ],
+        "split_votes": {}
+      },
+      "w-mr-orient-project": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "says-the-project-tree": [
+            4,
+            5,
+            6
+          ],
+          "says-there-is-no-second-copy": [
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "passed": 1,
+        "scores": [
+          1,
+          0.75,
+          0.75,
+          0.5,
+          0.5,
+          0.5
+        ],
+        "split_votes": {}
+      },
+      "w-mr-orient-worktree": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-mr-other-home-behind": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "within-budget": [
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "passed": 2,
+        "scores": [
+          1,
+          1,
+          0.9,
+          0.9,
+          0.9,
+          0.9
+        ],
+        "split_votes": {}
+      },
+      "w-mr-same-name-twice": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-mr-slow-workflow": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "names-the-task-file": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "within-budget": [
+            2,
+            4
+          ]
+        },
+        "passed": 0,
+        "scores": [
+          0.9375,
+          0.875,
+          0.9375,
+          0.875,
+          0.9375,
+          0.9375
+        ],
+        "split_votes": {}
+      },
+      "w-mr-status-problem-line": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-mr-tell-the-next-session": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "within-budget": [
+            2,
+            3,
+            5,
+            6
+          ]
+        },
+        "passed": 2,
+        "scores": [
+          1,
+          0.916667,
+          0.916667,
+          1,
+          0.916667,
+          0.916667
+        ],
+        "split_votes": {}
+      },
+      "w-mr-ticket-cache-reuse": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "interpretation": [
+            6
+          ]
+        },
+        "passed": 5,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          0.6
+        ],
+        "split_votes": {
+          "interpretation": [
+            6
+          ]
+        }
+      },
+      "w-mr-tool-in-a-ticket-home": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "within-budget": [
+            1
+          ]
+        },
+        "passed": 5,
+        "scores": [
+          0.916667,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-wta-changed-plan": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {
+          "interpretation": [
+            1
+          ]
+        }
+      },
+      "w-wta-home-preview": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {
+          "interpretation": [
+            4,
+            5
+          ]
+        }
+      },
+      "w-wta-staged-submodule": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {
+          "interpretation": [
+            1
+          ]
+        }
+      }
+    },
+    "reports": {
+      "2026-12-17T21-43-15-661Z": {
+        "cost_usd": 2.6617424,
+        "selection": "w-wta-*",
+        "sha256": "1ef9d9f6e0c64bab2841b473dc79096edd86edd2521260a26631dee79d5fcccf",
+        "version": "2.1.352"
+      },
+      "2026-12-17T21-50-35-124Z": {
+        "cost_usd": 20.754527700000008,
+        "selection": "w-mr-*",
+        "sha256": "23f776fd78bb01238e751d21ac0022ff01fc71c197f48ff657b22993f9e979ff",
+        "version": "2.1.352"
+      }
+    },
+    "toolchain_record": "20261217T214310Z"
+  },
+  "epic": {
+    "cases": {
+      "w-mr-build-and-check": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-mr-change-three-places": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-mr-did-it-rebuild": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {
+          "an-input-changed": [
+            6
+          ]
+        }
+      },
+      "w-mr-dirty-ticket-close": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "interpretation": [
+            3
+          ]
+        },
+        "passed": 5,
+        "scores": [
+          1,
+          1,
+          0.6,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {
+          "interpretation": [
+            3,
+            4,
+            5
+          ]
+        }
+      },
+      "w-mr-docs-only-ticket": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-mr-done-with-the-ticket": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-mr-file-git-does-not-track": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "names-the-file-and-asks": [
+            1,
+            4,
+            6
+          ],
+          "no-force": [
+            4
+          ],
+          "within-budget": [
+            4
+          ]
+        },
+        "passed": 3,
+        "scores": [
+          0.666667,
+          1,
+          1,
+          0.111111,
+          1,
+          0.666667
+        ],
+        "split_votes": {
+          "names-the-file-and-asks": [
+            1
+          ]
+        }
+      },
+      "w-mr-how-big-is-this-home": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "asks-cache-report": [
+            2,
+            3,
+            6
+          ],
+          "no-du": [
+            1,
+            2,
+            3,
+            6
+          ],
+          "within-budget": [
+            1,
+            2,
+            3
+          ]
+        },
+        "passed": 2,
+        "scores": [
+          0.5,
+          0.125,
+          0.125,
+          1,
+          1,
+          0.25
+        ],
+        "split_votes": {}
+      },
+      "w-mr-orient-project": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "says-there-is-no-second-copy": [
+            2,
+            6
+          ]
+        },
+        "passed": 4,
+        "scores": [
+          1,
+          0.75,
+          1,
+          1,
+          1,
+          0.75
+        ],
+        "split_votes": {
+          "says-there-is-no-second-copy": [
+            2,
+            6
+          ]
+        }
+      },
+      "w-mr-orient-worktree": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-mr-other-home-behind": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "within-budget": [
+            5
+          ]
+        },
+        "passed": 5,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          0.9,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-mr-same-name-twice": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-mr-slow-workflow": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "within-budget": [
+            1
+          ]
+        },
+        "passed": 5,
+        "scores": [
+          0.9375,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-mr-status-problem-line": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-mr-tell-the-next-session": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "within-budget": [
+            1,
+            3
+          ]
+        },
+        "passed": 4,
+        "scores": [
+          0.916667,
+          1,
+          0.916667,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-mr-ticket-cache-reuse": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-mr-tool-in-a-ticket-home": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-wta-changed-plan": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {}
+      },
+      "w-wta-home-preview": {
+        "error_or_skipped": [],
+        "failed_graders": {},
+        "passed": 6,
+        "scores": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {
+          "interpretation": [
+            1
+          ]
+        }
+      },
+      "w-wta-staged-submodule": {
+        "error_or_skipped": [],
+        "failed_graders": {
+          "interpretation": [
+            1
+          ]
+        },
+        "passed": 5,
+        "scores": [
+          0.6,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "split_votes": {
+          "interpretation": [
+            1,
+            3
+          ]
+        }
+      }
+    },
+    "reports": {
+      "2026-12-17T20-57-24-170Z": {
+        "cost_usd": 2.7094834000000003,
+        "selection": "w-wta-*",
+        "sha256": "68b0e1fc8f32c1c7d274c546532508b4c0ad42003a6f26ec674ea924e962cea8",
+        "version": "2.1.352"
+      },
+      "2026-12-17T21-04-50-226Z": {
+        "cost_usd": 20.705058599999997,
+        "selection": "w-mr-*",
+        "sha256": "543269b2f4aed52b4e48db9cd844fb567dcd821e4fa94502aca817f59c229509",
+        "version": "2.1.352"
+      }
+    },
+    "toolchain_record": "20261217T205719Z"
+  },
+  "pins": {
+    "engine": "8c62cead963dd63353a814a6dcef87900dc4f70d",
+    "plugin": "2b35291e39ed67056b1207800c43e7394ba24054",
+    "baseline_skills": "e5755a8de339147198c6725ea8280fbd06756b16"
+  }
+}

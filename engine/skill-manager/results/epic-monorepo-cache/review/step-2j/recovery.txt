@@ -1,0 +1,78 @@
+Manual reproduction on 2026-12-16, Git 2.54.0 (Apple Git-157), Python 3.13.14, uid 501.
+Source: results/epic-monorepo-cache/review/step-2i/repros/engine/
+Copied review's scripts unchanged, redirected env.sh to fresh scratch S and
+ran Python against each tree's wta/src via PYTHONPATH (no installed wta).
+Control 0 reproduces the defect. Control 1 uses the review's matching control.
+E7 real SIGKILL inside shutil.rmtree, both submodule and objects cases exercised.
+E10's original shell script assumes success even after the new refusal. It
+tries to extract a nonexistent plan and receives USAGE-INVALID for its empty
+confirmation. The first outcome below and the pytest assertion on untouched
+reflogs are the E10 evidence.
+baseline (0cf8a04b)
+6 control=0 exit=1
+('refused', [('WTA-DIR-UNREADABLE', "cannot be read (git cannot report its state: `git status --porcelain=v2` exited 128: fatal: not a git repository: '/nonexistent/super/.git/m")])
+BUG: refused WTA-DIR-UNREADABLE; nothing under <scratch>/w-r2i-e60/homes/A/repo is unreadable
+6 control=1 exit=0
+('announced', [])
+7 control=0 exit=1
+act exit 137 (137 = killed)
+('refused', [('WTA-DIR-UNREADABLE', "cannot be read (git cannot report its state: `git status --porcelain=v2` exited 128: fatal: not a git repository: '/priv")])
+BUG: the killed act cannot be finished; the leftover stays and every re-run refuses
+7 control=1 exit=0
+act exit 137 (137 = killed)
+('announced', [])
+('ok', [])
+7objects control=0 exit=1
+act exit 137 (137 = killed)
+('refused', [('WTA-DIR-UNREADABLE', 'cannot be read (a ref git cannot read: FileNotFoundError: No such file or directory): what <scratch>/w')])
+BUG: the killed act cannot be finished; the leftover stays and every re-run refuses
+7objects control=1 exit=0
+act exit 137 (137 = killed)
+('announced', [])
+('ok', [])
+8 control=0 exit=1
+git status: ?? notes/wta.lock
+('ok', [])
+BUG: notes/wta.lock (reported by git status, written after the announcement) deleted, never named
+8 control=1 exit=0
+git status: ?? notes/wta.lock.txt
+('refused', ['WTA-PLAN-CHANGED'])
+10 control=0 exit=1
+('announced', [])
+('ok', [])
+BUG: commit 95927ae90b039ec9423139e140a0b5486958d2fd (only in an unreadable reflog) deleted, never named, no refusal
+10 control=1 exit=0
+('announced', [])
+('ok', [])
+final (patched)
+6 control=0 exit=0
+('announced', [])
+6 control=1 exit=0
+('announced', [])
+7 control=0 exit=0
+act exit 137 (137 = killed)
+('announced', [])
+('ok', [])
+7 control=1 exit=0
+act exit 137 (137 = killed)
+('announced', [])
+('ok', [])
+7objects control=0 exit=0
+act exit 137 (137 = killed)
+('announced', [])
+('ok', [])
+7objects control=1 exit=0
+act exit 137 (137 = killed)
+('announced', [])
+('ok', [])
+8 control=0 exit=0
+git status: ?? notes/wta.lock
+('refused', ['WTA-PLAN-CHANGED'])
+8 control=1 exit=0
+git status: ?? notes/wta.lock.txt
+('refused', ['WTA-PLAN-CHANGED'])
+10 control=0 exit=0
+('refused', ['WTA-DIR-UNREADABLE', 'WTA-DIR-UNREADABLE'])
+10 control=1 exit=0
+('announced', [])
+('ok', [])

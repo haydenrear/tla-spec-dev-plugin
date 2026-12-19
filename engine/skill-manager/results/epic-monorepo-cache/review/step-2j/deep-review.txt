@@ -1,0 +1,110 @@
+Wave 27 follow-up on 3f6e890e with plugin 04c3bcd6
+Both discovery commands succeeded. The checkout used the plugin worktree SDK.
+python3 test_graph/run-graphs.py --only worktree-homes
+Sweep 20261216-153326, report 20261216-153334
+  plan[1/4] worktree.homes.hierarchy  [assertion, jbang]  sources/worktree-homes/HomeHierarchy.java
+  plan[2/4] worktree.homes.deletion  [assertion, jbang]  sources/worktree-homes/DeletionState.java
+  plan[3/4] worktree.homes.collision  [assertion, jbang]  sources/worktree-homes/SyncSafety.java
+  plan[4/4] worktree.homes.cli  [assertion, jbang]  sources/worktree-homes/HomeCli.java
+  selected=1 executed=1 passed=1 failed=0 not_run=0
+  PASSED    worktree-homes               44.935s
+
+worktree.homes.cli.cli.log
+PASS home clone creates an independent shared checkout
+PASS two repositories share a home id but keep distinct object stores
+PASS home clone creates an independent shared checkout
+PASS two repositories share a home id but keep distinct object stores
+PASS home clone creates an independent shared checkout
+PASS two repositories share a home id but keep distinct object stores
+PASS explicit private clone has its own Git directory and no shared identity
+PASS home sync promotes the actual ticket commit
+PASS home sync promotes the actual ticket commit
+PASS home sync promotes the actual ticket commit
+PASS Java close-out approves a fully synced leaf without deleting it
+PASS Java close-out preserves reflog-only work
+
+worktree.homes.collision.collision.log
+PASS fast-forward preview preserves ignored data
+PASS fast-forward act preserves ignored data
+PASS merge preview preserves ignored data
+PASS merge act preserves ignored data
+
+worktree.homes.deletion.deletion.log
+PASS R2I-E9 changing only another checkout's index invalidates confirmation
+PASS home retirement leaves the shared store
+PASS R2I-E5 release names commit retained only on the old side of a reflog entry
+
+worktree.homes.hierarchy.hierarchy.log
+PASS root shares objects
+PASS root owns its branch
+PASS project shares objects
+PASS project owns its branch
+PASS inherits only immediate parent commit
+PASS epic shares objects
+PASS epic owns its branch
+PASS inherits only immediate parent commit
+PASS ticket shares objects
+PASS ticket owns its branch
+PASS inherits only immediate parent commit
+PASS persistent ancestry
+PASS release protects live children
+PASS close-out protects live children
+PASS close-out protects live children
+PASS remove protects live children
+PASS rejects ancestry cycles
+PASS no skipping the project and epic
+PASS dry run preserves destination
+PASS dry run preserves destination
+PASS dry run preserves destination
+PASS ticket changes reached root through each parent
+PASS home retirement leaves the shared store
+PASS ticket survives intermediate retirement
+PASS home retirement leaves the shared store
+PASS home retirement leaves the shared store
+PASS home retirement leaves the shared store
+PASS empty shared store retained
+
+Negative controls
+Ran the same Python graph fixtures against wta/src from git archive f43c891b.
+Each failed on its new assertion. The messages name the unmet condition.
+RuntimeError: fast-forward preview preserves ignored data
+RuntimeError: R2I-E5 release names commit retained only on the old side of a reflog entry
+
+WTA default collection split by module, 254 passed and 10 skipped.
+engine.log  43 passed in 82.46s (0:01:22)
+guarantees.log  24 passed in 120.57s (0:02:00)
+identity.log  20 passed in 93.99s (0:01:33)
+interrupted.log  2 passed, 11 deselected in 5.46s
+list_inside.log  24 passed in 86.70s (0:01:26)
+nested.log  29 passed in 67.90s (0:01:07)
+only_here.log  25 passed in 64.66s (0:01:04)
+properties.log  26 passed, 10 skipped in 38.03s
+recovery_state.log  11 passed in 40.46s
+wave.log  50 passed in 64.78s (0:01:04)
+The wave group ran test_delete_state, test_catalog, test_client_remedy_lint,
+test_home_sync and test_home_ancestry. The interrupted group ran only the
+two tests added after the recovery_state run. The opt-in campaigns were off.
+
+Plugin skills/skt, SKT_REAL_WTA set to this checkout's wta directory
+pytest -q tests/test_wta_strict.py tests/test_closeout_r2h.py
+84 passed in 38.06s
+
+Manual CLI replay with disposable repositories and isolated Git configuration
+* Used close-out --home on a main checkout and a bare repository, including
+  main checkouts with inside and outside linked users. Every invocation
+  refused before issuing a plan. The earlier root-edit and root-index probes
+  had both accepted stale confirmation.
+* Killed remove and release after rename. Rehearsed again, then added a
+  commit to the leftover or edited a file in the orphan. Both digests changed.
+  The old plans refused and both directories remained. Repeated with copied
+  gitfiles pointing to absent worktrees and modules. Both copies survived.
+* Removed checkout A while retaining B. Tested a reset followed by deletion
+  of the preceding branch reflog entry, a local symbolic alias, and an alias
+  under refs/remotes/origin. In each case release named the unique SHA in
+  branches[0].only_here. After confirmation rev-list --reflog --all no
+  longer reached it. The old release returned zero for all three cases.
+* Moved a submodule checkout out of its parent and left an empty directory.
+  Separately created a linked user of the submodule outside the parent.
+  In each case staged new bytes through the external Git directory, restored
+  working bytes, then confirmed the original parent removal. Both digests
+  changed and both admin directories survived. Before the fix both vanished.

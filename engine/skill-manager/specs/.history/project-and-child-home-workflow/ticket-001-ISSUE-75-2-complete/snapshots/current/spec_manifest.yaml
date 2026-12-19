@@ -1,0 +1,123 @@
+module: SkillManager
+package: current_program_cases
+
+status:
+  workflow: ticket
+  active_ticket: ISSUE-75
+  active_ticket_title: "Skill Manager Projects and Child Homes"
+  relation_to_program_model: starts_equivalent_then_advances_as_slices_land
+  relation_to_desired_program_model: implemented_prefix_of_desired_ticket_plan
+  current_model_rule: whole_program_working_copy_not_ticket_projection
+  test_modeling_rule: do_not_model_tests_or_validation_harnesses_as_program_behavior
+  updated: 2026-06-03
+  current_slice:
+    name: ISSUE-75-3
+    status: implemented
+    refines:
+      - ../desired_program_model/ticket_plan.yaml#ISSUE-75-3
+    implemented_actions:
+      - RegisterProjectManifest
+      - ResolveProjectDependencies
+      - MaterializeProjectEnv
+    validation:
+      unit:
+        - command: jbang RunTests.java
+          status: passed
+          purpose: project env materializer, project lock env rows, uv command wrapper, and full unit regression
+      tlc:
+        - command: bash specs/current/run_tlc.sh specs/current/SkillManager.tla specs/current/MC.cfg
+          status: passed
+          purpose: current program model with MaterializeProjectEnv slice
+          states_generated: 4136833
+          distinct_states: 202592
+      graph:
+        - command: python skills/test_graph/scripts/discover.py
+          status: passed
+          purpose: discover available external validation graphs
+        - command: python skills/test_graph/scripts/run.py project-manifest
+          status: passed
+          purpose: external CLI registration regression for ISSUE-75-1
+          report: test_graph/build/validation-reports/20260603-201911/report.md
+          summary: test_graph/build/validation-reports/20260603-201911/summary.json
+        - command: python skills/test_graph/scripts/run.py project-resolve
+          status: passed
+          purpose: external CLI dependency resolution, project lock, doc/harness binding, and remove-guard regression for ISSUE-75-2
+          report: test_graph/build/validation-reports/20260603-204615/report.md
+          summary: test_graph/build/validation-reports/20260603-204615/summary.json
+        - command: python skills/test_graph/scripts/run.py project-env
+          status: passed
+          purpose: external CLI env sync/render regression for ISSUE-75-3
+          report: test_graph/build/validation-reports/20260603-210033/report.md
+          summary: test_graph/build/validation-reports/20260603-210033/summary.json
+        - command: python skills/test_graph/scripts/run.py smoke
+          status: blocked
+          purpose: baseline external install/registry/gateway/MCP regression
+          prior_report: test_graph/build/validation-reports/20260603-011307/report.md
+          latest_attempt: test_graph/build/validation-reports/20260603-193949
+          blocker: mcp.tool.loads.installed timed out after 300s registering intentionally nonexistent npm/uv MCP load fixtures
+        - command: python skills/test_graph/scripts/run.py onboard
+          status: passed
+          purpose: onboarding regression after project command addition
+          report: test_graph/build/validation-reports/20260603-194938/report.md
+          summary: test_graph/build/validation-reports/20260603-194938/summary.json
+        - command: python skills/test_graph/scripts/run.py --all
+          status: pending
+          purpose: full external regression before promotion
+      evidence: []
+  next:
+    - Fill in whole-program current state fields, actions, invariants, and adapters after the first production slice lands.
+    - Preserve all existing specs/program_model state/actions unless production behavior changes them.
+    - Run TLC and adapter/unit tests before adding graph execution coverage.
+    - Run the affected test_graph graph for each landed slice, and run all graphs before promotion.
+
+source_model:
+  program_model_manifest: ../program_model/spec_manifest.yaml
+  program_model_module: ../program_model/SkillManager.tla
+  desired_ticket_plan: ../desired_program_model/ticket_plan.yaml
+
+case_codegen:
+  style: explicit_transition_cases
+  generation_status: planned
+
+state_fields:
+  - project_model.manifests
+  - project_model.registrations
+  - project_model.locks
+  - project_model.resolved_units
+  - project_model.doc_bindings
+  - project_model.harness_bindings
+  - project_model.agent_configs
+  - project_model.env_realizations
+  - project_model.env_locks
+  - project_model.tool_shims
+  - project_model.skill_vendors
+  - project_model.env_docs
+  - project_model.env_specs
+  - project_model.lib_specs
+actions:
+  - RegisterProjectManifest
+  - ResolveProjectDependencies
+  - MaterializeProjectEnv
+ports:
+  SkillManagerCli.register_project_manifest:
+    adapter: ProjectManifestAdapter
+    implemented_by:
+      - dev.skillmanager.commands.ProjectCommand.RegisterCmd
+      - dev.skillmanager.model.SkillProjectParser
+      - dev.skillmanager.project.SkillProjectRegistry
+  SkillManagerCli.resolve_project_dependencies:
+    adapter: ProjectDependencyResolverAdapter
+    implemented_by:
+      - dev.skillmanager.commands.ProjectCommand.ResolveCmd
+      - dev.skillmanager.project.ProjectDependencyResolver
+      - dev.skillmanager.project.SkillProjectLockStore
+  SkillManagerCli.materialize_project_env:
+    adapter: ProjectEnvMaterializerAdapter
+    implemented_by:
+      - dev.skillmanager.commands.EnvCommand.Sync
+      - dev.skillmanager.commands.EnvCommand.Run
+      - dev.skillmanager.project.ProjectEnvMaterializer
+      - dev.skillmanager.project.SkillProjectLockStore
+adapters: case_adapters.toml
+notes:
+  package_from_program_model: skillmanager_program_cases

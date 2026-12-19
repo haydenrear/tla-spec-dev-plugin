@@ -1,0 +1,29 @@
+Manual walk with SkillManager.java and a disposable WTA-backed unit
+✓ cloned home to <fixture>/project/.skill-manager — checked: nothing in it resolves back to <fixture>/root/.skill-manager; no LINK in it reaches another Skill Manager home and no script under bin/cli or bin/mcp NAMES one; no record or link in it names another home's agent directories (.claude, .codex, .gemini); no binding, child-home record or registration in it claims a path outside this home. NOT checked: mentions inside unit content, and anything reached by a path this copy does not record — toolchains, caches, anything else on this machine.
+home/bed6c1e0-3f2d-496a-8d62-705c8b512035/main
+✓ cloned home to <fixture>/epic/.skill-manager — checked: nothing in it resolves back to <fixture>/project/.skill-manager; no LINK in it reaches another Skill Manager home and no script under bin/cli or bin/mcp NAMES one; no record or link in it names another home's agent directories (.claude, .codex, .gemini); no binding, child-home record or registration in it claims a path outside this home. NOT checked: mentions inside unit content, and anything reached by a path this copy does not record — toolchains, caches, anything else on this machine.
+home/1383f08c-c43d-4fdf-9808-7e10e2ca5fae/main
+✓ cloned home to <fixture>/ticket/.skill-manager — checked: nothing in it resolves back to <fixture>/epic/.skill-manager; no LINK in it reaches another Skill Manager home and no script under bin/cli or bin/mcp NAMES one; no record or link in it names another home's agent directories (.claude, .codex, .gemini); no binding, child-home record or registration in it claims a path outside this home. NOT checked: mentions inside unit content, and anything reached by a path this copy does not record — toolchains, caches, anything else on this machine.
+home/abe79dab-4797-4ce5-89ec-5f0b7c40c26f/main
+  updated            skill:example — fast-forward from 74f9aa2dd50128fdedc58554eea0d35f910983ab
+✓ reconciled <fixture>/epic/.skill-manager (unit example only)
+test
+  updated            skill:example — fast-forward from 74f9aa2dd50128fdedc58554eea0d35f910983ab
+✓ reconciled <fixture>/project/.skill-manager (unit example only)
+test
+  updated            skill:example — fast-forward from 74f9aa2dd50128fdedc58554eea0d35f910983ab
+✓ reconciled <fixture>/root/.skill-manager (unit example only)
+test
+
+skt alarms on real plans
+         !! USED BY <scratch>/linked (home ?, topic at 2576130a5b75, present); index bcaca9583e422bc806a28684193fb8cb024c6ddf12fd39d04450b7a02a3abd13; 1 STAGED change(s); 1 UNCOMMITTED change(s); 0 untracked file(s): it loses its store
+  branch    refs/heads/home/A/main at 2576130a5b75111be79c2c70aa761a15389aecf4  [<scratch>/s.git]; !! 1 commit(s) exist only here (wta's listing): 54d13b36089b; compared with local tracking refs only; read from <scratch>/s.git
+Scratch plans at <scratch>
+
+Java alarms on real plans
+         !! 1 commit(s) exist only here (wta's listing): 54d13b36089b; compared with local tracking refs only; read from <scratch>/s.git
+  !! worktree   <scratch>/source  HEAD at 2576130a5b75; git reports no change
+         !! 1 commit(s) exist only here (wta's listing): 2576130a5b75; compared with local tracking refs only; read from <scratch>/source/.git
+  !! store      <scratch>/source/.git  [homes none recorded]
+         !! 1 commit(s) exist only here (wta's listing): 2576130a5b75; compared with local tracking refs only; read from <scratch>/source/.git
+         !! USED BY <scratch>/linked (home ?, topic at 2576130a5b75, present); index bcaca9583e422bc806a28684193fb8cb024c6ddf12fd39d04450b7a02a3abd13; 1 STAGED change(s); 1 UNCOMMITTED change(s); 0 untracked file(s): it loses its store
