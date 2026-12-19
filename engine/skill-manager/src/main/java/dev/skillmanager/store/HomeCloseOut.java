@@ -1,5 +1,6 @@
 package dev.skillmanager.store;
 
+import dev.skillmanager.agent.AgentHomes;
 import dev.skillmanager.bindings.ChildHomeMaterializer;
 import dev.skillmanager.bindings.ChildHomeMaterializer.SyncStatus;
 import dev.skillmanager.bindings.ChildHomeMaterializer.UnitSync;
@@ -199,7 +200,16 @@ public final class HomeCloseOut {
         HomeSync.Report report;
         List<MonoRepoCustody.Custody> repos;
         try (var worker = Executors.newSingleThreadExecutor()) {
-            var custody = worker.submit(() -> MonoRepoCustody.inspect(home));
+            // This one-shot thread must resolve the same ancestors as the caller.
+            var overrides = AgentHomes.snapshotOverrides();
+            var baseline = AgentHomes.baseline(AgentHomes.HOME);
+            var scope = WriteConfinement.declared();
+            var custody = worker.submit(() -> {
+                AgentHomes.setBaseline(AgentHomes.HOME, baseline);
+                AgentHomes.restoreOverrides(overrides);
+                WriteConfinement.declare(scope);
+                return MonoRepoCustody.inspect(home);
+            });
             report = HomeSync.run(home, into, new HomeSync.Options(true, true));
             repos = custody.get();
         } catch (InterruptedException interrupted) {

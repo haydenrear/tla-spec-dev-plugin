@@ -99,3 +99,11 @@ findings:
   effect: The new worktree materialized excluded files. A sparse parent then failed the bare-store check or lost its exclusions in the child.
   fix: Pass validated exclusions to WTA, populate a sparse index per checkout, recognize linked Git markers and ask Git for the effective bare setting.
   pinned_by: cheap.install-exclusion and wta/tests/test_sparse_install.py
+- id: R2L-13
+  channel: engine-cli:test
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: concurrent close-out custody inspection
+  effect: The real-home guard refused ancestor lookup when the worker lost the caller's scratch HOME.
+  fix: Pass the caller's baseline, agent overrides and write confinement to the single-use worker.
+  pinned_by: MonoRepoSyncPublishTest between homes
