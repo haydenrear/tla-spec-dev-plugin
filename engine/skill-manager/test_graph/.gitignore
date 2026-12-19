@@ -1,0 +1,6 @@
+# TEST-GRAPH-MANAGED-BINDINGS-BEGIN
+# Generated runtime links; provider-bindings.json is the durable record.
+/build-logic
+/sdk
+/standard-nodes
+# TEST-GRAPH-MANAGED-BINDINGS-END

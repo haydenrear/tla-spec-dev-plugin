@@ -18,14 +18,22 @@ def module(name):
     return obj
 
 
-def test_graph_registry_and_sdk():
+def test_graph_registry_and_sdk(tmp_path):
     runner = ROOT / "test_graph/run-graphs.py"
     result = subprocess.check_output([sys.executable, runner, "--engine", "--list"], text=True)
     assert "mono-repo" in result and "session-hooks" in result and "cheap-checks" in result
     assert "hyper-experiments" not in result
     assert subprocess.run([sys.executable, runner, "--engine", "--only", "no-such-graph"]).returncode == 2
+    graph = tmp_path / "engine/skill-manager/test_graph"
+    graph.mkdir(parents=True)
+    (graph / "settings.gradle.kts").touch()
+    manifest = "provider-bindings.json"
+    (graph / manifest).write_bytes((ROOT / "engine/skill-manager/test_graph" / manifest).read_bytes())
+    (tmp_path / "skills").symlink_to(ROOT / "skills", target_is_directory=True)
+    subprocess.run([sys.executable, ROOT / "skills/test-graph/scripts/prepare-bindings.py",
+                    "-R", graph], check=True)
     for component in ["build-logic", "sdk", "standard-nodes"]:
-        assert (ROOT / "engine/skill-manager/test_graph" / component).samefile(
+        assert (graph / component).samefile(
             ROOT / "skills/test-graph/project_sdk_sources" / component)
 
 

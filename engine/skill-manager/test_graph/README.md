@@ -21,9 +21,11 @@ to propagate failures, for example from the embedded engine directory:
 python3 ../../skills/test-graph/scripts/run.py cli-pin session-hooks --continue
 ```
 
-Underneath, per graph:
+The shared runner prepares the workspace SDK automatically. For direct
+Gradle commands, prepare the links from this directory first:
 
 ```bash
+python3 ../../../skills/test-graph/scripts/prepare-bindings.py -R .
 ./gradlew validationListGraphs              # list available test graphs
 ./gradlew validationPlanGraph --name=smoke  # dry-run the topo-ordered plan
 ./gradlew smoke                             # run the smoke graph
