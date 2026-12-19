@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+python_bin=$(uv python find ">=3.11")
 if ! git diff --quiet HEAD -- || [[ -n "$(git ls-files --others --exclude-standard)" ]]; then
   echo "Commit release inputs before packaging the plugin and CLI" >&2
   exit 1
 fi
-version=$(python3 scripts/release-version.py)
+version=$("$python_bin" scripts/release-version.py)
 tag="v$version"
 if [[ -n "${GITHUB_REF_TYPE:-}" && "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "$tag" ]]; then
   echo "Expected tag $tag for this checkout" >&2
