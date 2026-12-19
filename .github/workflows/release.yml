@@ -1,0 +1,60 @@
+name: Plugin and CLI release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: jbangdev/setup-jbang@main
+      - uses: astral-sh/setup-uv@v6
+      - run: npm install -g @moonrepo/cli@2.6.8
+      - run: bash scripts/package-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release/*
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release/*.tar.gz
+      - run: gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  homebrew:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - id: version
+        run: echo "number=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - uses: mislav/bump-homebrew-formula-action@v3
+        with:
+          formula-name: skill-manager
+          formula-path: Formula/skill-manager.rb
+          homebrew-tap: haydenrear/homebrew-skill-manager
+          base-branch: main
+          tag-name: ${{ github.ref_name }}
+          download-url: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/skill-manager-${{ steps.version.outputs.number }}.tar.gz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMITTER_TOKEN: ${{ secrets.SKILL_MANAGER_HOMEBREW_TAP_BUMPER }}

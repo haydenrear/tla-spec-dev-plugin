@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=$(python3 scripts/release-version.py)
+tag="v$version"
+if [[ -n "${GITHUB_REF_TYPE:-}" && "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "$tag" ]]; then
+  echo "Expected tag $tag for this checkout" >&2
+  exit 1
+fi
+engine="$PWD/engine/skill-manager"
+out="${1:-$PWD/release}"
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+moon="${MOON_BIN:-moon}"
+test "$("$moon" --version | awk '{print $NF}')" = "2.6.8"
+"$moon" run engine-cli:build
+export SKILL_MANAGER_RELEASE_JAR="$engine/dist/skill-manager.jar"
+bash "$engine/.github/scripts/stage-release-tarball.sh" "$version" "$out"
+bash "$engine/.github/scripts/release-tarball-smoke.sh" "$out/skill-manager-$version.tar.gz"
+git archive --format=tar.gz --prefix="tla-spec-dev-$version/" -o "$out/tla-spec-dev-$version.tar.gz" HEAD
+(cd "$out" && shasum -a 256 "tla-spec-dev-$version.tar.gz" > "tla-spec-dev-$version.tar.gz.sha256")

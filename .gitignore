@@ -111,3 +111,4 @@ examples/distributed_history/specs/generated
 
 /.moon/cache/
 /engine/skill-manager/dist/
+/release/

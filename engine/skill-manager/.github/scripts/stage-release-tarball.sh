@@ -46,8 +46,13 @@ fi
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/sm-stage.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-echo "== building the CLI fatjar"
-(cd "$REPO" && jbang export fatjar --force -O "$WORK/skill-manager.jar" SkillManager.java)
+if [ -n "${SKILL_MANAGER_RELEASE_JAR:-}" ]; then
+  java -jar "$SKILL_MANAGER_RELEASE_JAR" --version | grep -Fx "skill-manager $VERSION"
+  cp "$SKILL_MANAGER_RELEASE_JAR" "$WORK/skill-manager.jar"
+else
+  bash "$REPO/.github/scripts/build-cli.sh"
+  cp "$REPO/dist/skill-manager.jar" "$WORK/skill-manager.jar"
+fi
 
 STAGE_NAME="skill-manager-${VERSION}"
 STAGE="$WORK/$STAGE_NAME"

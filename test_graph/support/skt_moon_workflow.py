@@ -165,7 +165,7 @@ mkdir -p report
         run(skt, "moon", "run", "discovery:test", cwd=carrier)
         engine_version = (carrier / "engine/skill-manager/version.txt").read_text().strip()
         jar = Path("engine/skill-manager/dist/skill-manager.jar")
-        require(run(skt, "engine", "--version").strip() == f"skill-manager {engine_version}",
+        require(run(skt, "engine", "--version").splitlines()[0] == f"skill-manager {engine_version}",
                 "installed skt runs the embedded CLI")
         digest = hashlib.sha256((carrier / jar).read_bytes()).digest()
     run(skt, "moon", "run", "cli:build", cwd=checkout)
@@ -201,7 +201,7 @@ mkdir -p report
         installed = home / "repos/tla-spec-dev"
         require(not (installed / jar).exists(), "new ticket has no pre-copied engine JAR")
         run(home / "bin/cli/skill-manager", "repo", "provision", "tla-spec-dev", cwd=ticket)
-        require(run(skt, "engine", "--version", cwd=ticket).strip() == f"skill-manager {engine_version}",
+        require(run(skt, "engine", "--version", cwd=ticket).splitlines()[0] == f"skill-manager {engine_version}",
                 "ticket executes matching CLI through skt")
         require(hashlib.sha256((installed / jar).read_bytes()).digest() == digest,
                 "engine JAR matches the parent byte for byte")
