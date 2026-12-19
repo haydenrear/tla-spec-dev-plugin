@@ -1,4 +1,6 @@
 projects:
+  engine-cli: 'engine/skill-manager'
+  wta: 'engine/skill-manager/wta'
   discovery: 'skills/discovery'
   git-epic-workflow: 'skills/git-epic-workflow'
   git-integration-repo: 'skills/git-integration-repo'

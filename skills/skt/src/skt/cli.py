@@ -200,6 +200,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     build_cmd.add_argument("--json", action="store_true")
 
+    sub.add_parser("engine", help="build or restore this home’s skill-manager JAR through Moon and run it",
+                   add_help=False)
     # Listed here for `skt --help`; main() hands everything after `moon` to
     # skt.moon untouched, because those arguments are moon's and not skt's.
     sub.add_parser(
@@ -458,6 +460,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     parser = build_parser()
     raw = list(sys.argv[1:] if argv is None else argv)
+    if raw[:1] == ["engine"]:
+        return _import_sibling("moon").engine(raw[1:])
     if raw[:1] == ["moon"]:
         # A pass-through: argparse would claim moon's own flags.
         return _import_sibling("moon").run(raw[1:])

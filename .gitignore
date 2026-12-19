@@ -110,3 +110,4 @@ examples/distributed_history/specs/generated
 !evals/**/fixture/.skill-manager/**
 
 /.moon/cache/
+/engine/skill-manager/dist/

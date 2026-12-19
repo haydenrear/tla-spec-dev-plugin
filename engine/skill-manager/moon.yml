@@ -1,0 +1,21 @@
+language: 'java'
+tasks:
+  build:
+    command: 'bash .github/scripts/build-cli.sh'
+    inputs:
+      - 'SkillManager.java'
+      - 'src/main/**/*'
+      - '.github/scripts/build-cli.sh'
+      - 'version.txt'
+    outputs:
+      - 'dist/skill-manager.jar'
+  test:
+    command: 'jbang RunTests.java'
+    inputs:
+      - 'RunTests.java'
+      - 'SkillManager.java'
+      - 'src/**/*'
+      - 'wta/src/**/*'
+      - 'wta/pyproject.toml'
+      - 'virtual-mcp-gateway/gateway/**/*'
+      - 'version.txt'

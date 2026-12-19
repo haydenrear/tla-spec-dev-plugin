@@ -280,6 +280,38 @@ def run(argv: list[str], cwd: str | Path | None = None) -> int:
     doc, reason, fix = describe(home, repo, here)
     if doc is None:
         return _refuse(reason, fix)
+    return _execute(doc, args, here)
+
+
+def engine(argv: list[str]) -> int:
+    """Resolve once through the bootstrap pin. Never run a stale or foreign JAR."""
+    here = Path.cwd()
+    try:
+        home = artifacts_mod.resolve_home(here)
+    except artifacts_mod.ArtifactError as err:
+        return _refuse(err.reason, err.fix)
+    doc, reason, fix = describe(home, "tla-spec-dev", here)
+    if doc is None:
+        return _refuse(reason, fix)
+    checkout = Path(doc["checkout"]).resolve()
+    root = checkout / "engine/skill-manager"
+    jar = root / "dist/skill-manager.jar"
+    if not (root / "SkillManager.java").is_file():
+        return _refuse(f"this tla-spec-dev checkout has no embedded CLI at {root}")
+    rc = _execute(doc, ["run", "engine-cli:build"], checkout, diagnostics=True)
+    if rc:
+        return rc
+    if not jar.is_file() or not jar.resolve().is_relative_to(checkout):
+        return _refuse(f"Moon did not materialize the CLI under {checkout}")
+    env = dict(os.environ, SKILL_MANAGER_HOME=str(home), SKILL_MANAGER_INSTALL_DIR=str(root))
+    try:
+        return subprocess.run(["java", "--enable-native-access=ALL-UNNAMED", "-jar",
+                               str(jar), *argv], env=env).returncode
+    except OSError as err:
+        return _refuse(f"could not start Java for {jar}: {err}", "install Java 21")
+
+
+def _execute(doc: dict, args: list[str], here: Path, *, diagnostics: bool = False) -> int:
     build = doc.get("build") or {}
     if not build.get("runnable"):
         refusal = build.get("refusal") or "this home may not run the build runner"
@@ -307,7 +339,8 @@ def run(argv: list[str], cwd: str | Path | None = None) -> int:
     started = time.time()
     t0 = time.monotonic()
     try:
-        proc = subprocess.run(command, cwd=str(run_in), env=env)
+        proc = subprocess.run(command, cwd=str(run_in), env=env,
+                              **({"stdout": sys.stderr} if diagnostics else {}))
     except OSError as err:
         return _refuse(f"could not start {command[0]}: {err}",
                        "check [build] wrap in skill-manager-repo.toml" if build.get("wrap") else "")
