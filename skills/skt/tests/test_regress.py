@@ -860,19 +860,22 @@ def test_an_adopted_tree_uses_its_own_home_runner_over_the_session_and_main_home
     # node errored at describe. The ticket worktree's own home must win.
     sys.path.insert(0, str(CLI.parent.parent))
     from skt import regress
-    def runner_in(home: Path) -> Path:
-        path = home / "plugins" / "tla-spec-dev" / "skills" / "test-graph" / "scripts" / "run.py"
+    def runner_in(home: Path, layout="plugins") -> Path:
+        path = home / layout / "tla-spec-dev" / "skills" / "test-graph" / "scripts" / "run.py"
         path.parent.mkdir(parents=True)
         path.write_text("")
         return path
     tree = tmp_path / "ticket"
     own = runner_in(tree / ".skill-manager")
+    linked = runner_in(tree / ".skill-manager", "repos")
     session = runner_in(tmp_path / "session-home")
     main = tmp_path / "main"
     runner_in(main / ".skill-manager")
     monkeypatch.setenv("SKILL_MANAGER_HOME", str(session.parents[5]))
     monkeypatch.delenv("SKT_REGRESS_RUNNER", raising=False)
     monkeypatch.setattr(regress, "_main_worktree", lambda start=".": main)
+    assert regress.find_runner({"worktree": str(tree)}) == linked.resolve()
+    linked.unlink()
     assert regress.find_runner({"worktree": str(tree)}) == own.resolve()
     own.unlink()
     assert regress.find_runner({"worktree": str(tree)}) == session.resolve()

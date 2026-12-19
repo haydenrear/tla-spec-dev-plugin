@@ -156,6 +156,8 @@ final class TicketLifecycleSupport {
         // prevent.
         Path home = homeAbove(scriptsDir);
         if (home != null) {
+            Path wrapper = home.resolve("repos/tla-spec-dev/skills/skt/scripts").resolve(name);
+            if (Files.isRegularFile(wrapper)) return wrapper;
             List<Path> found = new ArrayList<>();
             try (java.util.stream.Stream<Path> walk =
                          Files.walk(home.resolve("plugins"), 4)) {
@@ -186,7 +188,7 @@ final class TicketLifecycleSupport {
         if (above == null) return null;
         // <home>/skills/<unit>/scripts, or <home>/plugins/<plugin>/skills/<unit>/scripts
         Path plugins = above.getParent();
-        if (plugins != null && "plugins".equals(fileName(plugins))) return plugins.getParent();
+        if (plugins != null && List.of("plugins", "repos").contains(fileName(plugins))) return plugins.getParent();
         return above;
     }
 
@@ -218,7 +220,7 @@ final class TicketLifecycleSupport {
         // prevent it. Requiring the grandparent to be `plugins` is what
         // actually distinguishes the two layouts.
         if (skillsDir == null || pluginsDir == null) return List.of();
-        if (!"skills".equals(fileName(skillsDir)) || !"plugins".equals(fileName(pluginsDir))) {
+        if (!"skills".equals(fileName(skillsDir)) || !List.of("plugins", "repos").contains(fileName(pluginsDir))) {
             return List.of();
         }
         List<Path> out = new ArrayList<>();
@@ -334,6 +336,7 @@ final class TicketLifecycleSupport {
     private static List<Path> unitScriptRungs(Path home, String unit) {
         List<Path> rungs = new java.util.ArrayList<>();
         rungs.add(home.resolve("skills").resolve(unit).resolve("scripts"));
+        rungs.add(home.resolve("repos/tla-spec-dev/skills").resolve(unit).resolve("scripts"));
         Path pluginsDir = home.resolve("plugins");
         try (java.util.stream.Stream<Path> plugins = Files.list(pluginsDir)) {
             plugins.filter(Files::isDirectory)

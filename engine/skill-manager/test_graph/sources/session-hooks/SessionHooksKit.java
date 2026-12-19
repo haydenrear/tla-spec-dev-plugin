@@ -93,7 +93,12 @@ final class SessionHooksKit {
 
     /** The tla-spec-dev plugin this checkout's project home holds: the scripts under test. */
     static Path pluginSource() throws IOException {
-        Path plugin = SmEnv.repoRoot().resolve(".skill-manager/plugins").resolve(PLUGIN);
+        Path root = SmEnv.repoRoot();
+        Path plugin = root.resolve("../..").normalize();
+        if (!Files.isRegularFile(plugin.resolve("skill-manager-repo.toml"))) {
+            plugin = root.resolve(".skill-manager/repos").resolve(PLUGIN);
+            if (!Files.isDirectory(plugin)) plugin = root.resolve(".skill-manager/plugins").resolve(PLUGIN);
+        }
         if (!Files.isRegularFile(plugin.resolve("hooks/skt-session-start.sh"))
                 || !Files.isRegularFile(plugin.resolve("skills/skt/src/skt/cli.py"))) {
             throw new IOException("no tla-spec-dev plugin at " + plugin + " — this graph runs the "

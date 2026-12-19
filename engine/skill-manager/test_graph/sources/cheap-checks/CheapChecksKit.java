@@ -48,7 +48,17 @@ final class CheapChecksKit {
 
     /** The checkout's own project home: the fixture source for the timing clauses. */
     static Path projectHome() {
-        return SmEnv.repoRoot().resolve(".skill-manager");
+        String fixture = System.getenv("MRC_TIMING_HOME");
+        if (fixture != null && !fixture.isBlank()) return Path.of(fixture).toAbsolutePath();
+        Path root = SmEnv.repoRoot();
+        Path parent = root.resolve("../..").normalize().resolve(".skill-manager");
+        if (Files.isDirectory(parent.resolve("repos/tla-spec-dev"))) return parent;
+        return root.resolve(".skill-manager");
+    }
+
+    static Path carrier(Path home) {
+        Path repo = home.resolve("repos/tla-spec-dev");
+        return Files.isDirectory(repo) ? repo : home.resolve("plugins/tla-spec-dev");
     }
 
     /** Write the permissive test policy, so unattended installs do not prompt. */

@@ -361,6 +361,7 @@ def find_runner(run: dict, explicit: str | None = None, start: str | Path = ".",
         homes.append(Path(os.environ["SKILL_MANAGER_HOME"]))
     homes += [_main_worktree(start) / ".skill-manager", Path.home() / ".skill-manager"]
     for home in homes:
+        candidates.append(home / "repos" / "tla-spec-dev" / "skills" / "test-graph" / "scripts" / "run.py")
         candidates.append(home / "plugins" / "tla-spec-dev" / "skills" / "test-graph" / "scripts" / "run.py")
         candidates.append(home / "skills" / "test-graph" / "scripts" / "run.py")
     for candidate in candidates:

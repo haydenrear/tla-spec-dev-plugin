@@ -156,6 +156,12 @@ skt moon run ~:build                  # the task of the project you are standing
 skt moon --repo <repo> run cli:build  # from anywhere else
 ```
 
+For the embedded CLI, run `skt engine --version` from the project or ticket.
+This uses the home’s CLI pin to locate `tla-spec-dev`, runs `engine-cli:build`
+through its pinned Moon, then passes the arguments to the resulting JAR.
+The bootstrap CLI stays in place. Java 21 runs the JAR and JBang builds it
+on a cache miss. Compare the `engine-cli:build` entries in each home's run log.
+
 The runner belongs to each home. If a new ticket reports an unprovisioned
 runner, run `skill-manager repo provision <repo> --home <ticket-home>` as
 shown in the refusal. Check `repo show <repo> --json` for the store and

@@ -2,6 +2,8 @@ name: Plugin and CLI release
 on:
   push:
     tags: ['v*']
+  pull_request:
+    branches: [main, 'epic/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,6 +19,9 @@ jobs:
       - uses: jbangdev/setup-jbang@main
       - uses: astral-sh/setup-uv@v6
       - run: npm install -g @moonrepo/cli@2.6.8
+      - run: python3 scripts/release-version.py
+      - run: bash scripts/verify-engine-cache.sh
+      - run: moon run engine-cli:test skt:test wta:test
       - run: bash scripts/package-release.sh
       - uses: actions/upload-artifact@v4
         with:

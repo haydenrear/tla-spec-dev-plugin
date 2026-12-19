@@ -65,9 +65,9 @@ def _real_wta() -> Path | None:
     if env and (Path(env) / "src" / "wta" / "cli.py").is_file():
         return Path(env)
     for parent in Path(__file__).resolve().parents:
-        cand = parent / "wta"
-        if (cand / "src" / "wta" / "cli.py").is_file() and (cand / "catalog" / "cases.yaml").is_file():
-            return cand
+        for cand in (parent / "engine/skill-manager/wta", parent / "wta"):
+            if (cand / "src/wta/cli.py").is_file() and (cand / "catalog/cases.yaml").is_file():
+                return cand
     return None
 
 

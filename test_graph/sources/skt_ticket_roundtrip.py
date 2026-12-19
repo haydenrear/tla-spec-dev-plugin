@@ -100,6 +100,7 @@ def _resolve_giw(workdir: Path) -> tuple[Path, str]:
         # when the clone succeeds. Filed as SI-25-DF-06 and left unrepaired
         # until it actually broke something.
         for candidate in [
+            Path(base) / "repos/tla-spec-dev/skills/git-issue-workflow",
             Path(base) / "skills" / "git-issue-workflow",
             *sorted((Path(base) / "plugins").glob("*/skills/git-issue-workflow")),
         ]:

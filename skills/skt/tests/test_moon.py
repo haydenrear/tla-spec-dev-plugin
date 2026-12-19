@@ -298,3 +298,36 @@ def test_the_cli_hands_everything_after_moon_through(tmp_path, monkeypatch):
     assert cli.main(["moon", "run", "cli:build", "--summary", "detailed", "-f"]) == 0
     assert f.moon_calls()[0]["args"] == ["run", "cli:build", "--summary", "detailed", "-f"]
     assert "moon" in cli.build_parser().format_help()
+
+
+@pytest.mark.parametrize("state", ["missing", "foreign", "failed", "ready"])
+def test_engine_only_runs_an_own_jar_after_a_successful_build(tmp_path, monkeypatch, state):
+    f = Fixture(tmp_path, moon_exit=7 if state == "failed" else 0)
+    monkeypatch.chdir(f.project)
+    monkeypatch.setenv("PATH", str(tmp_path / "bin") + os.pathsep + os.environ["PATH"])
+    root = f.checkout / "engine/skill-manager"
+    jar = root / "dist/skill-manager.jar"
+    jar.parent.mkdir(parents=True)
+    (root / "SkillManager.java").touch()
+    if state == "foreign":
+        outside = tmp_path / "other.jar"
+        outside.touch()
+        jar.symlink_to(outside)
+    elif state != "missing":
+        jar.touch()
+    record = tmp_path / "java-call"
+    executable(tmp_path / "bin/java", f"""#!/bin/sh
+printf '%s\\n' "$SKILL_MANAGER_HOME" "$SKILL_MANAGER_INSTALL_DIR" "$@" > "{record}"
+exit 13
+""")
+    rc = cli.main(["engine", "repo", "env", "two words", "--json"])
+    assert f.moon_calls()[0]["args"] == ["run", "engine-cli:build"]
+    assert "repo env tla-spec-dev" in f.pin_calls.read_text()
+    if state == "ready":
+        assert rc == 13
+        assert record.read_text().splitlines() == [
+            str(f.home), str(root), "--enable-native-access=ALL-UNNAMED", "-jar",
+            str(jar), "repo", "env", "two words", "--json"]
+    else:
+        assert rc == (7 if state == "failed" else moon.REFUSED_EXIT)
+        assert not record.exists()

@@ -118,6 +118,8 @@ final class SmEnv {
         for (java.nio.file.Path home : homes) {
             java.nio.file.Path standalone = home.resolve("skills/skill-manager").resolve(rel);
             if (java.nio.file.Files.exists(standalone)) return standalone;
+            java.nio.file.Path member = home.resolve("repos/tla-spec-dev/skills/skill-manager").resolve(rel);
+            if (java.nio.file.Files.exists(member)) return member;
             java.nio.file.Path plugins = home.resolve("plugins");
             if (!java.nio.file.Files.isDirectory(plugins)) continue;
             try (var entries = java.nio.file.Files.list(plugins)) {

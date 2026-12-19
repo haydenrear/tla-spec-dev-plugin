@@ -53,7 +53,7 @@ public class CloseOutTime {
             } catch (Exception e) {
                 return NodeResult.fail(ID, "setup failed: " + e).assertion("setup_ok", false);
             }
-            Path plugin = a.resolve("plugins/tla-spec-dev");
+            Path plugin = CheapChecksKit.carrier(a);
             boolean setupCloned = cloneA.exitCode() == 0 && cloneB.exitCode() == 0 && Files.isDirectory(plugin);
             long pluginFiles;
             try {

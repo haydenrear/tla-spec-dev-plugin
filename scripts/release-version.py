@@ -28,7 +28,7 @@ def replace(path, pattern):
 
 replace(engine / ".release-please-manifest.json", r'(^\s*"\.":\s*")')
 replace(root / ".claude-plugin/plugin.json", r'(^\s*"version":\s*")')
-for manifest in ("skill-manager-plugin.toml", "skill-manager-repo.toml"):
+for manifest in ("skill-project.toml", "skill-manager-plugin.toml", "skill-manager-repo.toml"):
     replace(root / manifest, r'(^version = ")')
 replace(engine / "src/main/java/dev/skillmanager/cli/SkillManagerCli.java", r'(RELEASE = "skill-manager )')
 replace(engine / "virtual-mcp-gateway/gateway/observability.py", r'(^SERVICE_VERSION = ")')

@@ -8,6 +8,10 @@ tasks:
     command: 'uv run --frozen --group dev python -m pytest -q tests'
     inputs:
       - '/skills/check_member.py'
+      - '/engine/skill-manager/wta/src/**/*'
+      - '/engine/skill-manager/wta/catalog/**/*'
+      - '/engine/skill-manager/wta/pyproject.toml'
+      - '/engine/skill-manager/wta/uv.lock'
       - '**/*'
       - '!.venv/**'
       - '!**/__pycache__/**'

@@ -64,7 +64,8 @@ public class OnboardSkillsInstalled {
             Path skillsDir = Path.of(home).resolve("skills");
             Path manager = skillsDir.resolve("skill-manager");
             Path retired = skillsDir.resolve("skill-dev-skill");
-            Path carrier = Path.of(home).resolve("plugins").resolve("tla-spec-dev");
+            Path repo = Path.of(home).resolve("repos/tla-spec-dev");
+            Path carrier = Files.isDirectory(repo) ? repo : Path.of(home).resolve("plugins/tla-spec-dev");
             Path standaloneSkt = Path.of(home).resolve("plugins").resolve("skt");
             Path installedDir = Path.of(home).resolve("installed");
 

@@ -66,7 +66,7 @@ public class StaleTime {
             } catch (Exception e) {
                 return NodeResult.fail(ID, "setup failed: " + e).assertion("setup_ok", false);
             }
-            Path plugin = home.resolve("plugins").resolve(PLUGIN);
+            Path plugin = CheapChecksKit.carrier(home);
             boolean setupCloned = clone.exitCode() == 0 && Files.isDirectory(plugin);
             boolean setupCleanCheckout = CheapChecksKit.cleanCheckout(plugin);
             long pluginFiles;
