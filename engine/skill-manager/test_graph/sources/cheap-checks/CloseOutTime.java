@@ -15,8 +15,8 @@ import java.nio.file.Path;
  * GOAL-checking-costs-what-changed clause (b), #401: {@code home close-out} under 5 s
  * and under 300 MB RSS on a home holding {@code tla-spec-dev}.
  *
- * <p>Fixture: two {@code home clone}s of this checkout's project home. Closing one into
- * the other is the worktree-to-project shape. This is NOT #401's fixture (another
+ * <p>Fixture: clone a project home, then clone its child. Close the child into
+ * its immediate parent. This is NOT #401's fixture (another
  * repository's 31,756-file, 428 MB home); the plugin here is this repository's own
  * copy, and the file count is in the evidence.
  *
@@ -48,8 +48,8 @@ public class CloseOutTime {
                 root = CheapChecksKit.scratch(ctx, "close-out");
                 a = root.resolve("worktree-home");
                 b = root.resolve("project-home");
-                cloneA = CheapChecksKit.cloneHome(ctx, "clone_a", root, CheapChecksKit.projectHome(), a);
                 cloneB = CheapChecksKit.cloneHome(ctx, "clone_b", root, CheapChecksKit.projectHome(), b);
+                cloneA = CheapChecksKit.cloneHome(ctx, "clone_a", root, b, a);
             } catch (Exception e) {
                 return NodeResult.fail(ID, "setup failed: " + e).assertion("setup_ok", false);
             }
@@ -120,7 +120,7 @@ public class CloseOutTime {
             boolean smallEditFast = smallEditSeconds >= 0 && smallEditSeconds <= median * 1.5 + 1.0;
             boolean timeOk = median < TARGET_SECONDS;
             boolean rssOk = medianRss < TARGET_RSS_MB;
-            String json = "{\"fixture\":\"two home clones of the project home holding tla-spec-dev\","
+            String json = "{\"fixture\":\"a project home holding tla-spec-dev and its immediate child\","
                     + "\"plugin_files\":" + pluginFiles + ",\"seconds\":" + java.util.Arrays.toString(seconds)
                     + ",\"median_seconds\":" + median + ",\"rss_mb\":" + java.util.Arrays.toString(rss)
                     + ",\"median_rss_mb\":" + medianRss + ",\"target_seconds\":" + TARGET_SECONDS

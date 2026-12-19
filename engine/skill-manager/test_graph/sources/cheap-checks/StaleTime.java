@@ -35,8 +35,8 @@ import java.util.TreeSet;
  * not hash) rather than a gap to hide. The recording arm is separate from the timing
  * arms so JFR overhead is not billed to the wall clock.
  *
- * <p>Counted: files under {@code plugins/tla-spec-dev/}, excluding {@code .git/} and
- * the manifests the CLI reads to know what a unit is ({@link #MANIFESTS}): those say
+ * <p>Counted: files in the installed tla-spec-dev checkout, excluding {@code .git/} and
+ * the manifests the CLI reads to know what a unit is ({@link #MANIFESTS} and {@link #REPO_MANIFESTS}): those say
  * what the unit declares, and reading them is not fingerprinting bytes.
  *
  * <p>CONTROL: the same instrument on the same checkout with one tracked file edited
@@ -45,7 +45,10 @@ import java.util.TreeSet;
  */
 public class StaleTime {
     static final String ID = "cheap.stale-time";
-    static final String PLUGIN = "tla-spec-dev";
+    // MonoRepoParser reads the membership declaration and BuildRunner checks
+    // workspace settings. Restrict this classification to exact root paths.
+    static final Set<Path> REPO_MANIFESTS = Set.of(Path.of("skill-manager-repo.toml"),
+            Path.of(".moon/workspace.yml"), Path.of(".moon/workspace.yaml"));
     static final Set<String> MANIFESTS = Set.of("skill-manager.toml", "skill-manager-plugin.toml", "plugin.json", "SKILL.md");
     static final double TARGET_SECONDS = 6.0;
     static final NodeSpec SPEC = NodeSpec.of(ID)
@@ -194,8 +197,9 @@ public class StaleTime {
                         else if (p.startsWith(plugin)) rel = plugin.relativize(p);
                         else continue;
                         if (rel.startsWith(".git")) continue;
-                        if (MANIFESTS.contains(rel.getFileName().toString())) manifests.add(rel.toString());
-                        else counted.add(rel.toString());
+                        if (MANIFESTS.contains(rel.getFileName().toString()) || REPO_MANIFESTS.contains(rel)) {
+                            manifests.add(rel.toString());
+                        } else counted.add(rel.toString());
                     }
                 }
             }

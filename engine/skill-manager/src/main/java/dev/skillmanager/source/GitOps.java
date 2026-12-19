@@ -210,14 +210,14 @@ public final class GitOps {
         if (!Files.exists(dotGit, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             return new UnitGitIdentity(UnitGitState.ABSENT, dir, null, null, null, "no .git");
         }
-        if (!isAvailable()) {
-            return new UnitGitIdentity(UnitGitState.UNVERIFIED, dir, null, null, null, "git is not on PATH");
-        }
         if (Files.isDirectory(dotGit, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             List<String> lost = new java.util.ArrayList<>();
             if (!Files.exists(dotGit.resolve("HEAD"), java.nio.file.LinkOption.NOFOLLOW_LINKS)) lost.add("HEAD");
             if (!Files.exists(dotGit.resolve("config"), java.nio.file.LinkOption.NOFOLLOW_LINKS)) lost.add("config");
             if (!lost.isEmpty()) {
+                if (!isAvailable()) {
+                    return new UnitGitIdentity(UnitGitState.UNVERIFIED, dir, null, null, null, "git is not on PATH");
+                }
                 return new UnitGitIdentity(UnitGitState.DAMAGED, dir, null, null, null,
                         ".git is partial: " + String.join(" and ", lost) + " missing");
             }
@@ -226,6 +226,9 @@ public final class GitOps {
                 "--absolute-git-dir", "--git-common-dir"));
         String[] lines = r.stdout.trim().split("\\R");
         if (r.exit != 0 || lines.length < 3) {
+            if (!isAvailable()) {
+                return new UnitGitIdentity(UnitGitState.UNVERIFIED, dir, null, null, null, "git is not on PATH");
+            }
             String first = r.stdout.trim().isEmpty() ? "rc=" + r.exit : r.stdout.trim().split("\\R")[0];
             return new UnitGitIdentity(UnitGitState.DAMAGED, dir, null, null, null,
                     "git does not accept its .git as a repository (" + first + ")");

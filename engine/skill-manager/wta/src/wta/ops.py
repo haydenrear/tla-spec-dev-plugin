@@ -623,6 +623,13 @@ def _add_locked(args: Any, report: Report, spath: Path, path: Path, hid: str, *,
             write_home_marker(Path(args.home), hid, st.common)
             if shared and str(st.common) not in (read_home_marker(Path(args.home)) or {}).get(hid, []):
                 raise refuse(WtaCase.STEP_FAILED, str(path), "checkout registered but home marker was not saved")
+        # A fresh checkout can leave thousands of entries with timestamps
+        # indistinguishable from the index write. Let Git refresh this new
+        # worktree's stat cache once. A missed optimization is harmless:
+        # later read-only custody checks still ask Git for the full status.
+        if (path / "skill-manager-repo.toml").is_file():
+            git.run(["-c", "core.fsmonitor=false", "status", "--porcelain", "--untracked-files=no",
+                     "--ignore-submodules=all"], cwd=path, env={"GIT_OPTIONAL_LOCKS": "1"})
     return st, head, branch
 
 

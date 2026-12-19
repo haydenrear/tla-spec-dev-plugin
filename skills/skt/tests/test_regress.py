@@ -28,7 +28,14 @@ def skt(repo: Path, *args: str, env: dict | None = None) -> subprocess.Completed
 
 
 @pytest.fixture
-def repo(tmp_path: Path) -> Path:
+def repo(tmp_path: Path, monkeypatch) -> Path:
+    # These bare fixtures have no CLI pin. Never consult an operator home for
+    # the worktree engine, even when the test runner was launched from a home.
+    monkeypatch.setenv("SKT_ROOT_HOME", str(tmp_path / "root-home"))
+    monkeypatch.delenv("SKILL_MANAGER_HOME", raising=False)
+    bundled = CLI.parents[4] / "engine/skill-manager/wta"
+    if (bundled / "src/wta/cli.py").is_file():
+        monkeypatch.setenv("SKT_WTA", str(bundled))
     root = tmp_path / "proj"
     (root / "test_graph").mkdir(parents=True)
     (root / "test_graph" / "keep").write_text("")

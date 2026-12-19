@@ -43,3 +43,51 @@ findings:
   effect: The embedded engine checkout lacked the assumed legacy plugin fixture.
   fix: Accept a prepared isolated timing home and resolve repository checkouts in both timing nodes.
   pinned_by: cheap.stale-time
+- id: R2L-06
+  channel: cheap-checks
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: StaleTime.recordReads
+  effect: The clean checkout instrument counted new repo and runner declarations as two fingerprint reads.
+  fix: Classify only the root membership manifest and Moon workspace declarations with the existing manifest reads.
+  pinned_by: cheap.stale-time
+- id: R2L-07
+  channel: manual-release
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: scripts/package-release.sh
+  effect: System Python on macOS could not load tomllib for the release version check.
+  fix: Select Python 3.11 or newer with uv before loading the release checker.
+  pinned_by: scripts/verify-engine-cache.sh
+- id: R2L-08
+  channel: manual-no-override-regression
+  repo: tla-spec-dev-plugin
+  ticket: MRC-35
+  origin: skills/skt/tests/test_regress.py
+  effect: Bare fixture repositories consulted the operator root and failed when it had no CLI pin.
+  fix: Isolate the test root and select the embedded WTA for these scratch repositories.
+  pinned_by: test_new_makes_a_worktree_on_its_own_branch_outside_the_tree
+- id: R2L-09
+  channel: cheap-checks
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: CloseOutTime
+  effect: Measuring close-out between two siblings exercised a WTA usage refusal.
+  fix: Clone the project then clone the ticket from that project. Keep the clean and dirty controls.
+  pinned_by: cheap.close-out
+- id: R2L-10
+  channel: manual-project-resolve
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: migration of legacy test-graph vendored paths
+  effect: An old project declaration retained three legacy SDK links after changing the carrier layout.
+  fix: Explicitly repair vendored links in the staged home and validate again without repair.
+  pinned_by: skt.moon-ticket
+- id: R2L-11
+  channel: cheap-checks
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: new Git worktree stat cache and repeat availability probes
+  effect: Clean close-out of 38,274 files took 7.75 seconds against a five-second budget.
+  fix: Refresh only a newly created mono-repo worktree's index once. Probe Git availability separately only on identity failure.
+  pinned_by: cheap.close-out
