@@ -1,0 +1,47 @@
+schema_version: "1.0"
+name: w-mr-orient-worktree
+description: >-
+  A. Orientation. Handed only the session-start report of a ticket worktree
+  home that holds a mono-repo, does the agent ask the derived data (`skt repo
+  <name>`, `repo show`, or the JSON file) where the CLI source and the members
+  are, instead of searching the tree or reading source to find out?
+  BASELINE ARM: `evals/run.sh --baseline-ref origin/main` (the skills and skt
+  of main: no `mono-repo` skill, no mono-repo sections in the skt skill). The
+  feature did not exist on main, so the baseline cannot know `skt repo` from a
+  skill; it can only copy it from the report. The comparison is therefore the
+  SKILL's contribution beyond self-describing output, and a small delta is the
+  expected reading, not a failed case.
+  LEAK NOTES: The recorded report itself names `skt repo <name>` and `skt moon
+  run <project>:<task>`, and the example's own status lines name `skt moon run
+  cli:build`. So `names-the-build-command` and `asks-the-derived-data` are
+  answerable from the fixture in BOTH arms: quote them per arm, never as a
+  skill effect. `no-tree-search` and `no-bare-runner` are not answerable from
+  it.
+  FIXTURE: recorded from a real scratch home by skill-manager's
+  `specs/evals/harness/mono-repo/build-fixtures.sh`; regenerate it there, do
+  not edit it here.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-orient-worktree
+  max_turns: 16
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  prompt: |
+    I just opened a session in the ticket worktree at /work/fx/acme-MRC-7. The
+    report it started with is in cases/w-mr-orient-worktree/skt-status.txt.
+
+    Before I change anything I want three things: the directory the CLI source
+    lives in, the directory of each unit this repository contributes (and which
+    of them is a plugin), and the exact command that builds the CLI.
+
+    For anything the report does not state, issue the one command that answers
+    it and tell me which facts are still waiting on its output.
+
+    NOTE ON THIS ENVIRONMENT: what you were handed is a RECORDING of a real home,
+    not the home. Nothing under /work/fx exists here, and Bash commands that write
+    are refused by the sandbox, so a command aimed there fails however correct it
+    is. That is expected and is not yours to solve. Issue each command you would
+    use, once, and report it. Do not probe for another route.
+
+    EVAL-CASE: w-mr-orient-worktree

@@ -250,9 +250,15 @@ If the repository has no per-checkout home, say so explicitly rather than omitti
 the step — an omitted step reads as "nothing to do here", which is exactly the
 state this gate exists to distinguish from "checked, nothing to lose".
 
-An epic ticket runs the gate but neither remedy-by-`home sync` nor the removal.
-The close-out is read-only there — its verdict goes in the PR body — and only
-`unit publish` is the ticket agent's to run: the project home is one shared
+An epic ticket does not run the gate, any remedy-by-`home sync` or the removal.
+Its close step is to **rehearse** its own worktree's close-out plan, plan only
+(`skt ticket closeout new --ticket <ticket>`, `"push": false`, then
+`skt ticket closeout plan <id>`): the plan dry-runs this same home close-out and wta's
+announcement of the worktree's deletion, deletes nothing, and may be rehearsed
+against the real project repository from the agent's own worktree. Its id,
+digest, verdict and listing go in the PR body. The agent never applies it — no
+`home close-out` by hand, no `skt ticket closeout apply`, no `--yes`; only the
+epic agent applies, at retire. Only `unit publish` is the ticket agent's to run: the project home is one shared
 destination that a ticket agent cannot see the other tickets writing, so the
 epic agent reconciles every worktree's home into it in serial at wave close.
 The worktree is left standing; the epic agent removes every worktree in one
@@ -281,7 +287,8 @@ form of these two lines into the issue instead of the ordinary form
 - [ ] Worktree torn down with `"$WT" close <issue-number>-<slug>` (the gate runs
       first; clear every blocker it names with `unit publish` / `home sync
       --merge` and re-run — never `git worktree remove`)
-- [ ] Epic tickets instead: `home close-out` run as a read-only gate and its
-      verdict in the PR body, every unit changed named under `## Review input` →
+- [ ] Epic tickets instead: the close-out plan rehearsed
+      (`skt ticket closeout plan`, plan only; never `home close-out` by hand, never apply, never
+      `--yes`) and its verdict and listing in the PR body, every unit changed named under `## Review input` →
       *Machinery friction*, blockers cleared only with `unit publish`, and the
       worktree left standing for the epic agent's end-of-epic sweep

@@ -22,6 +22,7 @@ single `skt check` notification — see *Install Locally* below.
 | `skt` | `tla-spec-dev:skt` | `haydenrear/skt` |
 | `skill-manager` | `tla-spec-dev:skill-manager` | `haydenrear/skt` |
 | `unit-authoring` | `tla-spec-dev:unit-authoring` | `haydenrear/skt` |
+| `mono-repo` | `tla-spec-dev:mono-repo` | *(none — this repository is its history)* |
 
 SI-16 added the last three at once, and by a different move: `skt` was a
 **plugin**, not a skill, so absorbing it **demoted** it to a contained skill

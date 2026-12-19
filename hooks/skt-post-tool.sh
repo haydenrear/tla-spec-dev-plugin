@@ -26,7 +26,12 @@ set -u
 # harness closes stdin after the payload, so cat normally ends at once; an
 # open stdin gets one second. The drain runs on a duplicate of fd 0 because a
 # background job in a non-interactive shell otherwise reads /dev/null.
+#
+# The head of the payload is kept: it carries the session id the dedup below
+# keys on. `read` is a builtin, so nothing is left holding the pipe.
+INPUT=""
 if [ ! -t 0 ]; then
+  IFS= read -r -t 1 -n 4096 -d '' INPUT 2>/dev/null || true
   exec 3<&0
   cat <&3 >/dev/null 2>&1 &
   drain=$!
@@ -51,23 +56,55 @@ pick_python() {
   return 1
 }
 
+# The home that owns the working directory: the nearest ancestor
+# `.skill-manager` holding its own `bin/cli/skt` (MRC-4, skill-manager#467).
+owning_home_from() {
+  dir="$1"
+  while [ -n "$dir" ]; do
+    if [ -x "$dir/.skill-manager/bin/cli/skt" ]; then
+      printf '%s' "$dir/.skill-manager"; return 0
+    fi
+    [ "$dir" != "/" ] || return 1
+    parent="$(dirname "$dir")"
+    [ "$parent" != "$dir" ] || return 1
+    dir="$parent"
+  done
+  return 1
+}
+
+OWNING_HOME="$(owning_home_from "$PWD")" \
+  || OWNING_HOME="$(owning_home_from "${CLAUDE_PROJECT_DIR:-}")" \
+  || OWNING_HOME=""
+
+# Sets SKT_CMD, an array, so a home under a path with a space in it still runs.
 resolve_skt() {
+  if [ -n "$OWNING_HOME" ]; then
+    SKT_CMD=("$OWNING_HOME/bin/cli/skt"); return 0
+  fi
   if [ -n "${SKILL_MANAGER_HOME:-}" ] && [ -x "$SKILL_MANAGER_HOME/bin/cli/skt" ]; then
-    printf '%s' "$SKILL_MANAGER_HOME/bin/cli/skt"; return 0
+    SKT_CMD=("$SKILL_MANAGER_HOME/bin/cli/skt"); return 0
   fi
   if command -v skt >/dev/null 2>&1; then
-    printf '%s' "skt"; return 0
+    SKT_CMD=(skt); return 0
   fi
   if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -f "$CLAUDE_PLUGIN_ROOT/skills/skt/src/skt/cli.py" ]; then
     py="$(pick_python)" || return 1
-    printf '%s %s' "$py" "$CLAUDE_PLUGIN_ROOT/skills/skt/src/skt/cli.py"; return 0
+    SKT_CMD=("$py" "$CLAUDE_PLUGIN_ROOT/skills/skt/src/skt/cli.py"); return 0
   fi
   return 1
 }
 
-SKT_CMD="$(resolve_skt)" || exit 0
+# The session id is in the hook input; `$CLAUDE_SESSION_ID`, which no agent
+# sets, is the fallback. Reading only the variable keyed every session's dedup
+# on the one word `unknown`.
+SESSION="$(printf '%s' "$INPUT" \
+  | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+[ -n "$SESSION" ] || SESSION="${CLAUDE_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-}}"
+SESSION="$(printf '%s' "${SESSION:-unknown}" | tr -c 'A-Za-z0-9._-' '_')"
 
-NOTES="$($SKT_CMD check --cached --json 2>/dev/null)"
+resolve_skt || exit 0
+
+NOTES="$("${SKT_CMD[@]}" check --cached --json 2>/dev/null)"
 rc=$?
 [ "$rc" -eq 10 ] || exit 0
 
@@ -86,20 +123,29 @@ if [ -z "$HOME_DIR" ]; then
 fi
 CHECKED_AT="$(printf '%s' "$NOTES" | sed -n 's/.*"checked_at": *\([0-9.]*\).*/\1/p' | head -1)"
 if [ -n "$HOME_DIR" ]; then
-  MARKER="$HOME_DIR/logs/skt/.notified-${CLAUDE_SESSION_ID:-unknown}"
+  MARKER="$HOME_DIR/logs/skt/.notified-$SESSION"
 else
-  MARKER="${TMPDIR:-/tmp}/skt-notified-${CLAUDE_SESSION_ID:-unknown}"
+  MARKER="${TMPDIR:-/tmp}/skt-notified-$SESSION"
 fi
-if [ -f "$MARKER" ] && [ "$(cat "$MARKER" 2>/dev/null)" = "$CHECKED_AT" ]; then
-  exit 0
+# The claim is one exclusive create per (session, checked_at), so two copies of
+# this hook run for the same tool call cannot both inject (MRC-4). If the
+# directory cannot be made the hook injects: a repeat costs context, a silent
+# hook costs the notification.
+CLAIM="$MARKER@$CHECKED_AT"
+if mkdir -p "$(dirname "$MARKER")" 2>/dev/null; then
+  if ! ( set -C; : > "$CLAIM" ) 2>/dev/null && [ -e "$CLAIM" ]; then
+    exit 0
+  fi
+  for stale in "$MARKER" "$MARKER"@*; do
+    [ "$stale" = "$CLAIM" ] || rm -f "$stale" 2>/dev/null || true
+  done
 fi
-mkdir -p "$(dirname "$MARKER")" 2>/dev/null && printf '%s' "$CHECKED_AT" > "$MARKER" 2>/dev/null || true
-NOTES="$($SKT_CMD check --cached 2>/dev/null)"
+NOTES="$("${SKT_CMD[@]}" check --cached 2>/dev/null)"
 
 if [ -n "$HOME_DIR" ]; then
   logdir="$HOME_DIR/logs/skt"
   mkdir -p "$logdir" 2>/dev/null && printf '%s post-tool session=%s check-notified\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${CLAUDE_SESSION_ID:-unknown}" \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$SESSION" \
     >> "$logdir/hook.log" 2>/dev/null || true
 fi
 

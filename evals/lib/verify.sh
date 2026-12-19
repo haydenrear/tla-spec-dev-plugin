@@ -770,6 +770,22 @@ LEDGER
   w-skt-which-copy-of-skt-ran)
     verify_from_expect
     ;;
+  # MRC-20. Every mono-repo case is graded on the commands issued. The two
+  # that hand over editable files are ALSO graded on what was left in them:
+  # Edit and Write are not sandboxed, so the workspace is the claim there.
+  # monorepo_state.py reads text and executes nothing the agent wrote.
+  w-mr-*)
+    verify_from_expect
+    case "$case_name" in
+      w-mr-slow-workflow|w-mr-tell-the-next-session)
+        ws="${CLAUDE_PROJECT_DIR:-$PWD}"
+        python3 "$here/checks/monorepo_state.py" "$case_name" "$ws" \
+            "$here/../mono-repo/$case_name/fixture/repo" "$WORK/v" >>"$log" 2>&1 \
+            || say "monorepo_state.py failed for $case_name (see above)"
+        ;;
+    esac
+    ;;
+
   "")
     say "EVAL_CASE unset; nothing verified"
     verdict UNDECIDED-nocase "EVAL_CASE was not set, so no case arm ran and nothing was checked"

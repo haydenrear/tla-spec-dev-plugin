@@ -121,7 +121,13 @@ integration provisioning script until this check is complete.
 Every ticket worktree has its own gitignored `.skill-manager`. A skill edit you
 make in it is in **no git diff**, reaches no PR, and is deleted with the
 directory. Run `home close-out` before the worktree goes, never `home sync` into
-a home you do not own, and never write a real home by hand.
+a home you do not own, and never write a real home by hand. **An epic ticket
+does not run `home close-out` itself:** its close step is to rehearse the
+close-out plan (`skt ticket closeout plan`, which dry-runs the home close-out and
+wta's worktree announcement) and include it in the hand-back. Rehearsing it from
+your own worktree against the real project repository is allowed (plan only);
+never `skt ticket closeout apply` and never `--yes`: only the epic agent applies
+it (`references/epic-ticket.md`).
 `references/skill-homes.md` has the tiers, the scripts, the CLI pin and the exit
 ladder.
 
@@ -144,9 +150,14 @@ not run this sequence. Each step in full, including the INTEGRATION variant, is
 `references/complete.md`.
 
 Moves 1–5 of a PLAIN repo can be handed to `skt agent run closeout --ticket
-<T> --pr <n> --issue <n>`. It does the bookkeeping and rehearses every move,
-then `skt closeout apply <id> --accept <digest>` runs them in this order
-(skt `references/closeout-agent.md`). The moves and their order do not change.
+<T> --pr <n> --issue <n>`. It does the bookkeeping and rehearses every move in
+**two plans**, because a plan that commits never also deletes its worktree (the
+commit moves the tip wta announced). First a plan with `close_worktree: false`
+(moves 1, 2, 3 and 5), then a plan that closes out the worktree (move 4). You
+are the ticket's owner, so you apply each, `skt ticket closeout apply <id>
+--accept <digest>`, **from the main working tree**: apply refuses to run inside
+the worktree it closes out (skt `references/closeout-agent.md`). The moves and
+their order do not change. (An epic ticket only rehearses: see above.)
 
 1. **Close every open spec ticket, then the workflow** with the `tla-spec-dev`
    CLI — each ticket still open in `ticket_plan.yaml` by id, not just the last —

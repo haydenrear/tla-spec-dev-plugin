@@ -80,7 +80,7 @@ error: home bootstrap failed (exit 1); worktree and branch rolled back
 cause: skill-manager: refusing to run against a home you did not name.
          you named:  /repo/wt-3/.skill-manager
          this shim would have edited: /Users/x/.skill-manager
-fix:   skill-manager home shims --root /repo/wt-3/.skill-manager   # ...
+fix:   skill-manager home shims --home /repo/wt-3/.skill-manager   # ...
 log:   /tmp/bootstrap-home-A3Uj8x.log
 --- bootstrap-home.sh said ---
   <the whole output, or its head and tail with the elision counted>
@@ -94,7 +94,7 @@ else — it is the child's text, lifted out so a long log cannot bury it.
 `SKILL_MANAGER_HOME` names a different one, rather than editing the
 other home silently. Upgrading anything changes nothing. Either the pin
 serves a home that is not the one it lives in — regenerate it with
-`skill-manager home shims --root <home>` — or the environment names a
+`skill-manager home shims --home <home>` — or the environment names a
 home this pin does not serve, and the environment is what moves. The
 refusal names both homes; the `fix:` line picks the right one of the two.
 

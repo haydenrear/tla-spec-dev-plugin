@@ -98,9 +98,13 @@ These homes are cloned copy-on-write (APFS `clonefile`), so `du`
 attributes every shared block to every copy and over-reports by roughly
 30x: a home `du` calls 1.1 GB was measured to cost 33.7 MB of real
 space. Reporting that number would tell an operator they are about to
-reclaim thirty times what they will. So the only size this module
-reports is the free-space delta over the whole pass, from
-`os.statvfs` before and after, and no per-worktree size at all.
+reclaim thirty times what they will. So this module never runs `du`.
+It reports the free-space delta over the whole pass, from `os.statvfs`
+before and after, and, per removed worktree, what `skill-manager cache
+report --json` (MRC-11) measured that home to hold of its own: the
+bytes the filesystem says deleting it frees. Where the CLI cannot
+measure that (`measured: false`, or a CLI that predates the command)
+the per-worktree number is absent, never estimated.
 
 (Nothing here is re-exported from `skt/__init__.py`, deliberately: the
 module is `skt.sweep` and its main entry point is `sweep`, so a
@@ -122,6 +126,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import context as ctx_mod
+from . import monorepo
 from . import ticket_integrity as integ
 from .publish import _cli, _cli_env
 
@@ -1058,6 +1063,20 @@ def _render_blockers(payload: dict) -> tuple[str, ...]:
         if remedy:
             line += f"\n    run: {remedy}"
         out.append(line)
+    # MRC-23 (skill-manager #508): a cache tree holding a hand edit is a
+    # blocker of its own (`trees`), not a unit. Rendered the same way, so a
+    # refusal over one names the path and the CLI's remedy, verbatim.
+    for entry in payload.get("trees") or []:
+        if not isinstance(entry, dict):
+            continue
+        line = f"{entry.get('path', '?')} (edited cache tree)"
+        reason = entry.get("reason")
+        if reason:
+            line += f" — {reason}"
+        remedy = entry.get("remedy")
+        if remedy:
+            line += f"\n    run: {remedy}"
+        out.append(line)
     return tuple(out)
 
 
@@ -1126,6 +1145,99 @@ def resolve_gate_cli(destination: Path, *also: Path) -> tuple[Path | None, str]:
         + ", ".join(str(c) for c in candidates)
         + ")"
     )
+
+
+#: The schema id of `skill-manager cache report --json` this reads.
+CACHE_REPORT_SCHEMA = "cache-report/v1"
+
+
+def home_cost(cli: Path, home: Path) -> dict | None:
+    """What `cache report` measured this home to cost. None when it did not say.
+
+    Reads only. The answer is the CLI's `home_totals`: `private_bytes`
+    is what removing the home frees, and is None with `measured` false
+    where the platform has no instrument for it. A CLI that predates
+    `cache report`, a home it will not read, or a deadline all give
+    None: a size nobody measured is not reported as zero.
+    """
+    if not home.is_dir():
+        return None
+    proc = _run(
+        [str(cli), "cache", "report", "--home", str(home), "--json"],
+        timeout=READ_TIMEOUT_SECONDS,
+        env=_cli_env(),
+    )
+    if proc is None or proc.returncode != 0:
+        return None
+    try:
+        doc = json.loads(proc.stdout)
+    except ValueError:
+        return None
+    if not isinstance(doc, dict) or doc.get("schema") != CACHE_REPORT_SCHEMA:
+        return None
+    totals = doc.get("home_totals")
+    if not isinstance(totals, dict):
+        return None
+    instrument = doc.get("instrument") if isinstance(doc.get("instrument"), dict) else {}
+    private = totals.get("private_bytes")
+    return {
+        "private_bytes": private if isinstance(private, int) else None,
+        "apparent_bytes": totals.get("apparent_bytes"),
+        "measured": bool(totals.get("measured")) and isinstance(private, int),
+        "instrument": instrument.get("name"),
+        "reason": instrument.get("reason"),
+    }
+
+
+def release_command(cli: Path | str, home: Path, *, dry_run: bool = False) -> list[str]:
+    """`skill-manager repo release --all --home <home>`: what gives a home's mono-repos back."""
+    argv = [str(cli), "repo", "release", "--all", "--home", str(home)]
+    return argv + ["--dry-run"] if dry_run else argv
+
+
+@dataclass
+class Release:
+    """What releasing a home's mono-repo checkouts did."""
+
+    repos: tuple[str, ...] = ()
+    #: None when the home holds no mono-repo and nothing was run.
+    command: str | None = None
+    exit_code: int | None = None
+    ok: bool = True
+    reason: str = ""
+
+
+def release_repos(cli: Path, home: Path, *, dry_run: bool = False) -> Release:
+    """Give back every mono-repo checkout a home holds, before the home is deleted.
+
+    A child home holds a mono-repo as a git worktree of the PRIMARY clone
+    in its parent. Deleting the home's directory removes that worktree's
+    files and leaves the primary naming a worktree that is gone, with the
+    home's branch still there (skill-manager DEF-MRC12-001). `repo release
+    --all` removes the worktree from the primary (`git worktree remove`,
+    then prune) and drops the records; it never touches the primary.
+
+    Run only after the close-out gate accepted the home: release refuses a
+    checkout holding uncommitted edits or commits its parent lacks, which
+    is the gate's own rule, so a refusal here means the gate was not asked.
+
+    A home that holds no mono-repo runs nothing, so a repository that has
+    none pays nothing for this.
+    """
+    held = tuple(monorepo.names(home))
+    if not held:
+        return Release()
+    argv = release_command(cli, home, dry_run=dry_run)
+    command = " ".join(argv)
+    proc = _run(argv, timeout=GATE_TIMEOUT_SECONDS, env=_cli_env())
+    if proc is None:
+        return Release(repos=held, command=command, ok=False,
+                       reason=f"`{command}` did not finish inside {GATE_TIMEOUT_SECONDS:.0f}s")
+    if proc.returncode != 0:
+        return Release(repos=held, command=command, exit_code=proc.returncode, ok=False,
+                       reason=f"`repo release --all` exited {proc.returncode} for "
+                              f"{', '.join(held)}: {_tail(proc)}".rstrip(": "))
+    return Release(repos=held, command=command, exit_code=0)
 
 
 def close_out(cli: Path, home: Path, destination: Path) -> Verdict:
@@ -1422,6 +1534,13 @@ class Step:
     fix: str = ""
     #: What the integrity recheck found missing BEFORE this pass touched it.
     integrity_kinds: tuple[str, ...] = ()
+    #: `home_cost` of the worktree's home, read just before its removal.
+    home_cost: dict | None = None
+    #: The mono-repos the worktree's home holds, and the release that gives
+    #: their checkouts back before the home goes (planned, or as it ran).
+    mono_repos: tuple[str, ...] = ()
+    release: str | None = None
+    release_exit: int | None = None
 
 
 @dataclass
@@ -1452,6 +1571,15 @@ class SweepResult:
 
     def count(self, action: str) -> int:
         return sum(1 for s in self.steps if s.action == action)
+
+    @property
+    def homes_private_bytes(self) -> int | None:
+        """Measured private bytes of the homes this pass removed; None if none was measured."""
+        measured = [
+            s.home_cost["private_bytes"] for s in self.steps
+            if s.action == "removed" and s.home_cost and s.home_cost["measured"]
+        ]
+        return sum(measured) if measured else None
 
 
 def sweep(
@@ -1486,6 +1614,11 @@ def sweep(
     if result.dry_run:
         for candidate in plan.sweepable:
             status = candidate.status
+            # Read from the home's records: no CLI is started by a dry run.
+            held = tuple(monorepo.names(candidate.worktree.home))
+            release = (
+                " ".join(release_command("skill-manager", candidate.worktree.home)) if held else None
+            )
             result.steps.append(
                 Step(
                     ticket=candidate.worktree.ticket,
@@ -1493,9 +1626,13 @@ def sweep(
                     branch=candidate.worktree.branch,
                     action="planned" if status.clean else "skipped",
                     reasons=status.blockers,
-                    notes=status.warnings + _prunable_note(candidate.worktree),
+                    notes=status.warnings + _prunable_note(candidate.worktree)
+                    + ((f"holds mono-repo {', '.join(held)} — after the gate accepts and before "
+                        f"removal would run: {release}",) if held else ()),
                     fix=_integrity_fix(status),
                     integrity_kinds=_kinds(status),
+                    mono_repos=held,
+                    release=release,
                 )
             )
         return result
@@ -1570,6 +1707,29 @@ def sweep(
             continue
         if not verdict.ran:
             step.notes += (verdict.reason,)
+        # Read while the home still exists; it is the only moment it can be.
+        step.home_cost = home_cost(cli, wt.home)
+        # The gate accepted, so nothing of a mono-repo checkout would be
+        # lost: give each back to the primary clone before the directory
+        # that holds it goes. A refusal stops this removal, never the pass.
+        released = release_repos(cli, wt.home)
+        step.mono_repos = released.repos
+        step.release = released.command
+        step.release_exit = released.exit_code
+        if not released.ok:
+            step.action = "failed"
+            step.reasons = (released.reason,)
+            step.fix = (
+                f"{released.command}   # run it yourself to see why; the worktree was NOT removed"
+            )
+            result.steps.append(step)
+            continue
+        if released.repos:
+            step.notes += (
+                f"released mono-repo {', '.join(released.repos)} from this home "
+                "(skill-manager repo release --all): its git worktree is removed from the "
+                "primary clone, which is untouched",
+            )
         removed = _run(
             ["git", "worktree", "remove", str(wt.path)],
             cwd=plan.root,
@@ -1749,6 +1909,12 @@ def render_sweep(result: SweepResult) -> str:
             lines.append(f"      fix: {step.fix}")
         for note in step.notes:
             lines.append(f"      note: {note}")
+        cost = step.home_cost
+        if step.action == "removed" and cost and cost["measured"]:
+            lines.append(
+                f"      home: held {human_bytes(cost['private_bytes'])} of its own "
+                "(skill-manager cache report)"
+            )
     lines.append("")
     if result.dry_run:
         planned = result.count("planned")
@@ -1786,8 +1952,13 @@ def render_sweep(result: SweepResult) -> str:
         f"free space {human_bytes(result.free_delta)} "
         f"({human_bytes(result.free_before)} -> {human_bytes(result.free_after)} on {plan.root})"
     )
+    if result.homes_private_bytes is not None:
+        lines.append(
+            f"the removed homes held {human_bytes(result.homes_private_bytes)} of their own, "
+            "measured per home by `skill-manager cache report` before its removal"
+        )
     lines.append(
-        "That delta is the only size reported, deliberately: these homes are cloned "
+        "No size here comes from `du`, deliberately: these homes are cloned "
         "copy-on-write, so `du` bills every shared block to every copy and over-reports "
         "by ~30x (a home `du` called 1.1 GB cost 33.7 MB of real space)."
     )
@@ -1881,9 +2052,12 @@ def sweep_json(result: SweepResult) -> dict:
         "free_bytes_before": result.free_before,
         "free_bytes_after": result.free_after,
         "free_bytes_delta": result.free_delta,
+        "homes_private_bytes": result.homes_private_bytes,
         "size_note": (
-            "no per-worktree size is reported: the homes are cloned copy-on-write, so "
-            "`du` over-reports by ~30x. free_bytes_delta is real space."
+            "no size comes from `du`: the homes are cloned copy-on-write, so `du` "
+            "over-reports by ~30x. free_bytes_delta is real space over the whole pass; "
+            "steps[].home is what `skill-manager cache report --json` measured that home "
+            "to hold of its own before it was removed, or null where it was not measured."
         ),
         "steps": [
             {
@@ -1895,6 +2069,11 @@ def sweep_json(result: SweepResult) -> dict:
                 "notes": list(s.notes),
                 "fix": s.fix or None,
                 "missing_before_sweep": list(s.integrity_kinds),
+                "home": s.home_cost,
+                "mono_repos": list(s.mono_repos),
+                "release": (
+                    {"command": s.release, "exit_code": s.release_exit} if s.release else None
+                ),
             }
             for s in result.steps
         ],

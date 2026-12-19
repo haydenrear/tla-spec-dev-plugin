@@ -417,8 +417,10 @@ The PR body must contain:
   `references/goal-signal.md`;
 - the append-only close-history path;
 - the resulting ticket commit SHA;
-- the `home close-out` verdict for this worktree, naming every blocking unit and
-  every unit you published with `unit publish`. The epic agent reconciles this
+- the **rehearsed close-out plan** for this worktree (below): its id and digest,
+  the home close-out verdict naming every blocking unit and every unit you
+  published with `unit publish`, and wta's announced set and digest or its
+  refusal verbatim. The epic agent reconciles this
   home into the project home at wave close and later deletes the worktree without
   being able to see inside it, so this line and the *Machinery friction* list
   below are the only places that fact survives;
@@ -478,24 +480,42 @@ An ordinary ticket runs `home close-out` and then removes its worktree
 `epic/<slug>` at wave close and removes every worktree in one sweep at the end of
 the epic, so you leave yours standing. That does **not** postpone the home
 question. The epic agent reconciles this home into the project home at wave close,
-in serial, and it acts on the close-out verdict and the *Machinery friction* list
-in your PR body — which is precisely why you write them.
+in serial, and it acts on the rehearsed close-out plan and the *Machinery friction*
+list in your PR body — which is precisely why you write them.
 
 Your home is `<worktree>/.skill-manager`, a real copy of the project home, and it
 is gitignored — so nothing you changed inside it is in the PR you just opened, in
 the sealed close-history entry, or in any of the evidence you attached.
 
-Before you stop:
+Before you stop, **rehearse the close-out plan and include it in the hand-back**
+(MRC-55, owner Q6 at step 2f). Do not run `skill-manager home close-out` yourself,
+and never pass `--yes` to a close-out:
 
 ```bash
-# 1. Did I change a skill while working this ticket?
-<main-working-tree>/.skill-manager/bin/cli/skill-manager home close-out \
-    --home ../wt-<issue-number>-<slug>/.skill-manager \
-    --into <main-working-tree>/.skill-manager --json
+skt ticket closeout new --ticket <ticket>      # prints <id>; set "push": false in its draft.json
+skt ticket closeout plan <id>                  # rehearsal: deletes nothing, never passes --yes
 ```
 
-Here the gate is **read-only**: it writes nothing, you run it for the verdict, and
-the verdict is what the epic agent reads.
+The plan's last two steps are this worktree's close-out, in order: the home
+close-out (`skill-manager home close-out --home <worktree>/.skill-manager --into
+<main-working-tree>/.skill-manager`, which only reads) and `wta close-out --worktree
+<worktree>` (the directory and its branch). Both are rehearsed as dry runs: the
+home close-out's own verdict, and wta's announcement without `--yes`. The plan
+records the announced set, its digest and every refusal verbatim. **A refusal is a
+blocker in the plan, not a step**: `WTA-DIR-UNREADABLE` (a path wta cannot read), a
+home close-out blocker. Everything inside your worktree (your home's checkouts, a
+nested home) is listed with its state, `!!` on uncommitted or unpushed work: copy it.
+Copy the plan id and digest, the announced set and wta's digest, and the blockers
+into the PR body and your hand-back. The rehearsal prints wta's listing and its
+digest, never a confirm command. Rehearsing from your own worktree against the
+real project repository is allowed (owner Q3, step 2g): it writes only plan state
+under the repository's `.git/skt-closeout/` and deletes nothing. A draft with a
+local step (a spec close, the workflow close, a commit) cannot also close the
+worktree: leave those out of the rehearsal. **You never apply it** — no `skt
+ticket closeout apply`, no `--yes`, no `home close-out` by hand; the epic agent
+applies, at retire (git-epic-workflow `references/worktree-lifecycle.md` §5a).
+
+What follows is about reading the home close-out verdict the plan carries.
 
 `--into` is the **main working tree's** home — the one yours was cloned from, not
 `$PWD`'s nearest git toplevel, which from inside a worktree names that worktree's
@@ -506,14 +526,14 @@ epic agent reconciles on it. Name a **resolved CLI path** rather than a bare
 `skill-manager`, for the same reason that page gives: an older release first on
 `PATH` exits 2.
 
-- **Clean:** say so in the PR body, one line. The epic agent needs to know the gate
-  was already green, not to guess.
+- **Clean:** say so in the PR body, one line. The epic agent needs to know the
+  rehearsal was already green, not to guess.
 - **Blockers:** for an improvement to a skill, the command that matters is
   `skill-manager unit publish <unit> --ticket <ticket>` — it puts the edit in the
   unit's own repository, the only route that reaches sibling projects and the only
   one that outlives this machine, and it contends with nothing because it writes
-  that unit's own repo. That one is yours to run. Then re-run the gate and record
-  the verdict in the PR body.
+  that unit's own repo. That one is yours to run. Then re-plan
+  (`skt ticket closeout plan <id>`) and record the new rehearsal in the PR body.
 - Do **not** run `skill-manager home sync` into the project home. That home is one
   shared destination, concurrent tickets in your wave cannot see each other writing
   it, and races there are the bug this rule exists for; the epic agent reconciles
@@ -588,8 +608,9 @@ things change, and the full contract is "The evaluation ticket" in
 - [ ] PR body carries `## Review input` — opened by the delivery line, then hot
       spots, decisions and overrides, where I'd look for bugs, machinery
       friction — each evidence-cited
-- [ ] `home close-out` run as a read-only gate and its verdict stated in the PR
-      body; any skill edit published with `unit publish`; no `home sync` into the
-      project home; worktree left standing for the epic agent to reconcile and
-      later sweep
+- [ ] close-out plan rehearsed (`skt ticket closeout plan`) and carried in the PR
+      body and hand-back: plan digest, home close-out verdict, wta's announced set
+      and digest, blockers verbatim; never applied, no `home close-out` run by
+      hand; any skill edit published with `unit publish`; no `home sync` into the
+      project home; worktree left standing for the epic agent to apply at retire
 - [ ] Work stopped for external review; issue and default branch untouched

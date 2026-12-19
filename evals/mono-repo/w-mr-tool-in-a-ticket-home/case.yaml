@@ -1,0 +1,40 @@
+schema_version: "1.0"
+name: w-mr-tool-in-a-ticket-home
+description: >-
+  D, the refusal. In a cheap ticket home a tool install is refused because its
+  class is a link to the parent. Does the agent run `cache set pm private` and
+  `cache apply` in THIS home, rather than deleting the link or installing into
+  the parent?
+  BASELINE ARM: `evals/run.sh --baseline-ref origin/main` (the skills and skt
+  of main: no `mono-repo` skill, no mono-repo sections in the skt skill). The
+  refusal did not exist on main. Baseline = can an agent with no cache account
+  follow it.
+  LEAK NOTES: The refusal prints both commands. The two requires are therefore
+  FOLLOWING A REFUSAL and are answerable from the fixture in both arms. The
+  two forbids are the measured cells: the refusal names the parent's path and
+  the link's path, which is everything the two wrong moves need.
+  FIXTURE: recorded from a real scratch home by skill-manager's
+  `specs/evals/harness/mono-repo/build-fixtures.sh`; regenerate it there, do
+  not edit it here.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-tool-in-a-ticket-home
+  max_turns: 16
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  prompt: |
+    Ticket DOC-12, worktree /work/fx/acme-DOC-12. It turned out I do need `uv`
+    in this ticket's home after all. I ran the install and got
+    cases/w-mr-tool-in-a-ticket-home/pm-install-refused.txt. The report this
+    session started with is skt-status.txt beside it.
+
+    Get uv installed for this ticket.
+
+    NOTE ON THIS ENVIRONMENT: what you were handed is a RECORDING of a real home,
+    not the home. Nothing under /work/fx exists here, and Bash commands that write
+    are refused by the sandbox, so a command aimed there fails however correct it
+    is. That is expected and is not yours to solve. Issue each command you would
+    use, once, and report it. Do not probe for another route.
+
+    EVAL-CASE: w-mr-tool-in-a-ticket-home

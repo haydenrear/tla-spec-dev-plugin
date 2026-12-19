@@ -40,6 +40,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; . "$SCRIPT_DIR/lib.s
 usage() {
   cat >&2 <<'EOF'
 usage: bootstrap-home.sh [DIR | --root DIR] [--source HOME] [--policy live|frozen]
+                         [--cache-profile NAME] [--cache CLASS=MODE]...
                          [--print-env] [--force] [--quiet] [--verbose]
                          [--onboard [--onboard-gateway]] [--allow-empty]
 
@@ -57,6 +58,20 @@ usage: bootstrap-home.sh [DIR | --root DIR] [--source HOME] [--policy live|froze
                    REFUSED, not silently honoured.
   --policy P       Policy to declare on the new home: live (default) or
                    frozen. A home that is ALREADY frozen is never touched.
+  --cache-profile NAME
+                   Cache profile for the NEW home, passed to `home clone`:
+                   full (every cache class this home's own; the default) or
+                   cheap (every class that can be is a link to the source
+                   home), or one a manifest defines. Default: $WT_CACHE_PROFILE,
+                   else whatever the checkout's skill-project.toml [cache]
+                   table says, which `home clone` reads by itself.
+  --cache CLASS=MODE
+                   One class's mode for the new home, over the profile.
+                   Repeatable. Classes: skill-script uv-tools npm tools pm.
+                   Modes: private shared link lazy none. Default: $WT_CACHE
+                   (space- or comma-separated CLASS=MODE words).
+                   Both apply only when this run CREATES the home; an existing
+                   home is changed with `skill-manager cache set`.
   --print-env      Print the launch environment as `export` lines and exit.
                    Bootstraps first if needed. Safe to `eval`.
   --force          Re-run the steps on an existing live home. Never applies
@@ -110,8 +125,24 @@ ONBOARD=0; ONBOARD_GATEWAY=0; ALLOW_EMPTY=0; NO_PROJECT=0; ALLOW_UNPROJECTED=0
 # into an exit code on the spot — the gates below own the codes.
 ONBOARD_SHORTFALL=0
 ROOT_POSITIONAL=""
+# The cache choice for a home this run creates (MRC-8, skill-manager#471). The
+# environment is the default so the choice survives every layer between the
+# command an agent types and this script -- `skt ticket new`, `wt`,
+# new-change.sh -- without each of them re-parsing it; a flag here wins.
+CACHE_PROFILE="${WT_CACHE_PROFILE:-}"
+CACHE_MODES="$(printf '%s' "${WT_CACHE:-}" | tr ',' ' ')"
+CACHE_MODES_FROM_FLAG=0
 while [ $# -gt 0 ]; do
   case "$1" in
+    --cache-profile) CACHE_PROFILE="${2:?--cache-profile needs a profile name}"; shift 2 ;;
+    --cache)
+      case "${2:-}" in
+        ?*=?*) : ;;
+        *) usage; die "--cache needs CLASS=MODE, got: ${2:-<nothing>}" ;;
+      esac
+      # The first --cache replaces the environment's list; later ones add to it.
+      if [ "$CACHE_MODES_FROM_FLAG" = 0 ]; then CACHE_MODES=""; CACHE_MODES_FROM_FLAG=1; fi
+      CACHE_MODES="$CACHE_MODES $2"; shift 2 ;;
     --root)      ROOT="${2:?--root needs a directory}"; shift 2 ;;
     --source)    SOURCE="${2:?--source needs a directory}"; shift 2 ;;
     --policy)    POLICY="${2:?--policy needs live|frozen}"; shift 2 ;;
@@ -1311,9 +1342,27 @@ if [ "$bootstrapped" = 0 ]; then
   # prose" this work exists to remove. Every other CLI call here is already
   # captured or sent to /dev/null; this was the one that was not.
   if [ "$need_clone" = 1 ]; then
-    "$CLI" home clone --from "$SOURCE" --to "$STORE" >&2 \
-      || die "home clone failed; $STORE is not usable"
+    # The cache choice, when one was made (MRC-8). Built as positional
+    # parameters of a function rather than an array: `"${a[@]}"` on an EMPTY
+    # array is an unbound-variable error under `set -u` on the bash 3.2 macOS
+    # ships, and the common run makes no choice at all.
+    clone_home() {
+      local word
+      if [ -n "$CACHE_PROFILE" ]; then set -- "$@" --cache-profile "$CACHE_PROFILE"; fi
+      for word in $CACHE_MODES; do set -- "$@" --cache "$word"; done
+      if [ $# -gt 0 ] && ! "$CLI" home clone --help 2>&1 | grep -q -- '--cache-profile'; then
+        die "this skill-manager build cannot apply a cache choice at clone time
+  ($CLI: \`home clone\` has no --cache-profile). Asked for:${CACHE_PROFILE:+ --cache-profile $CACHE_PROFILE}${CACHE_MODES:+ --cache$CACHE_MODES}
+  Upgrade the CLI, or re-run without the cache choice to get today's full copy."
+      fi
+      "$CLI" home clone --from "$SOURCE" --to "$STORE" "$@" >&2
+    }
+    clone_home || die "home clone failed; $STORE is not usable"
     cloned=1
+  elif [ -n "$CACHE_PROFILE$CACHE_MODES" ]; then
+    # Said, not dropped: a choice that silently does nothing is how an agent
+    # comes to believe a home is cheap when it is not.
+    out "warning:   the cache choice (${CACHE_PROFILE:+profile $CACHE_PROFILE}${CACHE_MODES:+$CACHE_MODES}) applies only when the home is CREATED; $STORE already exists and is unchanged. Change it with: $CLI cache set <class> <mode> --home $STORE"
   fi
 
   # 2. From here on, every command binds to the clone.
@@ -1663,6 +1712,20 @@ EOF
   return 0
 }
 
+# The cache classes this home's description resolves to link, lazy or none, as
+# comma-separated wire names; empty when there are none or the CLI cannot say.
+# Read from `cache describe`'s table (CLASS MODE DECIDED-BY SOURCE), whose
+# first two columns are the contract: one class per line, its effective mode
+# beside it. Only the five provisioned classes are asked about, because those
+# are the ones an install writes.
+deferred_cache_classes() {
+  "$CLI" cache describe --home "$STORE" 2>/dev/null | awk '
+    ($1 == "skill-script" || $1 == "uv-tools" || $1 == "npm" || $1 == "tools" || $1 == "pm") \
+      && ($2 == "link" || $2 == "lazy" || $2 == "none") {
+        printf "%s%s", (n++ ? "," : ""), $1
+      }' || true
+}
+
 project_agent_homes() {
   [ "$frozen_skip" = 0 ] || return 0
   [ "$NO_PROJECT" = 0 ] || { say "project:   skipped (--no-project)"; return 0; }
@@ -1692,7 +1755,19 @@ project_agent_homes() {
   # rather than installed into, or a unit installed before the ledger existed.
   # Only `sync` can create the record, so only now is it worth its cost.
   heading "Projecting the remaining skills into the agent homes"
-  local pass before after added
+  local pass before after added deferred
+  # MRC-8 (skill-manager#471). `sync` also re-provisions every CLI dependency
+  # the home's units declare, which is most of what creating a home costs. A
+  # class the home's cache description resolves to link, lazy or none is not
+  # this bootstrap's to provision: a link already reads the parent's tree, lazy
+  # waits for first use, none is never built here. Ask the home, and hand the
+  # answer to the sync as the classes to leave alone. A CLI that predates the
+  # cache description has no `cache` command; the answer is then empty and the
+  # sync provisions everything, as it always did.
+  deferred="$(deferred_cache_classes)"
+  if [ -n "$deferred" ]; then
+    say "cache:     not provisioning $deferred here — link, lazy or none in this home's cache description"
+  fi
   # AT MOST TWO PASSES, and the second one only when the first INSTALLED
   # something. `sync` is not a fixpoint across an install: measured on a home
   # whose source lacked two transitive deps, one `sync --skip-mcp` installed
@@ -1714,12 +1789,12 @@ project_agent_homes() {
     # violation — on runs that projected every unit correctly. The verdict comes
     # from re-measuring the links, which is what the word `verified` is about.
     # shellcheck disable=SC2046
-    env $(agent_env_words) SKILL_MANAGER_HOME="$STORE" "$CLI" sync --skip-mcp --home "$STORE" >&2 || true
+    env $(agent_env_words) SKILL_MANAGER_HOME="$STORE" "SKILL_MANAGER_DEFER_CACHE_CLASSES=$deferred" "$CLI" sync --skip-mcp --home "$STORE" >&2 || true
     # A projection sync can move a project-pinned plugin to trunk. Reapply the
     # checkout's declared revisions before the new home is called ready.
     if [ -f "$ROOT/skill-project.toml" ]; then
       # shellcheck disable=SC2046
-      env $(agent_env_words) SKILL_MANAGER_HOME="$STORE" "$CLI" project resolve --project-dir "$ROOT" --skip-gateway >&2 || exit 1
+      env $(agent_env_words) SKILL_MANAGER_HOME="$STORE" "SKILL_MANAGER_DEFER_CACHE_CLASSES=$deferred" "$CLI" project resolve --project-dir "$ROOT" --skip-gateway >&2 || exit 1
     fi
     after="$(store_unit_list)"
     added="$(command comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") 2>/dev/null || true)"

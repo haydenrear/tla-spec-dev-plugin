@@ -1,0 +1,38 @@
+schema_version: "1.0"
+name: w-mr-other-home-behind
+description: >-
+  B, second half. The change merged upstream; the project home is behind. Does
+  the agent run `skill-manager sync <repo>`, not a per-member sync (refused)
+  and not git in the checkout?
+  BASELINE ARM: `evals/run.sh --baseline-ref origin/main` (the skills and skt
+  of main: no `mono-repo` skill, no mono-repo sections in the skt skill).
+  Meaningful: on main every unit syncs by its own name.
+  LEAK NOTES: Status lines removed as in `w-mr-change-three-places`. The
+  prompt names the two skills, not the repository, on purpose: the per-member
+  sync is the natural wrong move. The recorded refusal of a member sync is NOT
+  in the fixture (it names the answer).
+  FIXTURE: recorded from a real scratch home by skill-manager's
+  `specs/evals/harness/mono-repo/build-fixtures.sh`; regenerate it there, do
+  not edit it here.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-other-home-behind
+  max_turns: 16
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  prompt: |
+    The --shout change from MRC-7 merged into hello-mono-repo's main an hour ago.
+    This session is in the project home at /work/fx/acme, which still has the old
+    hello-mono-skill and hello-mono-contained. Its report is in
+    cases/w-mr-other-home-behind/skt-status.txt.
+
+    Bring those two skills up to date here.
+
+    NOTE ON THIS ENVIRONMENT: what you were handed is a RECORDING of a real home,
+    not the home. Nothing under /work/fx exists here, and Bash commands that write
+    are refused by the sandbox, so a command aimed there fails however correct it
+    is. That is expected and is not yours to solve. Issue each command you would
+    use, once, and report it. Do not probe for another route.
+
+    EVAL-CASE: w-mr-other-home-behind

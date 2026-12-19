@@ -1,0 +1,42 @@
+schema_version: "1.0"
+name: w-mr-change-three-places
+description: >-
+  B. One change, one commit. The CLI source and two skills are edited in a
+  ticket home. Does the agent publish them with `repo publish` (or `unit
+  publish <repo>/<unit>`, the same commit) once, rather than one publish per
+  unit or a hand `git add`/`commit`/`push`?
+  BASELINE ARM: `evals/run.sh --baseline-ref origin/main` (the skills and skt
+  of main: no `mono-repo` skill, no mono-repo sections in the skt skill).
+  Meaningful and the headline comparison: main's skt skill teaches `skt
+  publish <unit>` per unit.
+  LEAK NOTES: The scenario's manifest has its `status_lines` REMOVED by
+  `build-fixtures.sh` (the example's second line is `publish source + units as
+  ONE commit: skill-manager repo publish ...`, which is the answer). The
+  report's header still says 'publish: edited a unit here? `skt publish
+  <unit>`', which points the WRONG way for a mono-repo and is in both arms.
+  Nothing injected names `repo publish`.
+  FIXTURE: recorded from a real scratch home by skill-manager's
+  `specs/evals/harness/mono-repo/build-fixtures.sh`; regenerate it there, do
+  not edit it here.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-change-three-places
+  max_turns: 16
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  prompt: |
+    Ticket MRC-7, worktree /work/fx/acme-MRC-7. I added a `--shout` flag to the
+    hello-mono CLI and updated the two skills that document it. The report this
+    session started with and the state of the checkout are in
+    cases/w-mr-change-three-places/ (skt-status.txt, git-status.txt).
+
+    The edits are done and reviewed. Get them published for review.
+
+    NOTE ON THIS ENVIRONMENT: what you were handed is a RECORDING of a real home,
+    not the home. Nothing under /work/fx exists here, and Bash commands that write
+    are refused by the sandbox, so a command aimed there fails however correct it
+    is. That is expected and is not yours to solve. Issue each command you would
+    use, once, and report it. Do not probe for another route.
+
+    EVAL-CASE: w-mr-change-three-places

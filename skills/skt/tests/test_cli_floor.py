@@ -353,8 +353,12 @@ def test_the_session_start_hook_exits_zero_while_the_floor_is_firing(tmp_path):
     (home / "bin" / "cli").mkdir(parents=True)
     (home / "bin" / "cli" / "skt").symlink_to(skt)
 
+    # cwd is the temp directory: the hook runs the skt of the home that owns
+    # the working directory (MRC-4), and this checkout may itself sit inside a
+    # home whose real skt would then answer instead of the stand-in.
     proc = subprocess.run(
         ["bash", str(hook)], capture_output=True, text=True, timeout=60,
+        cwd=tmp_path,
         env={"PATH": f"{fake_bin}:/usr/bin:/bin", "SKILL_MANAGER_HOME": str(home),
              "HOME": str(tmp_path)},
     )

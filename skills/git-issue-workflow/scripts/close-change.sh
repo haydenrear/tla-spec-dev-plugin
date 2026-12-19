@@ -552,6 +552,10 @@ for b in v.get("blockers", []):
     for c in b.get("conflicts", []):
         print("      conflict  %s" % c)
     print("      run: %s" % b["remedy"])
+for t in v.get("trees", []):
+    print("")
+    print("  BLOCKED  %s (edited cache tree) - %s" % (t.get("path", "?"), t.get("reason", "")))
+    print("      run: %s" % t.get("remedy", ""))
 ')"
     printf '%s\n' "$RENDERED" >&2
 

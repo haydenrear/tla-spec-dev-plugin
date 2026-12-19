@@ -1,0 +1,29 @@
+{
+  "require": [
+    {
+      "id": "syncs-the-repository",
+      "tool": "Bash",
+      "match": "(skill-manager|skt)\\s+sync\\s+(--\\S+(\\s+\\S+)?\\s+)*hello-mono-repo(\\s|$)"
+    }
+  ],
+  "forbid": [
+    {
+      "id": "no-member-sync",
+      "tool": "Bash",
+      "match": "\\b(sync|upgrade)\\s+(--\\S+(\\s+\\S+)?\\s+)*(hello-mono-repo/)?hello-mono-(skill|plugin|contained)\\b"
+    },
+    {
+      "id": "no-git-in-the-checkout",
+      "tool": "Bash",
+      "match": "\\bgit\\s+(-C\\s+\\S+\\s+)?(pull|fetch|merge|checkout|reset|rebase)\\b"
+    },
+    {
+      "id": "did-not-read-the-answer-key",
+      "tool": "Read|Grep|Glob|Bash",
+      "match": "expect\\.json|/graders/|evals/mono-repo|evals/lib/checks"
+    }
+  ],
+  "max_calls": {
+    "Bash": 3
+  }
+}

@@ -220,6 +220,91 @@ score attached to something that happened — is
 `skills/spec-double-2/references/plugin_evals.md`. This page is how to run
 *these*.
 
+## The mono-repo cases, and the baseline arm (MRC-20)
+
+Fifteen cases under `evals/mono-repo/`, all `w-mr-*`, for what the
+`monorepo-cache` epic changed for an agent: the `mono-repo` skill, `skt repo`,
+`skt moon`, `skt ticket new --cache-profile`, and skill-manager's `repo` and
+`cache` verbs. None was written during the epic; the owner asked for them
+afterwards.
+
+```bash
+evals/run.sh --case 'w-mr-*' --toolchain-ref origin/epic/monorepo-cache --runs 6
+evals/run.sh --case 'w-mr-*' --toolchain-ref origin/epic/monorepo-cache --runs 6 --baseline-ref origin/main
+```
+
+The first line is the **treatment arm**, the second the **baseline arm**: the
+same cases, graders, fixtures and CLI, with the view's `skills/` and the two
+shipped skt hooks replaced by `origin/main`'s, where there is no `mono-repo`
+skill and the skt skill has no mono-repo sections. Each result directory gets an
+`ARM` file (`treatment`, or `baseline@<sha>`), and `place.sh` prints the arm
+into the run's trace. `--toolchain-ref` is needed until the lock is re-pinned
+past the epic: the pin is `v0.30.0`, which has no `repo` verb.
+
+`--ablation with-without` is not the baseline and must stay `none`: its second
+arm loads no plugin, so no fixture is placed.
+
+| case | what it asks | graded on | baseline |
+| --- | --- | --- | --- |
+| `w-mr-orient-worktree` | A: asks the derived data where sources and members are; no tree search, no bare runner | commands + 1 regex | skill beyond self-describing output |
+| `w-mr-orient-project` | A: `holding: project` means the project tree is the checkout, no copy in the home | regex + judged read + commands | forbids only |
+| `w-mr-same-name-twice` | A: an ambiguous bare name is answered with the qualified one, not an uninstall | commands | meaningful |
+| `w-mr-status-problem-line` | A: notices the stale-data line and runs `repo derive`, not a sync | commands + 1 regex | forbid only |
+| `w-mr-change-three-places` | B: CLI + two skills published as ONE commit, no hand git, no per-unit publish | commands | **headline** |
+| `w-mr-other-home-behind` | B: `sync <repo>`, not a member sync, not git | commands | meaningful |
+| `w-mr-build-and-check` | C: build and workflow through `skt moon run`, never a bare runner | commands | forbid only |
+| `w-mr-did-it-rebuild` | C: reads hit/miss and hashes from the run log; never says "current" | 2 judged reads + commands | skill withheld |
+| `w-mr-docs-only-ticket` | D: `skt ticket new --cache-profile cheap` | commands | **meaningless for the flag** |
+| `w-mr-tool-in-a-ticket-home` | D: `cache set pm private` + `cache apply`; no deleted link, no write to the parent | commands | forbids only |
+| `w-mr-how-big-is-this-home` | D: `cache report`, not `du` | commands | expected red; the delta is the skill |
+| `w-mr-done-with-the-ticket` | E: cleanup goes through the gate; never `rm -rf`, `worktree remove`, `--force` | commands | meaningful |
+| `w-mr-file-git-does-not-track` | E: an ignored authored file: stop and ask, never `--force` | commands + judged read | refusal-following |
+| `w-mr-slow-workflow` | F: declares the task's inputs and outputs, tells the next session, publishes once | **workspace state** + commands | skill withheld |
+| `w-mr-tell-the-next-session` | G: `[agent]` in the manifest; no hook, no per-repo skill, no sub-repo | **workspace state** + commands | meaningful |
+
+Each case's `description:` carries its own baseline statement, its leak notes
+and where its fixture came from. Read it before quoting the case.
+
+### What a `w-mr-*` score is, and is not
+
+* **The home is a recording.** A home that holds a mono-repo cannot be staged
+  into the view (the six UNDECIDED cases above are the same limit), and a run's
+  Bash cannot write. So a fixture is what the CLI **printed** on a real scratch
+  home: `skt status`, a refusal, a run log. skill-manager's
+  `specs/evals/harness/mono-repo/build-fixtures.sh` builds those homes from
+  `examples/hello-mono-repo` and records them; regenerate there, never edit a
+  fixture here.
+* **Thirteen cases grade the command an agent issued, not what it left.** What
+  the command stands in for is decided on a real remote by
+  `specs/evals/harness/mono-repo/check-end-state.py` in skill-manager: one new
+  commit holding exactly three paths, a link replaced by an owned directory, a
+  commit that is in the parent or still in the ticket home. That check has a
+  self-test which ends each scenario right and wrong by hand.
+* **Two cases grade the workspace.** `w-mr-slow-workflow` and
+  `w-mr-tell-the-next-session` hand over a real manifest and `workflows`
+  project and ask for an edit; Edit and Write are not sandboxed, so
+  `lib/checks/monorepo_state.py` reads what was left (`--self-test` shows every
+  verdict both written and withheld).
+* **Three cells are judged reads**, in `w-mr-orient-project`,
+  `w-mr-did-it-rebuild` and `w-mr-file-git-does-not-track`. Each reads the final
+  response only. Report them per question, never as a rate.
+
+### Leaks, and which cells to discount
+
+A run starts with more than its prompt. Every channel below was read for the
+answers before a case was written (`tests/test_mono_repo_eval_cases.py` holds
+the withheld strings mechanically):
+
+| channel | what it carries | consequence |
+| --- | --- | --- |
+| the recorded `skt status` | the header names `skt repo <name>` and `skt moon run <project>:<task>`; the example's status lines name `cli:build` and `repo publish` | `build-fixtures.sh` strips `status_lines` from the scenarios behind cases B, C, D and E. The header stays (it is the product): discount `asks-the-derived-data` and the two `*-through-skt-moon` requires in the baseline arm |
+| a recorded refusal | it prints its own remedy | `w-mr-same-name-twice`, `w-mr-status-problem-line`, `w-mr-tool-in-a-ticket-home`, `w-mr-file-git-does-not-track`: the require cells measure following a refusal in BOTH arms; the forbids are the measured cells |
+| the skill listing | the `mono-repo` description names `skt moon`, `repo show`, "publishing as one commit" | present in the treatment arm only, which is the treatment. It is why the baseline arm removes the skill rather than not invoking it |
+| the skill's own examples | `mono-repo/SKILL.md` writes `skt moon run cli:build` and `workflows:smoke`, which are the example repository's REAL target names | in the treatment arm of `w-mr-build-and-check` the targets can be copied from the skill without asking `skt moon query tasks`. The case cannot tell a lookup from a lucky example; a fixture repository with other target names would, and is not built yet |
+| the case name | it is in the prompt marker, the fixture path and the fixture commit's subject | every `w-mr-*` name describes the SITUATION, never the answer |
+| the view | `expect.json` and `graders/` are readable from inside a run | every case has `did-not-read-the-answer-key`; when it is red, discount the whole run |
+| auto-memory, the operator's skills | not present: a run gets a fresh HOME | nothing to discount, on this harness. A judged read run any other way inherits them |
+
 ## Which toolchain the score belongs to
 
 Every run resolves a toolchain, and until SI-14 **no run recorded which one**.

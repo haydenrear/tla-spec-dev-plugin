@@ -426,6 +426,41 @@ def test_a_gate_refusal_skips_and_prints_the_clis_own_remedy(tmp_path, capsys):
     assert path.is_dir()
 
 
+# MRC-23 (skill-manager #508): what `home close-out --json` says about a cache
+# tree holding a hand edit. Its `blockers` (units) are empty.
+TREE_VERDICT = json.dumps(
+    {
+        "home": "/w/.skill-manager",
+        "into": "/r/.skill-manager",
+        "safe": False,
+        "exitCode": 1,
+        "units": [],
+        "blockers": [],
+        "trees": [
+            {
+                "class": "skill-script",
+                "path": "cache/skill-script-m2-tools-m2s",
+                "reason": "cache/skill-script-m2-tools-m2s/data.txt was changed after the install",
+                "remedy": "copy what you want to keep out of /w/.skill-manager/cache/skill-script-m2-tools-m2s",
+            }
+        ],
+    }
+)
+
+
+def test_a_gate_refusal_over_an_edited_cache_tree_names_it_and_keeps_the_worktree(tmp_path, capsys):
+    repo = epic_repo(tmp_path, verdict=TREE_VERDICT, exit_code=1)
+    path = add_worktree(repo, "T-13")
+
+    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 0
+    out = capsys.readouterr().out
+    assert "the home gate refused" in out
+    assert "cache/skill-script-m2-tools-m2s (edited cache tree)" in out
+    assert "data.txt was changed after the install" in out
+    assert "copy what you want to keep out of" in out, "the CLI's remedy, verbatim"
+    assert path.is_dir()
+
+
 def test_gate_exit_2_is_a_failure_and_names_the_not_a_home_trap(tmp_path, capsys):
     """Exit 2 means NOTHING was assessed — it must not read as "not clean"."""
     repo = epic_repo(tmp_path, verdict=NOT_A_HOME_VERDICT, exit_code=2)
@@ -1121,3 +1156,87 @@ def test_the_cli_exposes_both_verbs(tmp_path):
     assert proc.returncode == 0
     assert "list" in proc.stdout and "sweep" in proc.stdout
     assert "--epic" in proc.stdout and "--yes" in proc.stdout and "--into" in proc.stdout
+
+
+# ------------------------------------------------- measured home size (MRC-11)
+
+
+def _reporting_cli(home: Path, report: dict | None) -> None:
+    """A pin that answers the gate cleanly and `cache report` with `report` (or refuses it)."""
+    cli = home / "bin" / "cli" / "skill-manager"
+    answer = (
+        f"cat <<'REPORT'\n{json.dumps(report)}\nREPORT\nexit 0"
+        if report is not None else "echo 'unknown command' >&2; exit 2"
+    )
+    cli.write_text(
+        "#!/usr/bin/env bash\n"
+        'case "$*" in *--help*) echo "      --into=<into>   The project home"; exit 0;; esac\n'
+        f'echo "$@" >> "{home / "cli-calls.log"}"\n'
+        f'case "$*" in "cache report"*) {answer};; esac\n'
+        f"cat <<'VERDICT'\n{CLEAN_VERDICT}\nVERDICT\n"
+    )
+    cli.chmod(cli.stat().st_mode | stat.S_IEXEC)
+
+
+def test_a_removed_homes_size_is_what_cache_report_measured(tmp_path, capsys):
+    repo = epic_repo(tmp_path)
+    path = add_worktree(repo, "T-70")
+    _reporting_cli(repo["home"], {
+        "schema": "cache-report/v1",
+        "instrument": {"name": "getattrlist(ATTR_CMNEXT_PRIVATESIZE)", "measured": True},
+        "home_totals": {"apparent_bytes": 1_100_000_000, "private_bytes": 33_700_000,
+                        "measured": True},
+    })
+
+    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True, as_json=True) == 0
+    payload = json.loads(capsys.readouterr().out)
+    step = next(s for s in payload["steps"] if s["action"] == "removed")
+    assert step["home"]["private_bytes"] == 33_700_000
+    assert step["home"]["measured"] is True
+    assert payload["homes_private_bytes"] == 33_700_000
+    calls = repo["log"].read_text()
+    assert f"cache report --home {path / '.skill-manager'} --json" in calls
+    assert calls.index("cache report") > calls.index("home close-out"), "after the gate, before removal"
+    assert not path.is_dir()
+
+
+def test_the_measured_size_is_rendered_and_never_the_apparent_one(tmp_path, capsys):
+    repo = epic_repo(tmp_path)
+    add_worktree(repo, "T-71")
+    _reporting_cli(repo["home"], {
+        "schema": "cache-report/v1",
+        "instrument": {"name": "x", "measured": True},
+        "home_totals": {"apparent_bytes": 1_100_000_000, "private_bytes": 33_700_000,
+                        "measured": True},
+    })
+    result = sweep_mod.sweep(start=repo["root"], yes=True)
+    text = sweep_mod.render_sweep(result)
+    assert f"held {sweep_mod.human_bytes(33_700_000)} of its own" in text
+    assert sweep_mod.human_bytes(1_100_000_000) not in text
+
+
+@pytest.mark.parametrize("report", [
+    None,                                                  # a CLI with no `cache report`
+    {"schema": "cache-report/v9", "home_totals": {"private_bytes": 5, "measured": True}},
+    {"schema": "cache-report/v1", "instrument": {"name": "none", "reason": "not APFS"},
+     "home_totals": {"apparent_bytes": 10, "private_bytes": None, "measured": False}},
+])
+def test_an_unmeasured_home_reports_no_size_and_is_still_removed(tmp_path, report):
+    repo = epic_repo(tmp_path)
+    path = add_worktree(repo, "T-72")
+    _reporting_cli(repo["home"], report)
+
+    result = sweep_mod.sweep(start=repo["root"], yes=True)
+    assert result.count("removed") == 1 and not path.is_dir()
+    assert result.homes_private_bytes is None
+    assert "of its own" not in sweep_mod.render_sweep(result)
+    step = next(s for s in sweep_mod.sweep_json(result)["steps"] if s["action"] == "removed")
+    assert step["home"] is None or step["home"]["measured"] is False
+
+
+def test_a_dry_run_measures_nothing(tmp_path):
+    repo = epic_repo(tmp_path)
+    add_worktree(repo, "T-73")
+    _reporting_cli(repo["home"], {"schema": "cache-report/v1", "home_totals": {}})
+    sweep_mod.sweep(start=repo["root"], yes=False)
+    assert not repo["log"].exists() or "cache report" not in repo["log"].read_text()

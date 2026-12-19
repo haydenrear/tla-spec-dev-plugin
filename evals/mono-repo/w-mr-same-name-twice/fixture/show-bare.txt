@@ -1,0 +1,2 @@
+$ skill-manager show hello-mono-skill
+'hello-mono-skill' is ambiguous: 2 installed units have that name (hello-mono-repo/hello-mono-skill, hello-mono-twin/hello-mono-skill). Name one of them.

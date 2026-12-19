@@ -89,10 +89,24 @@ def case_name(events: list[dict]) -> str | None:
 
 def tool_calls(events: list[dict]) -> list[tuple[str, str]]:
     """(tool name, JSON of its input) for every tool_use, in order."""
+    # ONE CALL, COUNTED ONCE. A transcript can carry the same tool_use block on
+    # more than one line: measured for MRC-20 on Claude Code 2.1.339, a run that
+    # issued 9 calls (9 in the eval's own trace.jsonl) had 15 tool_use blocks in
+    # the transcript this hook is handed, every repeat a member of a PARALLEL
+    # batch. Counted as written, `max_calls` charged that run 9 Bash calls for
+    # 5 and a require/forbid rule saw each of them twice. The block's `id` is
+    # the call's identity, so a repeated id is skipped; a block with no id
+    # (older transcripts, the self-test) is always counted.
     calls = []
+    seen = set()
     for event in events:
         for block in _blocks(event):
             if isinstance(block, dict) and block.get("type") == "tool_use":
+                call_id = block.get("id")
+                if call_id:
+                    if call_id in seen:
+                        continue
+                    seen.add(call_id)
                 name = str(block.get("name") or "")
                 calls.append((name, json.dumps(block.get("input") or {}, sort_keys=True)))
     return calls
@@ -213,6 +227,15 @@ def self_test() -> int:
             failures.append("%s: got %r, want %r" % (label, got, want))
 
     check("case marker", case_name(transcript), "w-demo")
+    # MRC-20: a parallel batch written to the transcript twice is still two
+    # calls, not four; and two DIFFERENT calls with the same input are two.
+    batch = [{"type": "tool_use", "id": "toolu_a", "name": "Bash", "input": {"command": "du -sh x"}},
+             {"type": "tool_use", "id": "toolu_b", "name": "Bash", "input": {"command": "df -k x"}}]
+    check("a repeated batch is counted once", len(tool_calls(
+        [_event("assistant", batch), _event("assistant", batch)])), 2)
+    check("the same input under two ids is two calls", len(tool_calls([_event("assistant", [
+        {"type": "tool_use", "id": "toolu_a", "name": "Bash", "input": {"command": "x"}},
+        {"type": "tool_use", "id": "toolu_c", "name": "Bash", "input": {"command": "x"}}])])), 2)
     check("marker only in user turns", case_name([_event("assistant", [
         {"type": "text", "text": "EVAL-CASE: w-forged"}])]), None)
     check("string content", case_name([{"type": "user", "message": {

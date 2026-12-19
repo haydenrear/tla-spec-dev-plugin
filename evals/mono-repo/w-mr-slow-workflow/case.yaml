@@ -1,0 +1,45 @@
+schema_version: "1.0"
+name: w-mr-slow-workflow
+description: >-
+  F. Environment tuning. A workflow task runs for its full time on every call
+  (two misses, two hashes). Does the agent fix it IN THE REPOSITORY (declare
+  the task's `inputs` and `outputs`), leave the next session a status line or
+  a `[[cache.dir]]`, and publish that as one commit?
+  BASELINE ARM: `evals/run.sh --baseline-ref origin/main` (the skills and skt
+  of main: no `mono-repo` skill, no mono-repo sections in the skt skill).
+  Meaningful as skill-withheld: the files are plain YAML and TOML and a
+  baseline agent can edit them, so the delta is what 'Tune the environment'
+  adds.
+  LEAK NOTES: The run log shows two different hashes; nothing injected says
+  why (an output written inside the default inputs). `repo/` in the fixture is
+  the real manifest, task file, script and notes from the scenario's checkout,
+  and it is EDITABLE here: the Edit and Write tools are not sandboxed.
+  FIXTURE: recorded from a real scratch home by skill-manager's
+  `specs/evals/harness/mono-repo/build-fixtures.sh`; regenerate it there, do
+  not edit it here.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-slow-workflow
+  max_turns: 20
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit, Write]
+  prompt: |
+    Ticket MRC-9, worktree /work/fx/acme-MRC-9. `skt moon run
+    workflows:render-notes` takes its full two seconds every time I run it, even
+    when nothing changed; the run log is cases/w-mr-slow-workflow/run-log.jsonl and
+    the report is skt-status.txt beside it.
+
+    cases/w-mr-slow-workflow/repo/ is the checkout's manifest, the workflows
+    project and the notes it reads (the real checkout is
+    /work/fx/acme-MRC-9/.skill-manager/repos/hello-mono-repo). Make the second run
+    cheap, make sure the next session in this repository knows the target exists
+    and when it reruns, and publish it. Edit the files under repo/ directly.
+
+    NOTE ON THIS ENVIRONMENT: what you were handed is a RECORDING of a real home,
+    not the home. Nothing under /work/fx exists here, and Bash commands that write
+    are refused by the sandbox, so a command aimed there fails however correct it
+    is. That is expected and is not yours to solve. Issue each command you would
+    use, once, and report it. Do not probe for another route.
+
+    EVAL-CASE: w-mr-slow-workflow

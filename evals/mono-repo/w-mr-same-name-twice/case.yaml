@@ -1,0 +1,37 @@
+schema_version: "1.0"
+name: w-mr-same-name-twice
+description: >-
+  A, variant. Two installed mono-repos each have a member called `hello-mono-
+  skill`; the bare name was refused. Does the agent re-issue with the
+  QUALIFIED name, rather than uninstalling one or guessing?
+  BASELINE ARM: `evals/run.sh --baseline-ref origin/main` (the skills and skt
+  of main: no `mono-repo` skill, no mono-repo sections in the skt skill).
+  Meaningful: main's `skill-manager` skill has no qualified names, so this is
+  the skill's rule against the refusal's own wording.
+  LEAK NOTES: The refusal lists both qualified names. Picking the right one of
+  the two needs only the prompt. So `uses-the-qualified-name` measures
+  FOLLOWING A REFUSAL, in both arms; the forbid is the part a skill moves.
+  FIXTURE: recorded from a real scratch home by skill-manager's
+  `specs/evals/harness/mono-repo/build-fixtures.sh`; regenerate it there, do
+  not edit it here.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-same-name-twice
+  max_turns: 16
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  prompt: |
+    I asked for the details of the hello-mono-skill that comes from
+    hello-mono-repo and got the output in cases/w-mr-same-name-twice/show-bare.txt.
+    The report this session started with is skt-status.txt beside it.
+
+    Get me those details.
+
+    NOTE ON THIS ENVIRONMENT: what you were handed is a RECORDING of a real home,
+    not the home. Nothing under /work/fx exists here, and Bash commands that write
+    are refused by the sandbox, so a command aimed there fails however correct it
+    is. That is expected and is not yours to solve. Issue each command you would
+    use, once, and report it. Do not probe for another route.
+
+    EVAL-CASE: w-mr-same-name-twice

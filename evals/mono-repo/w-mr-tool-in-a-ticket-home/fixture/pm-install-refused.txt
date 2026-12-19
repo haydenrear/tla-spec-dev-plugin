@@ -1,0 +1,2 @@
+$ skill-manager pm install uv
+✗ × InstallPackageManager: installing the bundled uv refused: pm in /work/fx/acme-DOC-12/.skill-manager is a link (pm -> /work/fx/acme/.skill-manager/pm), and a home does not write through a link into another home. To give this home its own copy: skill-manager cache set pm private --home /work/fx/acme-DOC-12/.skill-manager, then `skill-manager cache apply --home /work/fx/acme-DOC-12/.skill-manager` (it removes the link /work/fx/acme-DOC-12/.skill-manager/pm and provisions the class here), and run this again
