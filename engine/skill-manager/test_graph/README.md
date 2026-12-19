@@ -12,9 +12,14 @@ python3 test_graph/run-graphs.py            # the graphs meant to run here
 python3 test_graph/run-graphs.py --list     # classification only; runs nothing
 ```
 
-Thirty-two graphs are registered; four are opt-in (two boot a real browser, one is
-a known flake, one reaches github/npm/RunPod). `run-graphs.py` prints each with
-its reason and its opt-in command, and always exits 0.
+The default set includes session-hooks, which reads the enclosing plugin.
+Only cheap-checks requires a local timing fixture on macOS. Read the sweep
+ledger for pass and failure counts. For CI, use the shared runner directly
+to propagate failures, for example from the embedded engine directory:
+
+```bash
+python3 ../../skills/test-graph/scripts/run.py cli-pin session-hooks --continue
+```
 
 Underneath, per graph:
 

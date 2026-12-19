@@ -7,6 +7,7 @@
 import argparse
 from collections import Counter
 import json
+import re
 from pathlib import Path
 import subprocess
 
@@ -32,8 +33,12 @@ def inventory():
     paths = set(subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT,
                                         text=True).strip("\0").split("\0"))
     for model in MODELS:
-        if model + "/spec_manifest.yaml" not in paths:
+        manifest = model + "/spec_manifest.yaml"
+        if manifest not in paths:
             raise SystemExit(f"Missing manifest in {model}")
+        module = yaml.safe_load((ROOT / manifest).read_text())["module"]
+        if f"{model}/{module}.tla" not in paths:
+            raise SystemExit(f"Missing module {module} in {model}")
     ledgers = {}
     for path in sorted(paths):
         if not path.startswith(("specs/results/", ENGINE + "specs/", ENGINE + "results/")):
@@ -56,7 +61,6 @@ def main():
     args = parser.parse_args()
     report = inventory()
     if args.ticket:
-        import re
         ticket = re.compile(r"(?<![\w-])" + re.escape(args.ticket) + r"(?![\w-])")
         for path, rows in report["ledgers"].items():
             report["ledgers"][path] = [r for r in rows if ticket.search(str(r["record"]))]

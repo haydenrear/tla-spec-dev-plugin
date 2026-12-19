@@ -1878,9 +1878,7 @@ validationGraph {
      *
      * No agent CLI is started and nothing is installed: the agent config files
      * are written in the shape the CLIs write them. It runs the tla-spec-dev
-     * plugin's REAL hook scripts and skt source, read from this checkout's
-     * project home, which is why it is in EXCLUDED of
-     * .github/scripts/select-graph-set.py: a CI runner has no project home.
+     * plugin's hooks and skt source from the enclosing plugin checkout.
      *
      * The nodes share NO state; read all three after a red with
      * TESTGRAPH_CONTINUE_AFTER_FAILURE=1.

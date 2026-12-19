@@ -22,6 +22,17 @@ jobs:
       - run: python3 scripts/release-version.py
       - run: bash scripts/verify-engine-cache.sh
       - run: moon run engine-cli:test skt:test wta:test
+      - name: Check model manifests and attribution ledgers
+        run: uv run --script scripts/architecture-evidence.py
+      - name: Check migration and offline eval controls
+        run: >-
+          uv run --no-project --with pytest --with pyyaml python -m pytest --noconftest -q
+          tests/test_engine_migration.py tests/test_wave27_eval_hooks.py tests/test_mono_repo_eval_cases.py
+      - name: Exercise embedded CLI pinning and plugin session hooks
+        working-directory: engine/skill-manager
+        run: |
+          export SKILL_MANAGER_INSTALL_DIR="$PWD" SKILL_MANAGER_SHARED_STORE="$RUNNER_TEMP/engine-stores"
+          python3 ../../skills/test-graph/scripts/run.py cli-pin session-hooks --continue
       - run: bash scripts/package-release.sh
       - uses: actions/upload-artifact@v4
         with:
