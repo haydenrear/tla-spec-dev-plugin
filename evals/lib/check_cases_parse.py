@@ -136,9 +136,16 @@ def _reexec_through_uv(argv: list[str]) -> int | None:
     if uv is None:
         return None
     env = dict(os.environ, **{_REEXEC_GUARD: "1"})
-    cmd = [uv, "run", "--quiet", "--python", "3.12", "--with", "pyyaml",
+    # setup-eval-home already provisions wheels. Try those before accessing
+    # the index, retaining the normal fallback on machines without a match.
+    wheels = Path(__file__).resolve().parents[2] / ".toolchain/uv-wheels"
+    cmd = [uv, "run", "--quiet", "--no-project", "--python", "3.12", "--with", "pyyaml",
            "python", str(Path(__file__).resolve()), *argv[1:]]
     try:
+        if wheels.is_dir():
+            local = [*cmd[:2], "--offline", "--no-index", "--find-links", str(wheels), *cmd[2:]]
+            if subprocess.run(local, env=env, timeout=120).returncode == 0:
+                return 0
         return subprocess.run(cmd, env=env, timeout=120).returncode
     except (OSError, subprocess.SubprocessError):
         return None

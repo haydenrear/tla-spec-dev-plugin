@@ -88,3 +88,26 @@ def test_archive_blocked_if_issues_remain(monkeypatch, tmp_path):
     with pytest.raises(SystemExit, match="still contains issues"):
         m.main()
     assert not any("archive" in c for c in calls)
+
+
+@pytest.mark.parametrize("offline_rc", [0, 1])
+def test_case_parser_uses_local_wheels_first(tmp_path, monkeypatch, offline_rc):
+    parser = module("evals/lib/check_cases_parse.py")
+    monkeypatch.setattr(parser, "__file__", str(tmp_path / "evals/lib/check_cases_parse.py"))
+    monkeypatch.delenv(parser._REEXEC_GUARD, raising=False)
+    monkeypatch.setattr(parser.shutil, "which", lambda name: name)
+    wheels = tmp_path / ".toolchain/uv-wheels"
+    wheels.mkdir(parents=True)
+    calls = []
+
+    def run(cmd, env, timeout):
+        assert env[parser._REEXEC_GUARD] == "1"
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, offline_rc if "--offline" in cmd else 0)
+
+    monkeypatch.setattr(parser.subprocess, "run", run)
+    assert parser._reexec_through_uv(["checker", "evals"]) == 0
+    assert len(calls) == 1 + offline_rc
+    assert "--offline" in calls[0] and str(wheels) in calls[0]
+    if offline_rc:
+        assert "--offline" not in calls[1]

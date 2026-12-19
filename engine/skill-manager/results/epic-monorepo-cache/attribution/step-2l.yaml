@@ -188,3 +188,19 @@ findings:
   effect: Uncommitted fixture edits were held back by sync, so the expected version never reached the store.
   fix: Commit each fixture change before testing propagation and recorded versions.
   pinned_by: honest.record-a and honest.record-b
+- id: R2L-24
+  channel: w-harness-smoke
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/run.sh
+  effect: Counting 1056241 checkout entries delayed the 9220-entry eval view by more than a minute.
+  fix: Exclude closed plugin history at archive time and measure only the staged view.
+  pinned_by: test_the_view_excludes_the_materialised_toolchain
+- id: R2L-25
+  channel: w-harness-smoke
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/check_cases_parse.py
+  effect: The preflight missed all 114 cases when the package index was unreachable despite provisioned PyYAML wheels.
+  fix: Resolve from the local eval wheels first and retain the existing fallback.
+  pinned_by: test_case_parser_uses_local_wheels_first

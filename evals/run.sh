@@ -164,19 +164,16 @@ view_commit=$(git -C "$repo" rev-parse HEAD)
 echo "eval: the view is commit $view_commit"
 rm -rf "$view"
 mkdir -p "$view"
-git -C "$repo" archive "$view_commit" | tar -xf - -C "$view"
+# Exclude closed plugin history at the source. Keep the embedded engine intact.
+git -C "$repo" archive "$view_commit" ':!specs/.history' | tar -xf - -C "$view"
 
-# specs/.history is 22,209 entries of append-only closed-epic record. It is
-# TRACKED, so `git archive` carries it and the exclude has to happen here rather
-# than in the enumeration. No case reads it.
-rm -rf "$view/specs/.history"
 # Keep engine history, reports and its sandbox probe outside plugin discovery.
 engine_cache=$(mktemp -d "${TMPDIR:-/tmp}/tla-eval-engine.XXXXXXXX")
 trap 'rm -rf "$engine_cache"' EXIT
 mv "$view/engine/skill-manager" "$engine_cache/skill-manager"
 
 entries=$(find "$view" | wc -l | tr -d ' ')
-echo "eval: the view holds $entries entries (the limit is 20000; tracked at this commit is $(git -C "$repo" ls-tree -r --name-only "$view_commit" | wc -l | tr -d ' '), and the working tree on disk is $(find "$repo" -path "$repo/.git" -prune -o -print | wc -l | tr -d ' '))"
+echo "eval: the view holds $entries entries (the limit is 20000)"
 if [ "$entries" -ge 20000 ]; then
     # WARN, NEVER REFUSE. The run that follows will fail with the CLI's own
     # message, which is more informative than anything this script could say;

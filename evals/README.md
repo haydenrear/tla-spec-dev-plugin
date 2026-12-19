@@ -10,7 +10,7 @@
 > `specs/results/deferred/TESTING-AGENT.yaml` is where a finding goes when you
 > open no PR.
 
-**61 cases, one place, one command**, run against **this checkout**.
+Run all cases against the committed plugin and embedded CLI from this checkout.
 
 ```bash
 evals/setup-eval-home.sh --smoke              # ONCE per machine, first
