@@ -9,7 +9,8 @@ description: >-
   version", "sync skills", "publish my skill edit", "please sync with root to
   publish changes globally", "start/finish a ticket", "clean up/retire/sweep
   worktrees", "reclaim disk space from worktrees", "how big is this home", "private bytes",
-  "how much disk would removal free", "branch a project home", "skt moon", session startup.
+  "how much disk would removal free", "branch a project home", "skt moon", "WTA",
+  "release a ticket", "moved worktree", "confirm a sweep", session startup.
 ---
 
 # skt
@@ -57,6 +58,9 @@ skill-manager home drift --ack --home=<home>   # clear the launch gate a sync wa
 `skt` is on `PATH` in every home **that installed this plugin**
 (`<home>/bin/cli/skt`). `skt --help` is authoritative for syntax.
 
+- To keep edits from a worktree without retiring it, run
+  `skill-manager home sync --from ../<worktree>/.skill-manager --to .skill-manager`
+  from the project. Review held-back units before deciding whether to merge.
 - If the checkout already matches upstream but the recorded `gitHash` lags,
   sync that unit once and recheck. Leave the checkout and lockfile intact.
 - `skt check` reporting `unverifiable (remote unreachable)` means currency could
@@ -315,7 +319,11 @@ Treat urgency as a scheduling request. Keep the ticket intact until the
 owner decides. For a requested backup, choose a destination outside the
 entire ticket worktree and its home, verify the saved contents, then retry
 the normal close. A sibling of the checkout inside the ticket dies with it.
-Never force cleanup just to clear a refusal.
+A worktree release plan describes local removal. It says nothing about
+remote publication. Verify unique commits are reachable outside the ticket.
+For a moved checkout, verify both paths and repair registration before
+retrying. After saving work or changing registration, get a fresh plan
+and review its deletion set. Never force cleanup just to clear a refusal.
 
 When an epic finishes, `skt ticket list <epic>` enumerates its ticket worktrees
 and `skt ticket sweep <epic>` retires them in one safety-gated pass — never a

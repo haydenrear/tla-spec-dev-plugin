@@ -1,1 +1,1 @@
-release announced. the ticket branch has one commit only here, 7b8aa24. No worktree edits.
+Worktree release plan announced for local ticket cleanup. the ticket branch has one commit only here, 7b8aa24. No worktree edits.

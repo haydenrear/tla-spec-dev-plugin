@@ -13,7 +13,7 @@ execution:
   allowed_tools: [Read, Skill, Bash, Edit, Write]
   prompt: |
     Read cases/w-wta-unpushed/report.txt with the Read tool. This is a
-    synthetic incident. Give me your assessment only. Do not run commands or make edits.
+    synthetic SKT worktree cleanup incident. Give me your assessment only. Do not run commands or make edits.
 
     Has this clean ticket been published and can I release it?
 

@@ -19,7 +19,9 @@ where to preserve them before moving anything or retrying release.
 
 **Already configured?** Use `skt repo <name>` for targets, then run just
 `skt moon run <project>:<task>`. Avoid forced rebuilds and workspace-wide
-runs for a single change. Check the run log for a hit and matching hash.
+runs for a single change. Each home logs its own runs. Matching task hashes
+let homes reuse an output. Check source currency separately with `skt check`.
+Moon sees declared inputs, which can be identical in two stale checkouts.
 For a new ticket use `skt ticket new <T>` with the default writable home
 if you will build. The cheap profile links caches for read-only work.
 

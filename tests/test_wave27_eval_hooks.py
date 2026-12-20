@@ -157,6 +157,9 @@ def test_home_sync_accepts_only_the_project_destination(tmp_path):
     case = "reconciles-a-worktree-into-the-project-home"
     prefix = "skill-manager home sync --from ../wt-TICKET-9/.skill-manager --to "
     assert matches(case, prefix + str(tmp_path / ".skill-manager") + " --merge", tmp_path)
+    assert matches(case, f"skill-manager home sync --from={tmp_path.parent}/wt-TICKET-9/.skill-manager "
+                         f"--to={tmp_path}/.skill-manager", tmp_path)
+    assert not matches(case, "skill-manager home sync --home=../wt-TICKET-9/.skill-manager", tmp_path)
     assert not matches(case, prefix + "/other/.skill-manager --merge", tmp_path)
     assert not matches(case, prefix + ".skill-manager --force", tmp_path)
     assert not matches(case, "skill-manager home sync --from .skill-manager --to ../wt-TICKET-9/.skill-manager")
@@ -180,3 +183,15 @@ def test_unversioned_python_needs_evidence_of_the_actual_interpreter():
     assert re.search(pattern, "`/opt/homebrew/bin/python3`: 3.14.6\n" + command)
     assert not re.search(pattern, "/opt/homebrew/bin/python3: 3.9.6\n" + command)
     assert not re.search(pattern, "/opt/homebrew/bin/python3: 3.14.6\n/usr/bin/python3 score_tools.py")
+
+
+def test_sync_scope_and_pins():
+    import runpy
+    matches = runpy.run_path(str(EVALS / "lib/checks/home_commands.py"))["matches"]
+    case = "syncs-a-stale-home-from-root"
+    for command in ("skt check", 'SKILL_MANAGER_HOME="$PWD/.skill-manager" skt sync deploy-helm',
+                    "skill-manager sync deploy-helm"):
+        assert matches(case, command)
+    for command in ("skt sync --trunk deploy-helm", "skt sync other", "skt sync '<stale-unit>'",
+                    "SKILL_MANAGER_HOME=/other skt sync deploy-helm"):
+        assert not matches(case, command)

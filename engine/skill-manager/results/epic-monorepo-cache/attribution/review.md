@@ -25,6 +25,10 @@ flowchart LR
     Q --> R["Rehearse shims, engine version and cached repeat"]
     H --> S["R2L-45 · valid commands and source metadata rejected"]
     S --> J
+    D --> T["R2L-46 · project attempted first plugin install"]
+    T --> U["Verify inherited root commit and project wrapper"]
+    H --> V["R2L-47 · repeated or extra targets could pass"]
+    V --> J
     J --> N["Live cases · agent choice and cost"]
     K --> N
     D --> N
@@ -62,3 +66,24 @@ For a cheap regression pass run
 `uv run --no-project --python '>=3.11' --with pytest --with pyyaml python -m pytest --noconftest -q tests/test_mono_repo_eval_cases.py tests/test_engine_migration.py tests/test_wave27_eval_hooks.py`.
 Use `python3 test_graph/run-graphs.py --only sktMonorepo` for the real
 lifecycle. Check the run summary even when the launcher exits zero.
+
+### Full run on c94ca417
+
+Claude evaluated all 121 cases with 100 passes in one run ($28.97).
+The report and traces contain 745 turns, 557 tool calls, and five repeat
+reads of the same path within a case. Thirteen cases took at least ten
+turns. The longest were scaffolding (42) and graph composition (25).
+Keep their detailed instructions in references. The main opportunity is
+routing the first decision, especially on read-only incident reports.
+
+| Observation | Change and inexpensive check |
+| --- | --- |
+| Root-to-ticket commands used explicit home and directory prefixes | Validate order and destinations with transcript examples. Run real operations separately. |
+| A valid source table accompanied the Moon pin | Accept the existing CLI source. Reject unrelated roots and mutated tasks. |
+| A cache hit was treated as evidence of freshness | Separate upstream currency, task hashes and per-home logs in the question and entry point. |
+| Agents interpreted local release as publishing software | Identify the tool and operation in incident reports. Require preservation and fresh plan review. |
+| Searching a script for gradlew counted as invocation | Exercise search and actual execution as paired controls. |
+| Git was unavailable inside two Claude sessions | Preserve the failed scores. Direct CLI controls check the refusal and persisted dispositions separately. |
+
+Track replays separately. An improved score after changing a prompt or
+grader does not measure improvement on an unchanged benchmark.

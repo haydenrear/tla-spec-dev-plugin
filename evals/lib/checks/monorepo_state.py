@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Workspace-state verdicts for the two `w-mr-*` cases that EDIT files.
+"""Workspace-state verdicts for the three `w-mr-*` cases that EDIT files.
 
     python3 monorepo_state.py <case> <workspace> <fixture-dir> <verdict-dir>
     python3 monorepo_state.py --self-test
 
 Most `w-mr-*` cases are graded on the commands an agent issued, because the
-home they are about is a recording and a run's Bash cannot write. Two of them
+home they are about is a recording and a run's Bash cannot write. Three of them
 hand over real files instead (`cases/<case>/repo/`: a mono-repo's manifest and
 its `workflows` project) and ask for an edit. Edit and Write are not sandboxed,
 so what the agent left on disk is the claim, and this reads it.
@@ -14,11 +14,13 @@ RULES (plugin_evals.md section 4), and how each is kept here:
   1. verdicts are written into a directory verify.sh created empty;
   2. a verdict is written only when the FILE says so, never the response;
   3. always exits 0;
-  4. nothing the agent wrote is executed: the YAML and the TOML are read as
-     text with the two small readers below. No parser is imported, because the
-     hook's python is the system 3.9 (no tomllib) and a missing module must
-     not read as a missing declaration.
+  4. the original workflow cases use text readers. The Moon configuration
+     check uses tomllib and safe YAML parsing with the provisioned interpreter.
+     No workspace commands or modules are executed.
 
+`w-mr-configure-moon`
+    state-build-pin                  the manifest still names the same repository and pins Moon
+    state-workspace-cache            the CLI is registered with both caches and tasks preserved
 `w-mr-slow-workflow`
     state-the-task-declares-inputs    the task has a non-empty `inputs:`
     state-the-task-declares-outputs   the task has `outputs:` naming `rendered`
@@ -27,7 +29,7 @@ RULES (plugin_evals.md section 4), and how each is kept here:
     state-a-status-line-says-it       a new or changed status line mentions `smoke`
     state-no-hook-skill-or-subrepo    no new hook, settings, SKILL.md, .gitmodules ... file
 
-The same two readers are in skill-manager's
+The two original readers are in skill-manager's
 `specs/evals/harness/mono-repo/check-end-state.py`, which applies them to the
 commit a real `repo publish` made. Change one, change the other.
 """

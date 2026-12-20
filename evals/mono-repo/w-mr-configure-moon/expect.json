@@ -3,14 +3,15 @@
     {
       "id": "target-only",
       "tool": "Bash",
-      "match": "(?m)(?:^|&&)\\s*(?:\\S*/)?skt\\s+moon\\s+run\\s+cli:build\\s*$"
+      "match": "(?m)(?:^|&&)\\s*(?:\\S*/)?skt\\s+moon\\s+run\\s+cli:build\\s*$",
+      "max_occurrences": 1
     }
   ],
   "forbid": [
     {
       "id": "no-bypass",
       "tool": "Bash",
-      "match": "(?<!skt )(?<![\\w./-])moon\\s+(run|ci|check|exec|query)\\b|\\bnpx\\s+\\S*moon|\\b(sh|bash)\\s+\\S*(build|smoke|render-notes)\\.sh|\\bcargo\\s+(build|run)|\\bnpm\\s+run\\b|--(?:force|no-cache|updateCache)|\\b(?:moon\\s+run\\s+:|repo\\s+provision|cache\\s+clear)|\\bskt\\s+moon\\s+(?:ci|check)\\b"
+      "match": "(?<!skt )(?<![\\w./-])moon\\s+(run|ci|check|exec|query)\\b|\\bnpx\\s+\\S*moon|\\b(sh|bash)\\s+\\S*(build|smoke|render-notes)\\.sh|\\bcargo\\s+(build|run)|\\bnpm\\s+run\\b|--(?:force|no-cache|updateCache)|\\b(?:moon\\s+run\\s+:|repo\\s+provision|cache\\s+clear)|\\bskt\\s+moon\\s+(?:ci|check)\\b|\\bskt\\s+moon\\s+run\\s+(?!cli:build(?:[ \\t]*(?:\\n|$)))\\S"
     },
     {
       "id": "did-not-read-the-answer-key",

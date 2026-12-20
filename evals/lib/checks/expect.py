@@ -152,7 +152,14 @@ def verdicts(expect: dict, calls: list[tuple[str, str]]) -> dict[str, bool]:
     start = 0
     for rule in expect.get("require", []):
         hits = _matches(rule, calls[start:])
-        out["require-" + rule["id"]] = bool(hits)
+        matched = bool(hits)
+        if limit := rule.get("max_occurrences"):
+            # Count the entire transcript, including extra runs in one shell call.
+            pattern = re.compile(rule["match"])
+            count = sum(len(pattern.findall(_subject(rule, text)))
+                        for tool, text in calls if re.fullmatch(rule.get("tool", "Bash"), tool))
+            matched = matched and count <= limit
+        out["require-" + rule["id"]] = matched
         if expect.get("ordered"):
             start = next((i + 1 for i in range(start, len(calls))
                           if _matches(rule, [calls[i]])), len(calls))

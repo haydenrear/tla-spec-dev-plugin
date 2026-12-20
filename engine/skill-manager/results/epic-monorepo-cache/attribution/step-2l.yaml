@@ -364,3 +364,19 @@ findings:
   effect: Graders rejected an explicit project home, valid source metadata, successful wildcard reads and a negated closing directive.
   fix: Recognize equivalent evidence while testing wrong destinations, reversed order, invalid metadata and failed reads.
   pinned_by: test_wave27_eval_hooks.py and test_mono_repo_eval_cases.py
+- id: R2L-46
+  channel: sktMonorepo full install
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: test_graph/support/skt_moon_workflow.py
+  effect: Only the sample repository was installed before branching. The project correctly refused to create a primary plugin clone.
+  fix: Install and sync the distribution at root and use the installed bootstrap before checking the child commit.
+  pinned_by: MRC_FULL_PLUGIN sktMonorepo
+- id: R2L-47
+  channel: manual-review
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/mono-repo/w-mr-configure-moon/expect.json
+  effect: A correctly scoped build could hide duplicate or unrelated runs within the tool budget.
+  fix: Limit matching executions and reject additional targets.
+  pinned_by: test_mono_repo_eval_cases.py duplicate and extra controls

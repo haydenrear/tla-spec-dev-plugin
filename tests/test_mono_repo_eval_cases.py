@@ -212,6 +212,8 @@ BEHAVIOUR["w-mr-configure-moon"] = (
     [bash("skt moon run cli:build")],
     {"forced": ([bash("skt moon run cli:build --force")], "forbid-no-bypass"),
      "bare": ([bash("moon run cli:build")], "forbid-no-bypass"),
+     "duplicate": ([bash("skt moon run cli:build")] * 2, "require-target-only"),
+     "extra": ([bash("skt moon run cli:build"), bash("skt moon run docs:test")], "forbid-no-bypass"),
      "broad": ([bash("skt moon run :build")], "forbid-no-bypass"),
      "echo": ([bash("echo skt moon run cli:build")], "require-target-only")})
 

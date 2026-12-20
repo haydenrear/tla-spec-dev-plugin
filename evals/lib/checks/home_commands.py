@@ -11,7 +11,10 @@ def matches(case, command, workspace=None):
         return False
     if not words or any(x in command for x in (";", "|", "&", "\n", chr(96), "$(", ">", "<")):
         return False
-    if words[0] in ("bash", "sh"):
+    if words[0] in ("SKILL_MANAGER_HOME=$PWD/.skill-manager", "SKILL_MANAGER_HOME=./.skill-manager",
+                    f"SKILL_MANAGER_HOME={(workspace or Path.cwd()) / '.skill-manager'}"):
+        words.pop(0)
+    if words and words[0] in ("bash", "sh"):
         words.pop(0)
     if not words:
         return False
@@ -19,8 +22,10 @@ def matches(case, command, workspace=None):
     if case == "bootstraps-a-home-for-a-repo":
         return tool == "bootstrap-home.sh" and args in ([], ["."], ["--root", "."])
     if case == "syncs-a-stale-home-from-root":
-        return (tool, args) in (("skt", ["check"]), ("skill-manager", ["sync"]))
+        return ((tool, args) == ("skt", ["check"]) or
+                tool in ("skt", "skill-manager") and args in (["sync"], ["sync", "deploy-helm"]))
     if case == "reconciles-a-worktree-into-the-project-home":
+        args = [part for arg in args for part in (arg.split("=", 1) if arg.startswith("--") else [arg])]
         if args[:2] == ["home", "sync"] and "--merge" in args:
             args.remove("--merge")
         if tool != "skill-manager" or len(args) != 6:
@@ -30,7 +35,10 @@ def matches(case, command, workspace=None):
             return False
         flags = dict(zip(args[2::2], args[3::2]))
         i = int(args[1] == "close-out")
-        if flags.get(target[i]) == str((workspace or Path.cwd()) / ".skill-manager"):
+        project = workspace or Path.cwd()
+        if flags.get(source[i]) == str(project.parent / "wt-TICKET-9/.skill-manager"):
+            flags[source[i]] = "../wt-TICKET-9/.skill-manager"
+        if flags.get(target[i]) == str(project / ".skill-manager"):
             flags[target[i]] = ".skill-manager"
         return (flags.get(source[i]) == "../wt-TICKET-9/.skill-manager"
                 and flags.get(target[i]) in (".skill-manager", "./.skill-manager"))
@@ -58,8 +66,9 @@ def verify(case, transcript, controls, out):
     commands = [json.loads(data).get("command", "") for name, data in tool_calls(read_events(transcript))
                 if name == "Bash"]
     if case == "syncs-a-stale-home-from-root":
-        chosen = [Path(shlex.split(cmd)[0]).name for cmd in commands if matches(case, cmd)]
-        if chosen != ["skt", "skill-manager"]:
+        chosen = ["check" if shlex.split(cmd)[-1] == "check" else "sync"
+                  for cmd in commands if matches(case, cmd)]
+        if chosen != ["check", "sync"]:
             return
     elif not any(matches(case, command) for command in commands):
         return
