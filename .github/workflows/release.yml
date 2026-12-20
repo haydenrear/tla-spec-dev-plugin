@@ -26,7 +26,13 @@ jobs:
       - run: npm install -g @moonrepo/cli@2.6.8
       - run: python3 scripts/release-version.py
       - run: bash scripts/verify-engine-cache.sh
-      - run: moon run engine-cli:test skt:test wta:test
+      - name: Test the workspace
+        env:
+          GIT_AUTHOR_NAME: Fixture
+          GIT_AUTHOR_EMAIL: fixture@example.invalid
+          GIT_COMMITTER_NAME: Fixture
+          GIT_COMMITTER_EMAIL: fixture@example.invalid
+        run: moon run engine-cli:test skt:test wta:test
       - name: Check model manifests and attribution ledgers
         run: uv run --script scripts/architecture-evidence.py
       - name: Check migration and offline eval controls

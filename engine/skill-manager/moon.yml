@@ -13,6 +13,7 @@ tasks:
     command: 'bash .github/scripts/test-cli.sh'
     inputs:
       - '.github/scripts/test-cli.sh'
+      - '/skills/test-graph/scripts/_common.py'
       - 'RunTests.java'
       - 'wta/uv.lock'
       - 'SkillManager.java'
