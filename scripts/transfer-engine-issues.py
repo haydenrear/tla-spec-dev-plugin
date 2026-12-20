@@ -46,7 +46,7 @@ def save(path, rows):
 def await_update(path, ready):
     # GitHub can acknowledge a mutation before REST reads reflect it.
     # Retry only reads. Never repeat a transfer or label write here.
-    for delay in (0, 1, 2, 4, 8, 16):
+    for delay in (0, 1, 2, 4, 8, 16, 30, 45):
         if delay:
             time.sleep(delay)
         issue = api(path)

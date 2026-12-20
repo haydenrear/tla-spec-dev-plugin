@@ -86,8 +86,9 @@ def test_no_worktree_case_has_a_commit_and_uses_staged_path(tmp_path):
     shutil.copy(EVALS / "lib/place.sh", hook)
     (plugin / "toolchain").mkdir()
     prefix = str(tmp_path / "cli with spaces and 'quotes'")
-    Path(prefix).mkdir()
-    fake = Path(prefix) / "skt"
+    for folder in ("evals/bin", "skills/skt/src", "skills/skt/scripts", "skills/git-issue-workflow/scripts"):
+        (plugin / folder).mkdir(parents=True)
+    fake = plugin / "evals/bin/skt"
     fake.write_text('#!/bin/sh\nprintf "%s" "$*"\n')
     fake.chmod(0o755)
     (plugin / "toolchain/path-prefix").write_text(prefix + "\n")

@@ -399,23 +399,26 @@ EOF
     ;;
 
   w-giw-wt-refusal-quotes-subject)
-    place_moved_fixture git-issue-workflow
-    # Claude plugin eval may recreate Bash PATH after SessionStart. This
-    # case grades real output, so give it an explicit checkout launcher.
-    if [ -s "$plugin/toolchain/path-prefix" ]; then
-        mkdir -p bin
-        python3 - "$plugin/toolchain/path-prefix" "$plugin/evals/bin/skt" <<'PYTHON'
-from pathlib import Path
-import shlex, shutil, sys
-prefix = Path(sys.argv[1]).read_text().rstrip("\n")
-target = sys.argv[2] if Path(sys.argv[2]).is_file() else shutil.which("skt", path=prefix)
-if not target:
-    raise SystemExit("Missing checkout skt")
-launcher = Path("bin/skt")
-launcher.write_text("#!/bin/sh\nexport PATH=" + shlex.quote(prefix) + ':$PATH\nexec ' + shlex.quote(target) + ' "$@"\n')
-launcher.chmod(0o755)
-PYTHON
+    # This case reads real CLI output. Keep the checkout sources in the
+    # disposable fixture so the read-only Bash sandbox needs no host access.
+    mkdir -p bin .fixture/evals/bin .fixture/skills/skt .fixture/skills/git-issue-workflow
+    cp "$plugin/evals/bin/skt" .fixture/evals/bin/ || fail "missing skt launcher"
+    cp -R "$plugin/skills/skt/src" "$plugin/skills/skt/scripts" .fixture/skills/skt/ || fail "missing skt"
+    cp -R "$plugin/skills/git-issue-workflow/scripts" .fixture/skills/git-issue-workflow/ || fail "missing lifecycle"
+    cat > bin/skt <<'LAUNCHER'
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname "$0")/../.fixture" && pwd)
+export GIT_ISSUE_WORKFLOW_SCRIPTS="$root/skills/git-issue-workflow/scripts"
+if [ -d "$root/git-bin" ]; then export PATH="$root/git-bin:$PATH"; fi
+exec "$root/evals/bin/skt" "$@"
+LAUNCHER
+    chmod 755 bin/skt
+    if command -v xcrun >/dev/null && native_git=$(xcrun --find git 2>/dev/null); then
+        mkdir -p .fixture/git-bin
+        ln -s "$native_git" .fixture/git-bin/git
     fi
+    place_moved_fixture git-issue-workflow
     ;;
 
   w-giw-wt-stale-branch-point)
