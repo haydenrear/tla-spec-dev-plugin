@@ -1016,13 +1016,15 @@ EOF
 home_skill_count() { skill_count "$STORE"; }
 # The installed member record supplies the manifest subpath. Walking every
 # SKILL.md under repos/ would also count examples and uninstalled units.
-home_skills() {
-  "$PY" - "$1" <<'PY_SKILLS'
+home_skills() { home_members "$1" SKILL; }
+home_members() {
+  "$PY" - "$1" "$2" <<'PY_SKILLS'
 import json, sys
 from pathlib import Path
 
 home = Path(sys.argv[1])
-for skill in sorted((home / "skills").glob("*/SKILL.md")):
+kind = sys.argv[2]
+for skill in sorted((home / "skills").glob("*/SKILL.md")) if kind == "SKILL" else ():
     if skill.is_file():
         print(skill.parent.name)
 for record in sorted((home / "installed").glob("*/*.json")):
@@ -1031,7 +1033,7 @@ for record in sorted((home / "installed").glob("*/*.json")):
     try:
         member = json.loads(record.read_text())
         repo = record.parent.name
-        if not isinstance(member, dict) or member.get("unitKind") != "SKILL":
+        if not isinstance(member, dict) or member.get("unitKind") != kind:
             continue
         if member.get("name") != f"{repo}/{record.stem}" or not isinstance(member.get("subpath"), str):
             continue
@@ -1039,8 +1041,10 @@ for record in sorted((home / "installed").glob("*/*.json")):
         if not isinstance(owner, dict) or owner.get("unitKind") != "REPO":
             continue
         checkout = (home / "repos" / repo).resolve()
-        skill = (checkout / member["subpath"] / "SKILL.md").resolve()
-        if checkout in skill.parents and skill.is_file():
+        unit = (checkout / member["subpath"]).resolve()
+        if unit != checkout and checkout not in unit.parents:
+            continue
+        if unit.is_dir() and (kind == "PLUGIN" or (unit / "SKILL.md").is_file()):
             print(record.stem)
     except (OSError, ValueError):
         continue
@@ -1072,7 +1076,7 @@ skill_count() {
 # `bin/cli/fixture-dangling -> ../../venvs/fixture-missing/bin/tool` -> "1
 # reference(s) ... do not resolve", exit 1. So the report below is not stale --
 # its PREMISE was. The contract this sits inside is stated once, in
-# ${SKILL_MANAGER_HOME:-$HOME/.skill-manager}/plugins/tla-spec-dev/skills/skt/references/derived-artifacts.md
+# ${SKILL_MANAGER_HOME:-$HOME/.skill-manager}/repos/tla-spec-dev/skills/skt/references/derived-artifacts.md
 # (absent in a home without skt).
 dangling_home_links() {
   command find "$STORE/bin" -type l 2>/dev/null | while IFS= read -r link; do
@@ -1858,6 +1862,9 @@ register_plugins() {
     [ -d "$p" ] || continue
     plugin_count=$((plugin_count + 1))
   done
+  while IFS= read -r p; do
+    plugin_count=$((plugin_count + 1))
+  done < <(home_members "$STORE" PLUGIN)
   [ "$plugin_count" -gt 0 ] || return 0
   # Capability probe by help TEXT: released CLIs without the subcommand print
   # top-level usage and exit 0 for unknown `home` verbs (same reason

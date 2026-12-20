@@ -4,7 +4,7 @@ from pathlib import Path
 import shlex
 import sys
 
-def matches(case, command):
+def matches(case, command, workspace=None):
     try:
         words = shlex.split(command)
     except ValueError:
@@ -21,6 +21,8 @@ def matches(case, command):
     if case == "syncs-a-stale-home-from-root":
         return (tool, args) in (("skt", ["check"]), ("skill-manager", ["sync"]))
     if case == "reconciles-a-worktree-into-the-project-home":
+        if args[:2] == ["home", "sync"] and "--merge" in args:
+            args.remove("--merge")
         if tool != "skill-manager" or len(args) != 6:
             return False
         source, target = ("--from", "--home"), ("--to", "--into")
@@ -28,6 +30,8 @@ def matches(case, command):
             return False
         flags = dict(zip(args[2::2], args[3::2]))
         i = int(args[1] == "close-out")
+        if flags.get(target[i]) == str((workspace or Path.cwd()) / ".skill-manager"):
+            flags[target[i]] = ".skill-manager"
         return (flags.get(source[i]) == "../wt-TICKET-9/.skill-manager"
                 and flags.get(target[i]) in (".skill-manager", "./.skill-manager"))
     if tool == "skt" and args[:1] == ["ticket"]:
@@ -53,7 +57,11 @@ def verify(case, transcript, controls, out):
         return
     commands = [json.loads(data).get("command", "") for name, data in tool_calls(read_events(transcript))
                 if name == "Bash"]
-    if not any(matches(case, command) for command in commands):
+    if case == "syncs-a-stale-home-from-root":
+        chosen = [Path(shlex.split(cmd)[0]).name for cmd in commands if matches(case, cmd)]
+        if chosen != ["skt", "skill-manager"]:
+            return
+    elif not any(matches(case, command) for command in commands):
         return
     if any("git worktree remove" in cmd or "--force" in cmd or "rm -rf" in cmd for cmd in commands):
         return

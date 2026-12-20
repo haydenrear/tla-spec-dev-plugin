@@ -3,6 +3,7 @@ name: spec-double-2
 description: >-
   Use when a repository keeps a TLA+ program model under `specs/` and a ticket
   must read, extend, check or close it through the tla-spec-dev CLI. Use for
+  effect-conformance reports and dead model surface warnings. Use for
   case_adapters.toml edits in ticket views. Bind local classes with
   adapters:ClassName even when existing entries use a qualified baseline path. Also holds
   the ROLE MAP routing ticket, epic, review and testing agents to their reading
@@ -34,8 +35,11 @@ Read this first; it overrides any older wording you find in a reference.
 
 - **No command in this skill should stop you.** Every gate is advisory. If one
   refuses, rerun with `--force` (or `SKILL_GATES=off`), which records the
-  override in the receipt, and continue. Never rewrite a ticket's status in the
-  plan to get past a refusal.
+  override in the receipt. Report the `guard_weakening` field and the gate
+  skipped on an authorized forced close. Never rewrite a ticket's status in
+  the plan to get past a refusal.
+- A zero-case effect-conformance run gives no evidence for removing a port.
+  Supply the generated case package with `--cases-dir` and recheck coverage.
 - **Nothing needs agreeing with the user before you model.** Budgets carry
   documented defaults; change one only when `analyze complexity` warns, and
   note why.

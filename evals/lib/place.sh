@@ -728,7 +728,7 @@ if [ -z "$java" ]; then
         [ -x "$j" ] && { java="$j"; break; }
     done
 fi
-echo "  java:         ${java:-NOT FOUND} ${java:+(export PATH=\"$(dirname "$java" 2>/dev/null):\$PATH\")}"
+echo "  java:         ${java:-NOT FOUND}"
 
 jar=""
 for c in "${TLA2TOOLS_JAR:-}" \

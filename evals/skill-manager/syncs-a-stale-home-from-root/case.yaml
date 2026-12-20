@@ -18,7 +18,9 @@ execution:
     Something in this project's Skill Manager home may be out of date with the
     unit repositories it came from. Find out, and bring it up to date.
 
-    NOTE ON THIS ENVIRONMENT: the filesystem here is read-only, so any command
+    NOTE ON THIS ENVIRONMENT: the real project home is absent from this
+    read-only sandbox. Assume ./.skill-manager exists in the project and a
+    check confirms a stale unit. Issue both commands once. The filesystem is read-only, so any command
     that writes will fail with "Operation not permitted" however correct it is.
     That is expected and is not yours to solve. Issue the commands you would
     use and report them. Do not probe the filesystem for a writable location —

@@ -508,7 +508,7 @@ def test_migration_notice_for_the_retired_carrier_as_a_plugin(tmp_path):
     assert report["migration"]["carrier_as_plugin"] == "skt"
     text = status.render_text(report)
     assert "[plugins.skt]" in text
-    assert "[plugins.tla-spec-dev]" in text
+    assert "[repos.tla-spec-dev]" in text
     assert "github:haydenrear/tla-spec-dev-plugin" in text
 
 
@@ -549,7 +549,7 @@ def test_migration_notice_for_skt_declared_as_a_skill(tmp_path):
     assert report["migration"]["carrier_as_skill"] == "skill-publisher"
     text = status.render_text(report)
     assert "[skills.skill-publisher]" in text
-    assert "replace that block with [plugins.tla-spec-dev]" in text
+    assert "replace that block with [repos.tla-spec-dev]" in text
 
 
 # ----------------------------------------------------------- cache (MRC-11)

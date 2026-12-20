@@ -57,6 +57,8 @@ skill-manager home drift --ack --home=<home>   # clear the launch gate a sync wa
 `skt` is on `PATH` in every home **that installed this plugin**
 (`<home>/bin/cli/skt`). `skt --help` is authoritative for syntax.
 
+- If the checkout already matches upstream but the recorded `gitHash` lags,
+  sync that unit once and recheck. Leave the checkout and lockfile intact.
 - `skt check` reporting `unverifiable (remote unreachable)` means currency could
   NOT be established for those units — say so; do not rebuild the check from
   `git ls-remote` or the lockfile.
@@ -67,7 +69,7 @@ skill-manager home drift --ack --home=<home>   # clear the launch gate a sync wa
 
 **A home does not inherit it.** Project and worktree homes are copies of the
 home above them, so a home cloned from one that never installed `skt` has no
-`bin/cli/skt` and no `plugins/tla-spec-dev/` — and then none of this page is loaded in
+`bin/cli/skt` and no `repos/tla-spec-dev/` — and then none of this page is loaded in
 that session either, which is why you are unlikely to be reading this when it
 matters.
 
@@ -332,12 +334,12 @@ project home the whole time.
 
 The point of declaring the plugin in a checkout's `skill-project.toml` is that
 `project sync --checkout` makes it **a real git checkout of its own repository**
-inside `<repo>/.skill-manager/plugins/<plugin>/`, with its true `origin`. You
+inside `<repo>/.skill-manager/repos/tla-spec-dev/`, with its true `origin`. You
 edit it there, prove the fix against the repository that exposed it, and ship it.
 
 ```bash
 # 1. Declare it. Git coords only; the coord names the REPOSITORY, not the unit.
-#      [plugins.tla-spec-dev]
+#      [repos.tla-spec-dev]
 #      source = "github:haydenrear/tla-spec-dev-plugin"
 # 2. Point at the project home FIRST. resolve writes whatever
 #    SKILL_MANAGER_HOME names, and before a local home exists that is the
@@ -347,7 +349,7 @@ skill-manager project register --project-dir <repo>
 skill-manager project resolve  --project-dir <repo>
 # 3. The step that makes publishing possible at all.
 skill-manager project sync --project-dir <repo> --checkout tla-spec-dev
-# 4. Edit under <repo>/.skill-manager/plugins/tla-spec-dev/, and RUN ITS TESTS:
+# 4. Edit under <repo>/.skill-manager/repos/tla-spec-dev/, and RUN ITS TESTS:
 #      uv run --with pytest --with pyyaml -m pytest tests -q
 #    Pre-existing failures are common here; prove yours are not new by
 #    re-running the failing set with your changes stashed.

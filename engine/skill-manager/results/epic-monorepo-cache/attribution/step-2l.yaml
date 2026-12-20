@@ -340,3 +340,27 @@ findings:
   effect: Build instructions assumed a configured checkout and did not distinguish writable cache reuse from read-only linked caches at the entry point.
   fix: Show the smallest target, workspace settings and version pin before details.
   pinned_by: w-mr-configure-moon and w-mr-root-to-ticket
+- id: R2L-43
+  channel: manual-review
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: skills/skt/src/skt/ticket.py
+  effect: The installed repository member was invisible to ticket and closeout script lookup and the bootstrap registration guard. Migration guidance recreated the old declaration.
+  fix: Check both layouts, count installed plugin members, and recommend the repos table.
+  pinned_by: test_ticket_and_closeout_find_repository_carrier and test_bootstrap_counts_installed_repo_plugins_separately
+- id: R2L-44
+  channel: manual migration rehearsal
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: README.md
+  effect: After replacing the legacy plugin and provisioning the repository the staged root lacked the CLI pin required by skt engine.
+  fix: Refresh home shims and verify the embedded CLI before switching launchers.
+  pinned_by: staged legacy home rehearsal and repeated discovery test
+- id: R2L-45
+  channel: full Claude suite
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/checks
+  effect: Graders rejected an explicit project home, valid source metadata, successful wildcard reads and a negated closing directive.
+  fix: Recognize equivalent evidence while testing wrong destinations, reversed order, invalid metadata and failed reads.
+  pinned_by: test_wave27_eval_hooks.py and test_mono_repo_eval_cases.py

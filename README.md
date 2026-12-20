@@ -440,6 +440,25 @@ umask 077
 python3 scripts/inventory-homes.py projects.json --directory ~/IdeaProjects --patches previews > inventory.json
 ```
 
+For a staged root containing the old plugin, check for unpublished changes and
+bindings first. After backing up, remove the conflicting installation with
+`skill-manager uninstall tla-spec-dev --keep-mcp` in the isolated copy.
+Install the released repository there, then run these checks in that same
+environment with `SKILL_MANAGER_HOME` set to the staged home.
+
+```sh
+skill-manager sync --skip-mcp --home "$SKILL_MANAGER_HOME"
+skill-manager repo provision tla-spec-dev
+skill-manager home shims --home "$SKILL_MANAGER_HOME"
+cd "$SKILL_MANAGER_HOME/repos/tla-spec-dev"
+"$SKILL_MANAGER_HOME/bin/cli/skt" engine --version
+"$SKILL_MANAGER_HOME/bin/cli/skt" moon run discovery:test
+"$SKILL_MANAGER_HOME/bin/cli/skt" moon run discovery:test
+```
+
+Require the release version and a cached repeat. Check plugin registrations
+and bindings before switching the launcher.
+
 The previews change only unpinned standard declarations. Check each with
 `git apply --check --unidiff-zero /absolute/path/to/preview.patch` from the
 matching project. Check the remote revision contains the repository manifest

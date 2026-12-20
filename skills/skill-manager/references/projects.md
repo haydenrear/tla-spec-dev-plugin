@@ -35,7 +35,7 @@ Each unit is one table, keyed by its kind and its installed name:
 [skills.git-issue]
 source = "github:haydenrear/git-issue-skill"
 
-[plugins.tla-spec-dev]
+[repos.tla-spec-dev]
 source = "github:haydenrear/tla-spec-dev-plugin"
 ```
 

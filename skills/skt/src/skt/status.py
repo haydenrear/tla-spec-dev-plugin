@@ -433,19 +433,19 @@ def _migration_lines(block: dict | None) -> list[str]:
     if block["declared"]:
         blocks = ", ".join(f"[skills.{n}]" for n in block["declared"])
         lines.append(f"           skill-project.toml declares {blocks} — delete that block; "
-                     f"{CARRIER} provides it (declare [plugins.{CARRIER}] source = "
+                     f"{CARRIER} provides it (declare [repos.{CARRIER}] source = "
                      f"\"{CARRIER_COORD}\" if the manifest has no {CARRIER} entry)")
     if block.get("carrier_as_plugin"):
         # The most common unmigrated shape, and the one that had no detector.
         name = block["carrier_as_plugin"]
         lines.append(f"           skill-project.toml declares [plugins.{name}] — that coordinate "
                      f"STILL RESOLVES (skt 0.8.2), so resolving installs a standalone {name} beside "
-                     f"{CARRIER} and nothing warns. Replace it with [plugins.{CARRIER}] source = "
+                     f"{CARRIER} and nothing warns. Replace it with [repos.{CARRIER}] source = "
                      f"\"{CARRIER_COORD}\"")
     if block.get("carrier_as_skill"):
         name = block["carrier_as_skill"]
         lines.append(f"           skill-project.toml declares the carrier as a skill "
-                     f"([skills.{name}]) — replace that block with [plugins.{CARRIER}] "
+                     f"([skills.{name}]) — replace that block with [repos.{CARRIER}] "
                      f"source = \"{CARRIER_COORD}\"; resolve refuses a plugin declared as a skill")
     if block.get("vendored_old_rung"):
         # The second edit, which nothing used to mention. A half-migrated

@@ -9,8 +9,11 @@ description: >-
   `skt moon`, the cache description, publishing as one commit, and tuning the
   environment. Trigger on "mono-repo", "skill-manager-repo.toml", "skt moon",
   "repo show", "add a workflow", "why did this rebuild", "share the build
-  cache", "configure Moon", "set up Moon", "cheap builds".
+  cache", "configure Moon", "set up Moon", "cheap builds", "ignored files block release".
 ---
+
+If ignored or untracked files block release, leave them in place. Ask the owner
+where to preserve them before moving anything or retrying release.
 
 # mono-repo
 

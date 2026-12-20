@@ -18,6 +18,13 @@ flowchart LR
     H --> K["R2L-36 · adapter guidance"]
     L["Manual review"] --> M["R2L-42 · selecting writable homes and configuring Moon"]
     M --> J
+    L --> O["R2L-43 · ticket, registration and closeout assumed plugins/"]
+    O --> P["Member inventory and two-layout lifecycle tests"]
+    P --> D
+    L --> Q["R2L-44 · missing CLI pin after migration"]
+    Q --> R["Rehearse shims, engine version and cached repeat"]
+    H --> S["R2L-45 · valid commands and source metadata rejected"]
+    S --> J
     J --> N["Live cases · agent choice and cost"]
     K --> N
     D --> N

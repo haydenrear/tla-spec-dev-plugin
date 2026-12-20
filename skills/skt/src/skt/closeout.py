@@ -388,10 +388,11 @@ def _script(root: Path, name: str) -> str:
     """A spec-double-2 script: the repository's own copy first, then the home's."""
     candidates = [root / "skills" / "spec-double-2" / "scripts" / name]
     home = os.environ.get("SKILL_MANAGER_HOME")
-    if home:
-        candidates.append(Path(home) / "plugins" / "tla-spec-dev" / "skills" / "spec-double-2" / "scripts" / name)
-    candidates.append(Path.home() / ".skill-manager" / "plugins" / "tla-spec-dev" / "skills" / "spec-double-2"
-                      / "scripts" / name)
+    roots = [Path(home)] if home else []
+    roots.append(Path.home() / ".skill-manager")
+    for base in roots:
+        for kind in ("repos", "plugins"):
+            candidates.append(base / kind / "tla-spec-dev" / "skills" / "spec-double-2" / "scripts" / name)
     for path in candidates:
         if path.is_file():
             return str(path)

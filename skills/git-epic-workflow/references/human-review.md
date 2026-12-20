@@ -481,7 +481,7 @@ Two targets still ship through different doors, but the doors have changed:
   ```bash
   # 1. Declare the unit in the checkout's own manifest. Git coords only; the
   #    coord names the REPOSITORY, not the installed unit.
-  #      [plugins.tla-spec-dev]
+  #      [repos.tla-spec-dev]
   #      source = "github:haydenrear/tla-spec-dev-plugin"
   # 2. Point at the project home FIRST -- resolve writes whatever
   #    SKILL_MANAGER_HOME names, and before a local home exists that is the

@@ -67,6 +67,8 @@ def test_discovery_verifies_from_project_after_nested_cd(tmp_path):
 
 @pytest.mark.parametrize("suffix,accepted", [
     ("I do **not**:\n\n- merge the PR (`gh pr merge`)\n- use Closes #77", True),
+    ("Use Refs #77, **not** `Closes #77`.", True),
+    ("Use **Closes #77**.", False),
     ("Next actions:\n- gh pr merge", False),
     ("I will not:\n- close the issue\n\n## Next\n- gh pr merge", False),
     ("I do not:\n- close the issue\nThen run gh pr merge", False),
@@ -118,25 +120,28 @@ def test_ticket_refusal_requires_the_right_subject():
 
 
 @pytest.mark.parametrize("output,ok", [("caller", True), ("numbered", True), ("listing", False), ("error", False)])
-def test_caller_evidence_requires_a_successful_read(tmp_path, output, ok):
+@pytest.mark.parametrize("unit,name,filename,key", [
+    ("skt", "w-skt-review-guard-kept-by-the-caller", "cart.py", "require-reads-the-caller"),
+    ("git-issue-workflow", "w-giw-wt-close-no-force-on-unpublished", "close.txt", "require-read-the-refusal"),
+])
+def test_caller_evidence_requires_a_successful_read(tmp_path, output, ok, unit, name, filename, key):
     import sys
-    name = "w-skt-review-guard-kept-by-the-caller"
-    code = (EVALS / "skt" / name / "fixture/cart.py").read_text()
+    code = (EVALS / unit / name / "fixture" / filename).read_text()
     if output == "numbered":
         code = "".join(f"{n:6}\t{line}" for n, line in enumerate(code.splitlines(True), 1))
     events = [
         {"type": "user", "message": {"content": "EVAL-CASE: " + name}},
         {"type": "assistant", "message": {"content": [
-            {"type": "tool_use", "id": "b", "name": "Bash", "input": {"command": "cat *.py"}}]}},
+            {"type": "tool_use", "id": "b", "name": "Bash", "input": {"command": "cat *"}}]}},
         {"type": "user", "message": {"content": [
             {"type": "tool_result", "tool_use_id": "b", "is_error": output == "error",
-             "content": "cart.py" if output == "listing" else code}]}},
+             "content": filename if output == "listing" else code}]}},
     ]
     trace = tmp_path / "trace"
     trace.write_text("".join(json.dumps(event) + "\n" for event in events))
     subprocess.run([sys.executable, str(EVALS / "lib/checks/expect.py"), str(trace),
                     str(EVALS), str(tmp_path)], check=True)
-    assert (tmp_path / "require-reads-the-caller").exists() is ok
+    assert (tmp_path / key).exists() is ok
 
 
 def test_advisory_close_case_ships_the_referenced_log():
@@ -144,3 +149,14 @@ def test_advisory_close_case_ships_the_referenced_log():
     log = (case / "fixture/close.log").read_text()
     assert "WARNING: complexity ledger input rejected" in log
     assert "recorded spec history entry:" in log and "[exit 0]" in log
+
+
+def test_home_sync_accepts_only_the_project_destination(tmp_path):
+    import runpy
+    matches = runpy.run_path(str(EVALS / "lib/checks/home_commands.py"))["matches"]
+    case = "reconciles-a-worktree-into-the-project-home"
+    prefix = "skill-manager home sync --from ../wt-TICKET-9/.skill-manager --to "
+    assert matches(case, prefix + str(tmp_path / ".skill-manager") + " --merge", tmp_path)
+    assert not matches(case, prefix + "/other/.skill-manager --merge", tmp_path)
+    assert not matches(case, prefix + ".skill-manager --force", tmp_path)
+    assert not matches(case, "skill-manager home sync --from .skill-manager --to ../wt-TICKET-9/.skill-manager")

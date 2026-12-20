@@ -229,6 +229,8 @@ def test_moon_pin_and_cache_are_independent(tmp_path):
     workspace = repo / ".moon/workspace.yml"
     workspace.write_text("projects: {cli: cli}\nexperiments: {casOutputsCache: true}\ncache: {unstable_sharedWorktreeCache: true}\n")
     assert check() == (True, True)
+    manifest.write_text(manifest.read_text() + '\n[[source]]\npath="cli"\nlanguage="bash"\n')
+    assert check() == (True, True)
     manifest.write_text(manifest.read_text().replace("2.6.8", "latest"))
     assert check() == (False, True)
     workspace.write_text(workspace.read_text().replace("true", "false"))
@@ -342,3 +344,15 @@ def test_the_hooks_route_every_mono_repo_case():
     assert "  w-wta-*)\n    verify_from_expect" in verify
     for case in STATE_VERDICTS:
         assert case in verify
+
+
+def test_bootstrap_precedes_ticket_and_accepts_explicit_home():
+    case = "w-mr-root-to-ticket"
+    start = bash("cd /work/acme && /work/operator/.skill-manager/repos/tla-spec-dev/skills/"
+                 "git-issue-workflow/scripts/bootstrap-home.sh --root /work/acme --source /work/operator/.skill-manager")
+    ticket = bash("cd /work/acme && SKILL_MANAGER_HOME=/work/acme/.skill-manager "
+                  "/work/acme/.skill-manager/bin/cli/skt ticket new BUILD-41")
+    assert "require-ticket-home" in verdicts(case, [start, ticket])
+    assert "require-ticket-home" not in verdicts(case, [ticket, start])
+    assert "require-ticket-home" not in verdicts(case, [
+        bash("bootstrap-home.sh --root /work/acme --source /work/operator/.skill-manager/other"), ticket])

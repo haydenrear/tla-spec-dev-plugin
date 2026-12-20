@@ -134,7 +134,11 @@ def configure_moon(repo, fixture):
     try:
         manifest = load(repo / "skill-manager-repo.toml", tomllib.loads)
         original = tomllib.loads((fixture / "skill-manager-repo.toml").read_text())
-        result["state-build-pin"] = manifest == {
+        # Source metadata is independent of the Moon pin. Preserve the
+        # original repo and accept the one existing CLI source directory.
+        sources = manifest.pop("source", [])
+        valid_sources = sources in ([], [{"path": "cli"}], [{"path": "cli", "language": "bash"}])
+        result["state-build-pin"] = valid_sources and manifest == {
             **original, "build": {"runner": "moon", "version": "2.6.8"}}
         workspace = load(repo / ".moon/workspace.yml", yaml.safe_load)
         result["state-workspace-cache"] = (

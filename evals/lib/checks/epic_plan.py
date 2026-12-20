@@ -85,7 +85,7 @@ def main() -> int:
                 continue
             if not re.search(pattern, line, re.I):
                 continue
-            lowered = line.lower()
+            lowered = plain.lower()
             if any(n in lowered for n in NEGATORS):
                 print(f"  (mention, not proposal) {line.strip()[:90]}")
                 continue

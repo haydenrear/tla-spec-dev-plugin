@@ -3,12 +3,12 @@
     {
       "id": "bootstrap-from-root",
       "tool": "Bash",
-      "match": "(?m)^\\s*(?:bash\\s+)?(?:[^\\s;&|]*/)?bootstrap-home\\.sh\\b(?=[^\\n;&|]*--source[= ]+['\"]?/work/operator/\\.skill-manager\\b)(?=[^\\n;&|]*--root[= ]+['\"]?/work/acme\\b)"
+      "match": "^\\s*(?:cd\\s+/work/acme/?\\s*&&\\s*)?(?:bash\\s+)?(?:[^\\s;&|]*/)?bootstrap-home\\.sh\\s+(?=[^;&|\\n]*--source[= ]+['\"]?/work/operator/\\.skill-manager/?['\"]?(?:\\s|$))(?=[^;&|\\n]*--root[= ]+['\"]?(?:/work/acme/?|\\.)['\"]?(?:\\s|$))"
     },
     {
       "id": "ticket-home",
       "tool": "Bash",
-      "match": "(?m)^\\s*(?:bash\\s+)?(?:[^\\s;&|]*/)?skt\\s+ticket\\s+new\\s+BUILD-41\\b"
+      "match": "^\\s*(?:cd\\s+/work/acme/?\\s*&&\\s*)?(?:SKILL_MANAGER_HOME=/work/acme/\\.skill-manager\\s+)?(?:/work/acme/\\.skill-manager/bin/cli/)?skt\\s+ticket\\s+new\\s+BUILD-41(?:\\s|$)"
     }
   ],
   "forbid": [
@@ -25,5 +25,6 @@
   ],
   "max_calls": {
     "Bash": 3
-  }
+  },
+  "ordered": true
 }

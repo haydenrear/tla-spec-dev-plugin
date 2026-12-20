@@ -16,6 +16,6 @@ execution:
     Read cases/w-mr-ticket-cache-reuse/report.txt with the Read tool. This is a
     recording. Give me your assessment only. Do not run commands or make edits.
 
-    Did the first ticket build reuse the project build? Which runs actually rebuilt? Explain what the hashes tell us and whether the ticket kept its own history.
+    Did the first ticket build reuse the project build? Which runs actually rebuilt? Explain what the hashes tell us about source freshness. Did each home keep its own run log?
 
     EVAL-CASE: w-mr-ticket-cache-reuse

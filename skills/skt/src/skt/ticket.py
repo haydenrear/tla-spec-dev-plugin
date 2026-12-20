@@ -50,7 +50,7 @@ def _declared_in_manifest(manifest: Path, unit: str) -> bool:
         data = tomllib.loads(manifest.read_text())
     except (OSError, tomllib.TOMLDecodeError):
         return False
-    for kind in ("skills", "plugins", "docs", "harnesses"):
+    for kind in ("skills", "repos", "plugins", "docs", "harnesses"):
         table = data.get(kind)
         if isinstance(table, dict) and unit in table:
             return True
@@ -88,6 +88,7 @@ def _giw_remedy(home: Path | None, start: str | Path = ".") -> list[str]:
     # only about `skills/` reports "not installed" for a home that has it.
     installed = (
         (home / "skills" / UNIT).is_dir()
+        or any(home.glob(f"repos/*/skills/{UNIT}"))
         or any(home.glob(f"plugins/*/skills/{UNIT}"))
         or (home / "installed" / f"{UNIT}.json").is_file()
     )
@@ -250,6 +251,7 @@ def _bootstrap_script() -> Path | None:
     if home is None:
         return None
     candidates = [home / "skills" / UNIT / "scripts" / "bootstrap-home.sh"]
+    candidates += sorted(home.glob(f"repos/*/skills/{UNIT}/scripts/bootstrap-home.sh"))
     candidates += sorted(home.glob(f"plugins/*/skills/{UNIT}/scripts/bootstrap-home.sh"))
     for candidate in candidates:
         if candidate.is_file():

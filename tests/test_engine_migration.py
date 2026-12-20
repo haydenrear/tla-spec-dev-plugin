@@ -186,3 +186,19 @@ def test_home_control_requires_real_evidence_and_command(tmp_path, monkeypatch):
     verify("skt ticket new TICKET-42")
     assert (out / "front-door-runs").exists() and (out / "front-door").exists()
     assert not (out / "source-undamaged").exists()
+
+
+def test_bootstrap_counts_installed_repo_plugins_separately(tmp_path):
+    script = (ROOT / "skills/git-issue-workflow/scripts/bootstrap-home.sh").read_text()
+    body = script[script.index("home_members() {"):script.index("\nskill_count() {")]
+    records = tmp_path / "installed/demo"
+    records.mkdir(parents=True)
+    (records.parent / "demo.json").write_text('{"unitKind":"REPO"}')
+    (tmp_path / "repos/demo").mkdir(parents=True)
+    for name, path in [("carrier", "."), ("escape", ".."), ("missing", "other")]:
+        (records / (name + ".json")).write_text(json.dumps(
+            dict(name="demo/" + name, unitKind="PLUGIN", subpath=path)))
+    for kind, expected in [("PLUGIN", "carrier\n"), ("SKILL", "")]:
+        assert subprocess.check_output(["bash", "-c", body + '\nhome_members "$1" "$2"',
+                                        "_", tmp_path, kind], env=dict(os.environ, PY=sys.executable),
+                                       text=True) == expected

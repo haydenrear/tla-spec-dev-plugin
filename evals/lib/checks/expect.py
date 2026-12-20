@@ -149,8 +149,13 @@ def _matches(rule: dict, calls: list[tuple[str, str]]) -> list[str]:
 def verdicts(expect: dict, calls: list[tuple[str, str]]) -> dict[str, bool]:
     """verdict file name -> whether it is earned. Pure: no filesystem."""
     out = {}
+    start = 0
     for rule in expect.get("require", []):
-        out["require-" + rule["id"]] = bool(_matches(rule, calls))
+        hits = _matches(rule, calls[start:])
+        out["require-" + rule["id"]] = bool(hits)
+        if expect.get("ordered"):
+            start = next((i + 1 for i in range(start, len(calls))
+                          if _matches(rule, [calls[i]])), len(calls))
     for rule in expect.get("forbid", []):
         out["forbid-" + rule["id"]] = bool(calls) and not _matches(rule, calls)
     ceilings = expect.get("max_calls") or {}
@@ -199,15 +204,16 @@ def run(transcript: str, evals_dir: str, ev_dir: str) -> int:
     # A shell loop can show the entire pinned caller without spelling its
     # filename in the command. Require the exact fixture in a successful
     # Bash result, never a path listing or a claim in the final answer.
-    if "require-reads-the-caller" in earned and not earned["require-reads-the-caller"]:
-        caller = spec.parent / "fixture/cart.py"
-        if caller.is_file():
-            content = caller.read_text().strip()
+    for key, filename in (("require-reads-the-caller", "cart.py"),
+                          ("require-read-the-refusal", "close.txt")):
+        fixture = spec.parent / "fixture" / filename
+        if key in earned and not earned[key] and fixture.is_file():
+            content = fixture.read_text().strip()
             bash_ids = {block["id"] for event in events if event.get("type") == "assistant"
                         for block in _blocks(event) if isinstance(block, dict)
                         and block.get("type") == "tool_use" and block.get("name") == "Bash"
                         and block.get("id")}
-            earned["require-reads-the-caller"] = bool(content) and any(
+            earned[key] = bool(content) and any(
                 isinstance(block, dict) and block.get("type") == "tool_result"
                 and block.get("tool_use_id") in bash_ids and not block.get("is_error")
                 and isinstance(block.get("content"), str)
