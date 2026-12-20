@@ -100,6 +100,10 @@ def _load_yaml():
 
 def find_case_files(root: Path) -> list[Path]:
     """Every `<unit>/<case>/case.yaml` under the eval root, sorted."""
+    if (root / "evals/lib/place.sh").is_file():
+        # Match Claude's recursive discovery in the staged plugin. The engine
+        # sandbox probe and closed history have already been moved out.
+        return sorted(root.rglob("case.yaml"))
     return sorted(root.glob("*/*/case.yaml"))
 
 

@@ -3,7 +3,8 @@ name: skt
 description: >-
   The `skt` CLI: orientation and change management for skill-manager homes. Use
   at SESSION START for what is loaded, which home tier this session writes,
-  whether you are in an epic or a ticket, and what is stale. Trigger on "what
+  whether you are in an epic or a ticket, and what is stale. Run `skt check`
+  to compare a project home with upstream before dispatch. Trigger on "what
   skills are loaded", "am I in a ticket/epic", "update this skill", "new
   version", "sync skills", "publish my skill edit", "please sync with root to
   publish changes globally", "start/finish a ticket", "clean up/retire/sweep

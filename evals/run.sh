@@ -228,14 +228,14 @@ else
 fi
 [ ${#case_globs[@]} -gt 1 ] && case_glob="${case_globs[*]}"
 
-grant=$(python3 "$here/lib/grant.py" "$here" "${case_globs[@]}") || grant=""
+grant=$(python3 "$here/lib/grant.py" "$view" "${case_globs[@]}") || grant=""
 
 # SI-21: a `type: regex` grader is compiled by the harness's JavaScript engine.
 # Three of mine used Python inline flags `(?is)`, every grader in the case threw
 # at scoring time, and the case came back 0.00 -- a red row with a score, not an
 # error, and billed. This says so BEFORE the money is spent. It never refuses
 # (GOAL-no-new-gates) and `|| true` keeps its own failure off the run.
-python3 "$here/lib/check_graders.py" "$here" || true
+python3 "$here/lib/check_graders.py" "$view" || true
 
 # #389 (SI-22-DF-08): an unparseable `case.yaml` drops out of the corpus
 # SILENTLY -- the runner prints one unnamed line mid-run and the totals look
@@ -244,7 +244,7 @@ python3 "$here/lib/check_graders.py" "$here" || true
 # commit, merged without anyone noticing. Parsing costs nothing and needs no
 # billing. It never refuses (GOAL-no-new-gates) and `|| true` keeps its own
 # failure off the run.
-python3 "$here/lib/check_cases_parse.py" "$here" || true
+python3 "$here/lib/check_cases_parse.py" "$view" || true
 
 if [ -n "$grant" ]; then
     echo "eval: granting $grant (derived from the cases' allowed_tools)"
@@ -551,7 +551,7 @@ set -e
 # It never refuses, and its own failure is never the run's (`|| true`): a case
 # being undecidable is a fact about the view, not a fault in the work, and
 # GOAL-no-new-gates means no line in this script may block on one.
-python3 "$here/lib/undecided.py" "$here" "${case_globs[@]}" || true
+python3 "$here/lib/undecided.py" "$view" "${case_globs[@]}" || true
 
 # -------------------------------------------------------------- harvest
 # Which arm a result belongs to is written INTO each result directory, so a

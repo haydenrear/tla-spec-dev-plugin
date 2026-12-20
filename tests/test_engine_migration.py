@@ -134,3 +134,16 @@ def test_transfer_rejects_unrelated_redirect(monkeypatch):
     monkeypatch.setattr(m, "graphql", lambda *a, **kw: {"node": {"timelineItems": {"nodes": []}}})
     with pytest.raises(SystemExit, match="history"):
         m.transfer("1", {"state": "open"})
+
+
+def test_staged_case_discovery_includes_spec_evals(tmp_path):
+    parser = module("evals/lib/check_cases_parse.py")
+    place = tmp_path / "evals/lib/place.sh"
+    place.parent.mkdir(parents=True)
+    place.touch()
+    cases = [tmp_path / "evals/skt/ticket/case.yaml",
+             tmp_path / "specs/evals/evidence/cases/plan/case.yaml"]
+    for case in cases:
+        case.parent.mkdir(parents=True)
+        case.touch()
+    assert parser.find_case_files(tmp_path) == cases

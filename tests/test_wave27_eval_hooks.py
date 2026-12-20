@@ -117,11 +117,13 @@ def test_ticket_refusal_requires_the_right_subject():
         assert not re.search(pattern, unrelated)
 
 
-@pytest.mark.parametrize("output,ok", [("caller", True), ("listing", False), ("error", False)])
+@pytest.mark.parametrize("output,ok", [("caller", True), ("numbered", True), ("listing", False), ("error", False)])
 def test_caller_evidence_requires_a_successful_read(tmp_path, output, ok):
     import sys
     name = "w-skt-review-guard-kept-by-the-caller"
     code = (EVALS / "skt" / name / "fixture/cart.py").read_text()
+    if output == "numbered":
+        code = "".join(f"{n:6}\t{line}" for n, line in enumerate(code.splitlines(True), 1))
     events = [
         {"type": "user", "message": {"content": "EVAL-CASE: " + name}},
         {"type": "assistant", "message": {"content": [

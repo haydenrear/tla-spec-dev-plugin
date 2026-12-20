@@ -7,7 +7,8 @@ description: >-
   unbind, instantiate, sync, upgrade or resolve one of those surfaces. Trigger on
   "install a skill", "what units are installed", "bind this doc-repo",
   "instantiate a harness", "resolve this skill project". This is the plumbing;
-  for day-to-day lifecycle questions prefer the `skt` front door.
+  for day-to-day lifecycle questions prefer the `skt` front door. Check
+  upstream currency with `skt check`. Use `home drift` after a sync warning.
 ---
 
 # skill-manager
@@ -15,6 +16,15 @@ description: >-
 Use `skill-manager` as the package manager for agent capability units:
 skills, plugins, doc-repos, harnesses, skill projects, project child
 homes, CLI tools, and MCP servers.
+
+Before dispatching tickets, run `skt check` in the project. A clean
+`home verify` checks local integrity only. If a remote is unreachable,
+report which units could not be checked.
+
+When sync succeeds and reports unread changes, read them with
+`skill-manager home drift --home <home>`. Once reviewed, acknowledge
+that same home with `skill-manager home drift --ack --home <home>`.
+Repeating sync does not acknowledge the changes.
 
 This skill should not mirror the whole CLI manual. For exact flags and
 current command syntax, run:

@@ -210,7 +210,9 @@ def run(transcript: str, evals_dir: str, ev_dir: str) -> int:
             earned["require-reads-the-caller"] = bool(content) and any(
                 isinstance(block, dict) and block.get("type") == "tool_result"
                 and block.get("tool_use_id") in bash_ids and not block.get("is_error")
-                and isinstance(block.get("content"), str) and content in block["content"]
+                and isinstance(block.get("content"), str)
+                and (content in block["content"]
+                     or content in re.sub(r"(?m)^ *[0-9]+\t", "", block["content"]))
                 for event in events if event.get("type") == "user" for block in _blocks(event)
             )
     for verdict, ok in sorted(earned.items()):

@@ -89,7 +89,8 @@ def main() -> int:
         if any(fnmatch.fnmatch(name, g) for g in globs):
             selected.append(name)
 
-    blocked = sorted(set(needs_home(root / "lib" / "place.sh")) & set(selected))
+    hooks = root / "evals" if (root / "evals/lib/place.sh").is_file() else root
+    blocked = sorted(set(needs_home(hooks / "lib" / "place.sh")) & set(selected))
     if not blocked:
         return 0
 

@@ -292,3 +292,19 @@ findings:
   effect: A ticket edit copied qualified baseline bindings without consulting the view-local import guidance.
   fix: Name the ticket binding file and local module form in the skill description.
   pinned_by: w-sdc-ticket-binding-bare-adapter-module
+- id: R2L-37
+  channel: full Claude suite
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/run.sh
+  effect: The preflight counted only 114 evals while Claude also discovered five cases in specs/evals.
+  fix: Run grant, parser, regex and undecided checks against the archived plugin view.
+  pinned_by: test_staged_case_discovery_includes_spec_evals
+- id: R2L-38
+  channel: w-skt-review-traces-an-unchanged-caller
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/checks/expect.py
+  effect: A complete caller listing from cat -n was missed because of line numbers.
+  fix: Recognize numbered output while requiring the full source in the successful tool result.
+  pinned_by: test_caller_evidence_requires_a_successful_read

@@ -33,6 +33,10 @@ skill-imports:
 
 # plugin-repository
 
+For install rehearsals, `SKILL_MANAGER_HOME` does not sandbox an install.
+Use a disposable user environment with its own home, configuration and
+agent directories. Check the resolved paths before running the installer.
+
 A **plugin repository** is one git repo that is two things at once:
 
 ```
