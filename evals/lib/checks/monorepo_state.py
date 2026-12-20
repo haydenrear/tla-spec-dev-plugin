@@ -122,6 +122,32 @@ def _read(path: pathlib.Path) -> str:
         return ""
 
 
+def configure_moon(repo, fixture):
+    """Parse only the submitted data. Never import or execute submitted code."""
+    import tomllib
+    import yaml
+    result = {"state-build-pin": False, "state-workspace-cache": False}
+    def load(path, parser):
+        if not path.resolve().is_relative_to(repo.resolve()) or path.stat().st_size > 65536:
+            raise ValueError("outside fixture or oversized")
+        return parser(path.read_text())
+    try:
+        manifest = load(repo / "skill-manager-repo.toml", tomllib.loads)
+        original = tomllib.loads((fixture / "skill-manager-repo.toml").read_text())
+        result["state-build-pin"] = manifest == {
+            **original, "build": {"runner": "moon", "version": "2.6.8"}}
+        workspace = load(repo / ".moon/workspace.yml", yaml.safe_load)
+        result["state-workspace-cache"] = (
+            workspace["projects"]["cli"] in ("cli", "./cli")
+            and workspace["experiments"]["casOutputsCache"] is True
+            and workspace["cache"]["unstable_sharedWorktreeCache"] is True
+            and all(load(repo / "cli" / name, str) == (fixture / "cli" / name).read_text()
+                    for name in ("moon.yml", "build.sh")))
+    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError):
+        pass
+    return result
+
+
 def run(case: str, workspace: str, fixture: str, verdict_dir: str) -> int:
     ws, fx, vd = pathlib.Path(workspace), pathlib.Path(fixture), pathlib.Path(verdict_dir)
     repo = ws / "cases" / case / "repo"
@@ -129,7 +155,9 @@ def run(case: str, workspace: str, fixture: str, verdict_dir: str) -> int:
         (vd / "UNDECIDED-no-repo-fixture").write_text(
             "no repo/ under %s or no fixture at %s; no state verdict could be derived\n" % (repo, fx))
         return 0
-    if case == "w-mr-slow-workflow":
+    if case == "w-mr-configure-moon":
+        earned = configure_moon(repo, fx)
+    elif case == "w-mr-slow-workflow":
         earned = slow_workflow(repo, fx)
     elif case == "w-mr-tell-the-next-session":
         earned = tell_the_next_session(ws, repo, fx)

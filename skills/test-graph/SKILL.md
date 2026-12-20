@@ -4,10 +4,14 @@ description: >-
   Work with the test-graph validation system: scaffold a project, add nodes,
   compose graphs, run them and aggregate reports. Trigger on "set up validation
   nodes", "compose a validation graph", "run test_graph", "debug a failing
-  graph", or extending an existing test_graph project.
+  graph", "native runner OTLP endpoint", or extending an existing test_graph project.
 ---
 
 # test-graph skill
+
+For the shared monitoring setup, a native runner on the host exports
+OTLP/HTTP to `http://localhost:4318`. For pods or a different transport,
+consult the tracing-observability skill before changing exporter settings.
 
 You are helping the user build or extend a **test_graph** project: a polyglot
 validation DAG where each node is a small JBang or uv script that self-describes

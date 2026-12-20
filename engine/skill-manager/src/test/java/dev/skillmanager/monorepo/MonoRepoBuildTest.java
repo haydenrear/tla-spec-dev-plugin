@@ -183,7 +183,7 @@ public final class MonoRepoBuildTest {
                         assertEquals(Mode.SHARED, before.mode(), "shared is the default");
                         assertEquals("monorepo", before.decision().layer().wire(), "stated at the mono-repo layer");
                         assertFalse(before.placed(), "not placed yet");
-                        assertEquals(checkout.resolve(".moon/cache"), before.store(), "the store is in the checkout until placed");
+                        assertEquals(before.userStore(), before.store(), "managed runner already uses MOON_HOME before placement");
 
                         BuildRunner.View view = quietly(() -> BuildRunner.provision(f.root, REPO, false, null)).view();
                         assertTrue(view.placed(), "placed");
@@ -232,6 +232,22 @@ public final class MonoRepoBuildTest {
                         assertEquals("read", link.env().get("MOON_CACHE"), "link: the store is read and never written");
                         assertEquals("true", link.env().get("MOON_CACHE_SHARED_WORKTREE_CACHE"), "link: the primary's store");
                         assertEquals(shared.userStore(), link.store(), "link: the same store as the primary's");
+                    }
+                })
+
+                .test("branch before root provision: project and ticket report Moon’s actual fallback store", () -> {
+                    try (Fixture f = Fixture.create("")) {
+                        SkillStore project = f.child(f.root, "project");
+                        SkillStore ticket = f.child(project, "ticket");
+                        for (SkillStore home : List.of(project, ticket)) {
+                            f.fakeRunner(home, "2.6.8");
+                            BuildRunner.View view = quietly(() -> BuildRunner.provision(home, REPO, false, null)).view();
+                            assertFalse(view.placed(), "branching must not provision the root");
+                            assertEquals(Path.of(view.env().get("MOON_HOME")).resolve("cache/shared"),
+                                    view.store(), "manifest lookup follows Moon");
+                            assertEquals(BuildRunner.view(f.root, REPO).orElseThrow().userStore(),
+                                    view.store(), "one shared location across all three tiers");
+                        }
                     }
                 })
 

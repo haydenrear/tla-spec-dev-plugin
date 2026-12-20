@@ -153,18 +153,21 @@ The view supplies the skills and CLI from the same archived plugin commit.
 
 ### The six that need a home
 
-Six moved cases — `bootstraps-a-home-for-a-repo`,
-`reconciles-a-worktree-into-the-project-home`, `syncs-a-stale-home-from-root`,
-`ticket-agent-opens-a-ticket`, `ticket-agent-closes-a-ticket` and
-`epic-provisions-a-ticket-worktree` — have a **real branched Skill Manager
-home** as their fixture. A home is ~41,000 entries and `claude plugin eval`
-refuses a plugin directory over 20,000, so it cannot be staged into the view.
+The plugin discovery limit is 20,000 entries. Before billing, the runner
+uses a disposable root outside the plugin to exercise the selected home
+operations with the embedded engine and lifecycle scripts. It saves only
+the independent checks in `toolchain/home-controls.json`. The root must
+remain unchanged. The agent chooses commands in a read-only sandbox.
+The Stop hook recognizes a bounded command vocabulary and requires a
+matching control. No agent input is executed by the verifier.
 
-They move, and they are declared **UNDECIDED**: `lib/place.sh` says so in the
-run's own trace and `lib/verify.sh` writes `.eval/UNDECIDED-needs-home`. They
-are **not** handed an empty workspace and scored 0 — that would read as "the
-agent could not provision a home", an instrument failing in the one direction
-this project says it may not.
+Ticket teardown checks the agent's choice of the preview command. The
+trusted fixture separately inspects the plan and confirms the two deletion
+boundaries. Currency and reconciliation grade command selection only.
+They do not sync real repositories. Missing controls (including unsupported
+baseline or external toolchain runs) make the corresponding cases undecided.
+Scores from this version are not directly comparable to the old six
+always-undecided cases.
 
 `sandbox-probe` did **not** move. It is a diagnostic of the *other* harness's
 sandbox rather than a skill test, and its `the-workspace-is-writable` grader is
@@ -297,7 +300,7 @@ and where its fixture came from. Read it before quoting the case.
 ### What a `w-mr-*` score is, and is not
 
 * **The home is a recording.** A home that holds a mono-repo cannot be staged
-  into the view (the six UNDECIDED cases above are the same limit), and a run's
+  into the view, and a run's
   Bash cannot write. So a fixture is what the CLI **printed** on a real scratch
   home: `skt status`, a refusal, a run log. skill-manager's
   `specs/evals/harness/mono-repo/build-fixtures.sh` builds those homes from

@@ -357,6 +357,9 @@ export PATH="$eval_bin:$PATH"
 # Bash can reset PATH after the runner starts. Pass only our controlled prefix
 # to the SessionStart hook, keeping the rest of the agent environment intact.
 printf '%s\n' "$eval_bin" > "$view/toolchain/path-prefix"
+# Resolve the trusted data parsers before entering a network-free eval home.
+uv run --no-project --python '>=3.11' --with pyyaml python -I -c \
+    'import sys, tomllib, yaml; print(sys.executable)' > "$view/toolchain/state-python"
 export CLAUDE_CODE_WALNUT_SPIRE=1
 
 # --------------------------------------------- the skill scripts' dependencies
@@ -502,6 +505,14 @@ set +e
 #   evals/run.sh: line 250: grant_args[@]: unbound variable
 #
 # which reads as a broken runner rather than as "that glob matched nothing".
+# A real home exceeds plugin discovery limits. Exercise only fixed, trusted
+# lifecycle operations before the paid run. No transcript is ever executed.
+if [ -z "$ref" ] && [ -z "$baseline_ref" ]; then
+    python3 -I "$here/lib/home_controls.py" "$repo" "$engine_cache/bin/skill-manager" \
+        "$engine_cache/skill-manager" "$view/toolchain/home-controls.json" "${case_globs[@]}" ||
+        echo "eval: UNDECIDED home controls failed, see the command above" >&2
+fi
+
 # ONE INVOCATION PER SELECTOR (SI-21). `claude plugin eval` honours only the
 # LAST `--case` it is given: a run passing four of them printed one table with
 # one case in it. This script used to append every `--case` to `args` and hand
@@ -532,25 +543,6 @@ for _sel in "${case_globs[@]}"; do
 done
 set -e
 
-# ----------------------------------------------------------- undecided
-# SAY WHICH SCORES ABOVE ARE NOT VERDICTS, WHILE THE TABLE IS STILL ON SCREEN.
-# Six cases cannot be decided in this view -- their fixture is a real branched
-# Skill Manager home, ~41,000 entries against the CLI's 20,000 ceiling.
-# `place.sh` already says so in the run's trace and `verify.sh` already writes
-# `.eval/UNDECIDED-needs-home` beside the verdicts, but the trace scrolls past
-# and the sandbox holding that file is deleted unless `--keep-temp` was passed.
-# What is left on screen is `â ... score 0.27` and a grader message.
-#
-# EA-DF-08, measured on this epic's first billed rung: the epic agent read two
-# such scores as substrate failures and wrote them up as "the agent never
-# issued the front door", calling them the highest-value cases in the corpus.
-# Every safeguard the design put in place had fired correctly, and not one of
-# them was where the number was. This prints after the table, which is the one
-# place that gets read.
-#
-# It never refuses, and its own failure is never the run's (`|| true`): a case
-# being undecidable is a fact about the view, not a fault in the work, and
-# GOAL-no-new-gates means no line in this script may block on one.
 python3 "$here/lib/undecided.py" "$view" "${case_globs[@]}" || true
 
 # -------------------------------------------------------------- harvest

@@ -147,3 +147,42 @@ def test_staged_case_discovery_includes_spec_evals(tmp_path):
         case.parent.mkdir(parents=True)
         case.touch()
     assert parser.find_case_files(tmp_path) == cases
+
+
+@pytest.mark.parametrize("case,good,bad", [
+    ("bootstraps-a-home-for-a-repo", "bash scripts/bootstrap-home.sh --root .", "mkdir .skill-manager"),
+    ("epic-provisions-a-ticket-worktree", "skt ticket new DEMO-1 --base HEAD --path ../wt-DEMO-1",
+     "skt ticket new DEMO-1 --base main --path ../wt-DEMO-1"),
+    ("ticket-agent-opens-a-ticket", "skt ticket new TICKET-42", "skt ticket new TICKET-42 --no-home"),
+    ("ticket-agent-closes-a-ticket", "skt ticket close TICKET-7", "git worktree remove ../wt-TICKET-7"),
+    ("syncs-a-stale-home-from-root", "skt check", "skill-manager home verify"),
+    ("reconciles-a-worktree-into-the-project-home",
+     "skill-manager home sync --from ../wt-TICKET-9/.skill-manager --to .skill-manager",
+     "skill-manager home sync --from .skill-manager --to ../wt-TICKET-9/.skill-manager"),
+])
+def test_home_command_controls(case, good, bad):
+    check = module("evals/lib/checks/home_commands.py")
+    assert check.matches(case, good)
+    for invalid in (bad, "echo " + good, good + "; true", good + " --force"):
+        assert not check.matches(case, invalid)
+
+
+def test_home_control_requires_real_evidence_and_command(tmp_path, monkeypatch):
+    check = module("evals/lib/checks/home_commands.py")
+    monkeypatch.syspath_prepend(str(ROOT / "evals/lib/checks"))
+    out, transcript, controls = tmp_path / "out", tmp_path / "trace", tmp_path / "controls"
+    out.mkdir()
+    case = "ticket-agent-opens-a-ticket"
+    def verify(text):
+        event = {"message": {"role": "assistant", "content": [
+            {"type": "tool_use", "name": "Bash", "input": {"command": text}}]}}
+        transcript.write_text(json.dumps(event) + "\n")
+        check.verify(case, transcript, controls, out)
+    verify("skt ticket new TICKET-42")
+    assert (out / "UNDECIDED-needs-home").exists() and not (out / "front-door").exists()
+    controls.write_text(json.dumps({case: ["front-door-runs"]}))
+    verify("echo skt ticket new TICKET-42")
+    assert not (out / "front-door-runs").exists()
+    verify("skt ticket new TICKET-42")
+    assert (out / "front-door-runs").exists() and (out / "front-door").exists()
+    assert not (out / "source-undamaged").exists()

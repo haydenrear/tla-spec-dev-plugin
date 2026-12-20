@@ -9,7 +9,7 @@ description: >-
   version", "sync skills", "publish my skill edit", "please sync with root to
   publish changes globally", "start/finish a ticket", "clean up/retire/sweep
   worktrees", "reclaim disk space from worktrees", "how big is this home", "private bytes",
-  "how much disk would removal free", session startup.
+  "how much disk would removal free", "branch a project home", "skt moon", session startup.
 ---
 
 # skt
@@ -144,6 +144,12 @@ release --all --home <home>`) after the close-out gate accepts and before the
 worktree is removed; a dry run shows the command.
 
 ## Building in a mono-repo: `skt moon`
+
+Run the smallest target that checks the change. For a code ticket, keep
+the normal writable home. Reserve `--cache-profile cheap` for work that
+won't build. A linked tool cache is read-only. Moon can still share outputs
+between writable homes. Use the mono-repo skill for workspace setup.
+
 
 A mono-repo (`skill-manager-repo.toml` at its root) may name a build runner in
 a `[build]` table. The runner is moon, at a pinned version, and `skt moon` is

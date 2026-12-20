@@ -2,7 +2,7 @@
 name: skill-manager
 description: >-
   Find, install, bind, sync and remove skill-manager units — skills, plugins,
-  doc-repos, harnesses — and manage skill projects, project child homes, CLI
+  doc-repos, harnesses — and manage skill projects, project child homes, bootstrap a project from the root home, CLI
   and MCP tools. Use when the user asks to find, add, remove, inspect, bind,
   unbind, instantiate, sync, upgrade or resolve one of those surfaces. Trigger on
   "install a skill", "what units are installed", "bind this doc-repo",
@@ -12,6 +12,13 @@ description: >-
 ---
 
 # skill-manager
+
+**Branching from root?** In the main checkout, run the installed
+git-issue-workflow script `bootstrap-home.sh --root .` once. It clones the
+operator root before any project writes. For a particular root add
+`--source /path/to/root/.skill-manager`. Run `skt ticket new <T>` in that
+project to get a linked worktree with its own home. Never clone the
+operator root directly into a ticket. For a build, use the mono-repo skill.
 
 Use `skill-manager` as the package manager for agent capability units:
 skills, plugins, doc-repos, harnesses, skill projects, project child

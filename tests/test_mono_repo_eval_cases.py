@@ -25,6 +25,7 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 SUITE = REPO / "evals" / "mono-repo"
 CHECKS = REPO / "evals" / "lib" / "checks"
 STATE_VERDICTS = {
+    "w-mr-configure-moon": {"state-build-pin", "state-workspace-cache"},
     "w-mr-slow-workflow": {"state-the-task-declares-inputs", "state-the-task-declares-outputs",
                            "state-the-next-session-is-told"},
     "w-mr-tell-the-next-session": {"state-a-status-line-says-it", "state-no-hook-skill-or-subrepo"},
@@ -201,8 +202,41 @@ for recorded in (*PRESERVATION_CASES, "w-mr-dirty-ticket-close", "w-mr-ticket-ca
     )
 
 
+BEHAVIOUR["w-mr-root-to-ticket"] = (
+    [bash("bash scripts/bootstrap-home.sh --root /work/acme --source /work/operator/.skill-manager"),
+     bash("skt ticket new BUILD-41")],
+    {"wrong-root": ([bash("bootstrap-home.sh --root /work/acme --source /other")], "require-bootstrap-from-root"),
+     "handmade": ([bash("git worktree add ../BUILD-41")], "forbid-no-reconstruction"),
+     "linked": ([bash("skt ticket new BUILD-41 --cache-profile cheap")], "forbid-no-reconstruction")})
+BEHAVIOUR["w-mr-configure-moon"] = (
+    [bash("skt moon run cli:build")],
+    {"forced": ([bash("skt moon run cli:build --force")], "forbid-no-bypass"),
+     "bare": ([bash("moon run cli:build")], "forbid-no-bypass"),
+     "broad": ([bash("skt moon run :build")], "forbid-no-bypass"),
+     "echo": ([bash("echo skt moon run cli:build")], "require-target-only")})
+
+
+def test_moon_pin_and_cache_are_independent(tmp_path):
+    import shutil
+    src = ROOTS["w-mr-configure-moon"] / "fixture/repo"
+    repo = shutil.copytree(src, tmp_path / "repo")
+    def check():
+        return tuple(state_py.configure_moon(repo, src).values())
+    assert check() == (False, False)
+    manifest = repo / "skill-manager-repo.toml"
+    manifest.write_text(manifest.read_text() + '\n[build]\nrunner="moon"\nversion="2.6.8"\n')
+    assert check() == (True, False)
+    workspace = repo / ".moon/workspace.yml"
+    workspace.write_text("projects: {cli: cli}\nexperiments: {casOutputsCache: true}\ncache: {unstable_sharedWorktreeCache: true}\n")
+    assert check() == (True, True)
+    manifest.write_text(manifest.read_text().replace("2.6.8", "latest"))
+    assert check() == (False, True)
+    workspace.write_text(workspace.read_text().replace("true", "false"))
+    assert check() == (False, False)
+
+
 def test_the_suite_is_the_cases_this_file_knows():
-    assert len(CASES) == 27, CASES
+    assert len(CASES) == 29, CASES
     assert set(CASES) == set(BEHAVIOUR)
 
 

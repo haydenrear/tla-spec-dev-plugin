@@ -316,3 +316,27 @@ findings:
   effect: The standalone ticket fixture skipped home provisioning and could not resolve WTA for ticket actions without an operator override.
   fix: Supply embedded WTA for every invocation, preserve the missing-home probes and prefer the workflow from the checkout.
   pinned_by: skt.ticket-roundtrip
+- id: R2L-40
+  channel: sktMonorepo
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: engine/skill-manager/src/main/java/dev/skillmanager/repo/BuildRunner.java
+  effect: Branching before root provisioning made manifest lookup follow the root checkout even though managed Moon wrote under MOON_HOME.
+  fix: Resolve shared managed store paths from the same bare-primary fallback as the runner. Keep legacy checkouts and private modes separate.
+  pinned_by: MonoRepoBuildTest and skt.moon-ticket
+- id: R2L-41
+  channel: full Claude suite
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/place.sh
+  effect: Six lifecycle cases could never supply real home evidence within the plugin entry limit.
+  fix: Test fixed operations in a disposable home before billing. Match commands independently and never execute model output.
+  pinned_by: test_home_control_requires_real_evidence_and_command
+- id: R2L-42
+  channel: manual-review
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: skills/mono-repo/SKILL.md
+  effect: Build instructions assumed a configured checkout and did not distinguish writable cache reuse from read-only linked caches at the entry point.
+  fix: Show the smallest target, workspace settings and version pin before details.
+  pinned_by: w-mr-configure-moon and w-mr-root-to-ticket

@@ -230,8 +230,11 @@ public final class BuildRunner {
 
         Path userStore = userStore(store, repo, main);
         boolean placed = placed(main, userStore);
+        // Managed checkouts use Moon's bare-primary fallback under MOON_HOME.
+        // Branching before root provisioning creates no placement links there.
+        boolean managedStore = dev.skillmanager.store.SharedUnitCheckout.managed(main);
         Path storeDir = switch (mode) {
-            case SHARED, LINK, LAZY -> placed ? userStore : main.resolve(STORE_PATH);
+            case SHARED, LINK, LAZY -> (placed || managedStore) ? userStore : main.resolve(STORE_PATH);
             case PRIVATE -> checkout.resolve(STORE_PATH);
             case NONE -> null;
         };
@@ -269,7 +272,7 @@ public final class BuildRunner {
                     + ". `skt moon` gives both through the environment; a bare `moon` in this "
                     + "checkout keeps a store of its own. To write them: " + fix + " --fix");
         }
-        if (mode == Mode.SHARED && !placed && !linked && holding != Holding.LINK) {
+        if (mode == Mode.SHARED && !placed && !managedStore && !linked && holding != Holding.LINK) {
             notes.add("the runner's store is inside the checkout (" + main.resolve(STORE_PATH)
                     + "), not under the shared store (" + userStore + "): " + fix);
         }

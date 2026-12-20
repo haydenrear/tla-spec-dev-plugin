@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["testgraphsdk", "pytest>=8"]
+# dependencies = ["testgraphsdk", "pytest>=8", "pyyaml>=6"]
 # [tool.uv.sources]
 # testgraphsdk = { path = "../sdk/python", editable = true }
 # ///

@@ -128,12 +128,24 @@ mkdir -p report
     init(seed)
     bare = root / f"{REPO}.git"
     run("git", "clone", "--bare", "-q", seed, bare)
-    checkout = select(project)
+    # Start with a populated operator home. Branch into the main checkout
+    # before provisioning its ticket, as a developer does on a new project.
+    root_checkout = select(user)
+    source_home = home
     home.mkdir()
     node = Path(os.environ.get("MRC_NODE_CACHE", Path.home() / ".skill-manager/pm/node"))
     if (node / "current/bin/node").is_file():
         shutil.copytree(node, home / "pm/node", symlinks=True)
     run(cli, "install", f"git+file://{bare}", "--yes")
+    marker = root_checkout / "skill-manager-repo.toml"
+    root_manifest = marker.read_bytes()
+    run("bash", PLUGIN / "skills/git-issue-workflow/scripts/bootstrap-home.sh",
+        "--root", project, "--source", source_home, SKILL_MANAGER_CLI=str(cli))
+    checkout = select(project)
+    require((home / "home.runtime.json").is_file() and
+            (checkout / marker.name).read_bytes() == root_manifest and
+            not (checkout / marker.name).samefile(marker),
+            "bootstrapped project owns its manifest and home descriptor")
     run(cli, "repo", "provision", REPO)
     run(cli, "home", "shims", "--home", home)
     if full_install:
@@ -307,6 +319,8 @@ mkdir -p report
     run("git", "show-ref", "--verify", "--quiet", "refs/heads/feature/MRC-7", code=1)
     require(backup.read_bytes() == b"ticket only", "verified notes survive full ticket removal")
     print("PASS announced ticket branch removed")
+    require(marker.read_bytes() == root_manifest and not (root_checkout / output).exists(),
+            "project and ticket builds left root sources and outputs alone")
 
     if full_install:
         check_sdk_migration(project, home, distribution, cli, run)

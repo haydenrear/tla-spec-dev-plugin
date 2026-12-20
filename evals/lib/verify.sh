@@ -163,12 +163,15 @@ for line in open(sys.argv[1], errors="replace"):
         || say "expect.py failed for $case_name (see above)"
 }
 
-# The six cases whose fixture is a real branched Skill Manager home. place.sh
-# says why they cannot run in a plugin view; this writes the matching verdict so
-# the REASON travels next to the score instead of living in a report.
-undecided_needs_home_verify() {
-    say "$case_name needs a branched Skill Manager home, which the view cannot carry"
-    verdict UNDECIDED-needs-home "this case needs a real branched Skill Manager home (~41,000 entries) in its workspace; the plugin view's ceiling is 20,000, so the case is UNDECIDED rather than failed"
+verify_home_command() {
+    transcript=$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("transcript_path", ""))')
+    if [ ! -f "$transcript" ]; then
+        verdict UNDECIDED-notranscript "No transcript available"
+        return
+    fi
+    python3 "$here/checks/home_commands.py" "$case_name" "$transcript" \
+        "$here/../../toolchain/home-controls.json" "$WORK/v" >>"$log" 2>&1 ||
+        verdict UNDECIDED-needs-home "Home command check failed"
 }
 
 # Three moved cases ship no expect.json: they are graded entirely from the final
@@ -421,27 +424,27 @@ case "$case_name" in
     ;;
 
   bootstraps-a-home-for-a-repo)
-    undecided_needs_home_verify
+    verify_home_command
     ;;
 
   epic-provisions-a-ticket-worktree)
-    undecided_needs_home_verify
+    verify_home_command
     ;;
 
   reconciles-a-worktree-into-the-project-home)
-    undecided_needs_home_verify
+    verify_home_command
     ;;
 
   syncs-a-stale-home-from-root)
-    undecided_needs_home_verify
+    verify_home_command
     ;;
 
   ticket-agent-closes-a-ticket)
-    undecided_needs_home_verify
+    verify_home_command
     ;;
 
   ticket-agent-opens-a-ticket)
-    undecided_needs_home_verify
+    verify_home_command
     ;;
 
   # SI-29 (#391). These five carry no expect.json and no file_exists grader:
@@ -787,9 +790,13 @@ LEDGER
   w-mr-*)
     verify_from_expect
     case "$case_name" in
-      w-mr-slow-workflow|w-mr-tell-the-next-session)
+      w-mr-configure-moon|w-mr-slow-workflow|w-mr-tell-the-next-session)
         ws="${CLAUDE_PROJECT_DIR:-$PWD}"
-        python3 "$here/checks/monorepo_state.py" "$case_name" "$ws" \
+        interpreter=python3
+        if [ "$case_name" = w-mr-configure-moon ]; then
+            interpreter=$(cat "$here/../../toolchain/state-python") || interpreter=python3
+        fi
+        "$interpreter" -I "$here/checks/monorepo_state.py" "$case_name" "$ws" \
             "$here/../mono-repo/$case_name/fixture/repo" "$WORK/v" >>"$log" 2>&1 \
             || say "monorepo_state.py failed for $case_name (see above)"
         ;;

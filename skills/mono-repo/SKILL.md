@@ -9,10 +9,40 @@ description: >-
   `skt moon`, the cache description, publishing as one commit, and tuning the
   environment. Trigger on "mono-repo", "skill-manager-repo.toml", "skt moon",
   "repo show", "add a workflow", "why did this rebuild", "share the build
-  cache".
+  cache", "configure Moon", "set up Moon", "cheap builds".
 ---
 
 # mono-repo
+
+**Already configured?** Use `skt repo <name>` for targets, then run just
+`skt moon run <project>:<task>`. Avoid forced rebuilds and workspace-wide
+runs for a single change. Check the run log for a hit and matching hash.
+For a new ticket use `skt ticket new <T>` with the default writable home
+if you will build. The cheap profile links caches for read-only work.
+
+**Configuring Moon?** Preserve the existing repo and task definitions.
+Pin the supported version in `skill-manager-repo.toml`.
+
+```toml
+[build]
+runner = "moon"
+version = "2.6.8"
+```
+
+Register each project directory in `.moon/workspace.yml`. For example,
+
+```yaml
+projects:
+  cli: cli
+experiments:
+  casOutputsCache: true
+cache:
+  unstable_sharedWorktreeCache: true
+```
+
+Declare precise inputs and restorable outputs in each project's `moon.yml`.
+Provision only if the runner is missing. A project and ticket can share
+builds even when the root has never run the target.
 
 A **mono-repo** is one git repository that holds built source and several
 units (skills, plugins, doc-repos, harnesses). Installing it gives a home

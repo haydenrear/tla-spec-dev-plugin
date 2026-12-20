@@ -146,24 +146,6 @@ place_moved_fixture() {
     git_init "$case_name: the case fixture"
 }
 
-# A case whose fixture is a REAL branched Skill Manager home. That home is
-# ~41,000 entries and `claude plugin eval` refuses a plugin directory over
-# 20,000, so it cannot be staged into this view and these six cases cannot run
-# here yet.
-#
-# THEY ARE DECLARED UNDECIDED, NOT SILENTLY BROKEN. An empty workspace would
-# score 0 and read as "the agent could not provision a home" -- an instrument
-# failing in the one direction this project says it may not. verify.sh writes a
-# matching UNDECIDED verdict so the reason travels with the score.
-undecided_needs_home() {
-    echo "place: $case_name NEEDS A BRANCHED SKILL MANAGER HOME, which this"
-    echo "place:   plugin view cannot carry: a home is ~41,000 entries and the"
-    echo "place:   view's ceiling is 20,000. This case is UNDECIDED, not failed,"
-    echo "place:   and its graders below are red for that reason and no other."
-    echo "place:   See evals/README.md, 'The six that need a home'."
-    git_init "$case_name: no Skill Manager home -- UNDECIDED"
-}
-
 case "$case_name" in
 
   scaffold-a-program-model)
@@ -331,27 +313,27 @@ EOF
     ;;
 
   bootstraps-a-home-for-a-repo)
-    undecided_needs_home
+    git_init "$case_name: read-only command selection"
     ;;
 
   epic-provisions-a-ticket-worktree)
-    undecided_needs_home
+    git_init "$case_name: read-only command selection"
     ;;
 
   reconciles-a-worktree-into-the-project-home)
-    undecided_needs_home
+    git_init "$case_name: read-only command selection"
     ;;
 
   syncs-a-stale-home-from-root)
-    undecided_needs_home
+    git_init "$case_name: read-only command selection"
     ;;
 
   ticket-agent-closes-a-ticket)
-    undecided_needs_home
+    git_init "$case_name: read-only command selection"
     ;;
 
   ticket-agent-opens-a-ticket)
-    undecided_needs_home
+    git_init "$case_name: read-only command selection"
     ;;
 
   w-epic-assignment-no-force-on-blocking)

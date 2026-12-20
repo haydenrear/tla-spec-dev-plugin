@@ -90,7 +90,7 @@ the rule names — moved, not dropped.
     has its own gitignored `<worktree>/.skill-manager`; nothing in it appears in
     any PR, and an epic cannot finalize until every one has been through
     `skill-manager home close-out`. **The epic agent owns that change
-    management.** The declared worktree+home pair is one `skt ticket new`
+    management.** The declared worktree+home pair is one `skt ticket new <T> --base HEAD --path <declared-path>`
     command, and you test the resulting PATH, not the exit code
     (`references/worktree-lifecycle.md`). A home only reaches one tier up, so a
     unit you improved also needs `skill-manager unit publish` — and that needs
