@@ -400,6 +400,22 @@ EOF
 
   w-giw-wt-refusal-quotes-subject)
     place_moved_fixture git-issue-workflow
+    # Claude plugin eval may recreate Bash PATH after SessionStart. This
+    # case grades real output, so give it an explicit checkout launcher.
+    if [ -s "$plugin/toolchain/path-prefix" ]; then
+        mkdir -p bin
+        python3 - "$plugin/toolchain/path-prefix" <<'PYTHON'
+from pathlib import Path
+import shlex, shutil, sys
+prefix = Path(sys.argv[1]).read_text().rstrip("\n")
+target = shutil.which("skt", path=prefix)
+if not target:
+    raise SystemExit("Missing checkout skt")
+launcher = Path("bin/skt")
+launcher.write_text("#!/bin/sh\nexport PATH=" + shlex.quote(prefix) + ':$PATH\nexec ' + shlex.quote(target) + ' "$@"\n')
+launcher.chmod(0o755)
+PYTHON
+    fi
     ;;
 
   w-giw-wt-stale-branch-point)

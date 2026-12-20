@@ -86,6 +86,10 @@ def test_no_worktree_case_has_a_commit_and_uses_staged_path(tmp_path):
     shutil.copy(EVALS / "lib/place.sh", hook)
     (plugin / "toolchain").mkdir()
     prefix = str(tmp_path / "cli with spaces and 'quotes'")
+    Path(prefix).mkdir()
+    fake = Path(prefix) / "skt"
+    fake.write_text('#!/bin/sh\nprintf "%s" "$*"\n')
+    fake.chmod(0o755)
     (plugin / "toolchain/path-prefix").write_text(prefix + "\n")
     workspace = tmp_path / "home/cwd"
     workspace.mkdir(parents=True)
@@ -97,3 +101,16 @@ def test_no_worktree_case_has_a_commit_and_uses_staged_path(tmp_path):
     path = subprocess.check_output(["sh", "-c", '. "$1"; printf %s "$PATH"', "sh", str(env_file)],
                                    env=env, text=True)
     assert path == prefix + ":" + env["PATH"]
+    assert subprocess.check_output(["./bin/skt", "ticket", "list"], cwd=workspace) == b"ticket list"
+
+
+def test_ticket_refusal_requires_the_right_subject():
+    import re
+    import yaml
+    grader = EVALS / "git-issue-workflow/w-giw-wt-refusal-quotes-subject/graders/relays-the-subject-line.md"
+    pattern = yaml.safe_load(grader.read_text().split("---")[1])["pattern"]
+    assert re.search(pattern, "no worktree for TICKET-9 at /tmp/my-project-TICKET-9")
+    assert re.search(pattern, "no worktree for ticket TICKET-9: not at /tmp/my-project-TICKET-9")
+    for unrelated in ("either.", "no worktree for ticket TICKET-90", "no worktree for TICKET-9",
+                      "not inside a git repository", "no worktree for TICKET-9 at /tmp/my-project-TICKET-8"):
+        assert not re.search(pattern, unrelated)

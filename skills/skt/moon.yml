@@ -5,6 +5,8 @@ tasks:
     inputs:
       - '**/*.py'
   test:
+    env:
+      SKT_WTA: '$workspaceRoot/engine/skill-manager/wta'
     command: 'uv run --frozen --group dev python -m pytest -q tests'
     inputs:
       - '/skills/check_member.py'
