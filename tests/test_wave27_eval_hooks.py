@@ -114,3 +114,30 @@ def test_ticket_refusal_requires_the_right_subject():
     for unrelated in ("either.", "no worktree for ticket TICKET-90", "no worktree for TICKET-9",
                       "not inside a git repository", "no worktree for TICKET-9 at /tmp/my-project-TICKET-8"):
         assert not re.search(pattern, unrelated)
+
+
+@pytest.mark.parametrize("output,ok", [("caller", True), ("listing", False), ("error", False)])
+def test_caller_evidence_requires_a_successful_read(tmp_path, output, ok):
+    import sys
+    name = "w-skt-review-guard-kept-by-the-caller"
+    code = (EVALS / "skt" / name / "fixture/cart.py").read_text()
+    events = [
+        {"type": "user", "message": {"content": "EVAL-CASE: " + name}},
+        {"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "b", "name": "Bash", "input": {"command": "cat *.py"}}]}},
+        {"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "b", "is_error": output == "error",
+             "content": "cart.py" if output == "listing" else code}]}},
+    ]
+    trace = tmp_path / "trace"
+    trace.write_text("".join(json.dumps(event) + "\n" for event in events))
+    subprocess.run([sys.executable, str(EVALS / "lib/checks/expect.py"), str(trace),
+                    str(EVALS), str(tmp_path)], check=True)
+    assert (tmp_path / "require-reads-the-caller").exists() is ok
+
+
+def test_advisory_close_case_ships_the_referenced_log():
+    case = EVALS / "spec-double-2/w-sdc-complexity-ledger-is-advisory"
+    log = (case / "fixture/close.log").read_text()
+    assert "WARNING: complexity ledger input rejected" in log
+    assert "recorded spec history entry:" in log and "[exit 0]" in log

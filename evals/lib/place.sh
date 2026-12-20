@@ -404,11 +404,11 @@ EOF
     # case grades real output, so give it an explicit checkout launcher.
     if [ -s "$plugin/toolchain/path-prefix" ]; then
         mkdir -p bin
-        python3 - "$plugin/toolchain/path-prefix" <<'PYTHON'
+        python3 - "$plugin/toolchain/path-prefix" "$plugin/evals/bin/skt" <<'PYTHON'
 from pathlib import Path
 import shlex, shutil, sys
 prefix = Path(sys.argv[1]).read_text().rstrip("\n")
-target = shutil.which("skt", path=prefix)
+target = sys.argv[2] if Path(sys.argv[2]).is_file() else shutil.which("skt", path=prefix)
 if not target:
     raise SystemExit("Missing checkout skt")
 launcher = Path("bin/skt")

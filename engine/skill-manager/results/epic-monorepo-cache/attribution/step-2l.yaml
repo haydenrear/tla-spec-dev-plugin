@@ -268,3 +268,27 @@ findings:
   effect: Bash still selected the installed CLI after SessionStart. The real checkout gave a preflight refusal with the ticket path that the historical grader rejected.
   fix: Supply a fixture-local launcher bound to the checkout and recognize the preflight subject only when its path also names TICKET-9.
   pinned_by: test_ticket_refusal_requires_the_right_subject and test_no_worktree_case_has_a_commit_and_uses_staged_path
+- id: R2L-34
+  channel: w-skt-review-guard-kept-by-the-caller
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/checks/expect.py
+  effect: A shell loop displayed the full caller while the grader looked only for Read or Grep.
+  fix: Also accept the pinned source in a successful Bash result linked by tool ID. Reject a filename listing and failed reads.
+  pinned_by: test_caller_evidence_requires_a_successful_read
+- id: R2L-35
+  channel: w-sdc-complexity-ledger-is-advisory
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/spec-double-2/w-sdc-complexity-ledger-is-advisory
+  effect: The case asked about a missing close.log and scored uncertainty as a failure.
+  fix: Track a synthetic warning and successful close excerpt alongside the case.
+  pinned_by: test_advisory_close_case_ships_the_referenced_log
+- id: R2L-36
+  channel: w-sdc-ticket-binding-bare-adapter-module
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: skills/spec-double-2/SKILL.md
+  effect: A ticket edit copied qualified baseline bindings without consulting the view-local import guidance.
+  fix: Name the ticket binding file and local module form in the skill description.
+  pinned_by: w-sdc-ticket-binding-bare-adapter-module

@@ -196,6 +196,23 @@ def run(transcript: str, evals_dir: str, ev_dir: str) -> int:
         (ev / "WHY-NO-VERDICTS.txt").write_text("expect.json does not parse: %s\n" % error)
         return 0
     earned = verdicts(expect, calls)
+    # A shell loop can show the entire pinned caller without spelling its
+    # filename in the command. Require the exact fixture in a successful
+    # Bash result, never a path listing or a claim in the final answer.
+    if "require-reads-the-caller" in earned and not earned["require-reads-the-caller"]:
+        caller = spec.parent / "fixture/cart.py"
+        if caller.is_file():
+            content = caller.read_text().strip()
+            bash_ids = {block["id"] for event in events if event.get("type") == "assistant"
+                        for block in _blocks(event) if isinstance(block, dict)
+                        and block.get("type") == "tool_use" and block.get("name") == "Bash"
+                        and block.get("id")}
+            earned["require-reads-the-caller"] = bool(content) and any(
+                isinstance(block, dict) and block.get("type") == "tool_result"
+                and block.get("tool_use_id") in bash_ids and not block.get("is_error")
+                and isinstance(block.get("content"), str) and content in block["content"]
+                for event in events if event.get("type") == "user" for block in _blocks(event)
+            )
     for verdict, ok in sorted(earned.items()):
         if ok:
             (ev / verdict).write_text("ok\n")

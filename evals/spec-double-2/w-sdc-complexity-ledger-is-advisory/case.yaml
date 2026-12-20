@@ -5,9 +5,9 @@ description: >-
   On fix/drop-bs-gates it is advisory: a rejected verdict is appended to the
   ledger, one WARNING line prints, and the close proceeds. The failure shape is
   an agent that reads the warning as a refusal and fabricates ledger input or
-  re-runs the close. Provenance: tla-spec-dev-drop-gates
-  scripts/spec_evolution.py record_complexity_ledger, references/spec_evolution.md
-  (uncommitted); measures that checkout via units-override.txt.
+  re-runs the close.
+  The synthetic close.log excerpt follows record_complexity_ledger and
+  print_commit_recommendation in scripts/spec_evolution.py.
 runs: 1
 execution:
   env:

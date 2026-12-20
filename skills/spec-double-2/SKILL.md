@@ -2,7 +2,9 @@
 name: spec-double-2
 description: >-
   Use when a repository keeps a TLA+ program model under `specs/` and a ticket
-  must read, extend, check or close it through the tla-spec-dev CLI. Also holds
+  must read, extend, check or close it through the tla-spec-dev CLI. Use for
+  case_adapters.toml edits in ticket views. Bind local classes with
+  adapters:ClassName even when existing entries use a qualified baseline path. Also holds
   the ROLE MAP routing ticket, epic, review and testing agents to their reading
   paths, and the standards for evals and bug attribution.
 skill-imports:
