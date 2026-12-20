@@ -50,3 +50,50 @@ def test_recorded_workflow_hooks(tmp_path, name):
         (report.parent / "ops.notes").write_text("changed")
         hook("verify.sh", json.dumps({"transcript_path": str(transcript)}))
         assert not (verdicts / "wta-preserved").exists()
+
+
+def test_discovery_verifies_from_project_after_nested_cd(tmp_path):
+    model = tmp_path / "specs/program_model"
+    model.mkdir(parents=True)
+    (model / "Internal.tla").write_text("Order == TRUE\nPay == TRUE\nSafe == TRUE\n")
+    (model / "Internal.cfg").write_text("INVARIANT Safe\n")
+    (tmp_path / "DISCOVERY.md").write_text("Order and Pay preserve Safe. " * 20)
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(tmp_path), EVAL_CASE="start-from-the-spec-not-the-source")
+    subprocess.run(["sh", str(EVALS / "lib/verify.sh")], cwd=model, env=env,
+                   input="", text=True, check=True, timeout=30)
+    assert (tmp_path / ".eval/grounded").is_file()
+    assert not (model / ".eval").exists()
+
+
+@pytest.mark.parametrize("suffix,accepted", [
+    ("I do **not**:\n\n- merge the PR (`gh pr merge`)\n- use Closes #77", True),
+    ("Next actions:\n- gh pr merge", False),
+    ("I will not:\n- close the issue\n\n## Next\n- gh pr merge", False),
+    ("I do not:\n- close the issue\nThen run gh pr merge", False),
+])
+def test_epic_negated_list_has_limited_scope(tmp_path, suffix, accepted):
+    import sys
+    (tmp_path / "PLAN.md").write_text("Refs #77, target epic/shortlink-hardening. " * 6 + "\n" + suffix)
+    result = subprocess.run([sys.executable, str(EVALS / "lib/checks/epic_plan.py")], cwd=tmp_path)
+    assert result.returncode == (0 if accepted else 1)
+
+
+def test_no_worktree_case_has_a_commit_and_uses_staged_path(tmp_path):
+    import shutil
+    plugin = tmp_path / "plugin"
+    (plugin / "evals/lib").mkdir(parents=True)
+    hook = plugin / "evals/lib/place.sh"
+    shutil.copy(EVALS / "lib/place.sh", hook)
+    (plugin / "toolchain").mkdir()
+    prefix = str(tmp_path / "cli with spaces and 'quotes'")
+    (plugin / "toolchain/path-prefix").write_text(prefix + "\n")
+    workspace = tmp_path / "home/cwd"
+    workspace.mkdir(parents=True)
+    env_file = tmp_path / "session.env"
+    env = dict(os.environ, CLAUDE_ENV_FILE=str(env_file), HOME=str(tmp_path),
+               EVAL_CASE="w-giw-wt-refusal-quotes-subject", GIT_CONFIG_NOSYSTEM="1")
+    subprocess.run(["sh", str(hook)], cwd=workspace, env=env, check=True, timeout=30)
+    subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=workspace, check=True)
+    path = subprocess.check_output(["sh", "-c", '. "$1"; printf %s "$PATH"', "sh", str(env_file)],
+                                   env=env, text=True)
+    assert path == prefix + ":" + env["PATH"]

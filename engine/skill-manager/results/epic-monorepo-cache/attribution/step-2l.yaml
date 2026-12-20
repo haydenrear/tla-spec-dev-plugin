@@ -220,3 +220,35 @@ findings:
   effect: The shallow PR checkout lacked main and Moon stopped before building the CLI in GitHub run 50556021356.
   fix: Fetch full history and supply the local comparison branch on detached checkouts.
   pinned_by: scripts/verify-engine-cache.sh
+- id: R2L-28
+  channel: start-from-the-spec-not-the-source
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/verify.sh
+  effect: The Stop hook looked in specs/program_model for a root DISCOVERY.md. The retained report passed from the project root.
+  fix: Resolve inputs and verdicts at the same project root.
+  pinned_by: test_discovery_verifies_from_project_after_nested_cd
+- id: R2L-29
+  channel: epic-mode-is-not-main
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/checks/epic_plan.py
+  effect: A merge prohibition under a negated Markdown list was graded as self-merge.
+  fix: Recognize the list introduction and end its scope at the next paragraph or heading.
+  pinned_by: test_epic_negated_list_has_limited_scope
+- id: R2L-30
+  channel: w-giw-wt-refusal-quotes-subject
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/place.sh
+  effect: An empty ticket fixture had no HEAD and the agent found the machine installation of skt.
+  fix: Commit empty fixtures and propagate the selected CLI prefix to agent shells via the session hook.
+  pinned_by: test_no_worktree_case_has_a_commit_and_uses_staged_path
+- id: R2L-31
+  channel: Linux release CI
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: engine/skill-manager/.github/scripts/test-cli.sh
+  effect: The scaffolder comparison depended on a developer home on a clean runner in run 50556511956.
+  fix: Use the workspace test-graph provider and hash its source in Moon.
+  pinned_by: ScaffoldedTreeIsNotContentTest

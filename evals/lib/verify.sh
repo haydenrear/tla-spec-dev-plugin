@@ -88,7 +88,10 @@ case_name="${EVAL_CASE:-}"
 # workspace still publishes where it always did.
 VD=".eval"
 if [ -n "${CLAUDE_PROJECT_DIR:-}" ] && [ -d "${CLAUDE_PROJECT_DIR}" ]; then
-    VD="$CLAUDE_PROJECT_DIR/.eval"
+    # Stop inherits the agent's last cwd. Resolve model and report inputs at
+    # the same root used for publishing verdicts, even after a nested cd.
+    CDPATH= cd -- "$CLAUDE_PROJECT_DIR" || exit 1
+    VD="$PWD/.eval"
 fi
 WORK=$(mktemp -d 2>/dev/null) || exit 0
 trap 'rm -rf "$WORK"' EXIT

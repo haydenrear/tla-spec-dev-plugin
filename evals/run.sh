@@ -345,9 +345,18 @@ if [ "$entries_after" -ge 20000 ]; then
 fi
 
 export SI10_CHECKOUT="$repo"
-export PATH="$repo/evals/bin:$PATH"
-# The sandbox can strip environment variables. Resolve the selected CLI by PATH.
-if [ -z "$ref" ]; then export PATH="$engine_cache/bin:$PATH"; fi
+eval_bin="$repo/evals/bin"
+if [ -z "$ref" ]; then eval_bin="$engine_cache/bin:$eval_bin"; fi
+# The macOS /usr/bin/git dispatcher can fail in a read-only eval sandbox.
+if command -v xcrun >/dev/null && native_git=$(xcrun --find git 2>/dev/null); then
+    mkdir -p "$engine_cache/git-bin"
+    ln -s "$native_git" "$engine_cache/git-bin/git"
+    eval_bin="$eval_bin:$engine_cache/git-bin"
+fi
+export PATH="$eval_bin:$PATH"
+# Bash can reset PATH after the runner starts. Pass only our controlled prefix
+# to the SessionStart hook, keeping the rest of the agent environment intact.
+printf '%s\n' "$eval_bin" > "$view/toolchain/path-prefix"
 export CLAUDE_CODE_WALNUT_SPIRE=1
 
 # --------------------------------------------- the skill scripts' dependencies

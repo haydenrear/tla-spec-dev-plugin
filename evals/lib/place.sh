@@ -35,6 +35,14 @@ plugin=$(CDPATH= cd -- "$here/../.." && pwd)
 # repository rather than a thin directory beside it.
 repo="$plugin"
 case_name="${EVAL_CASE:-}"
+if [ -n "${CLAUDE_ENV_FILE:-}" ] && [ -s "$plugin/toolchain/path-prefix" ]; then
+    python3 - "$plugin/toolchain/path-prefix" >> "$CLAUDE_ENV_FILE" <<'PYTHON'
+from pathlib import Path
+import shlex, sys
+prefix = Path(sys.argv[1]).read_text().rstrip("\n")
+print("export PATH=" + shlex.quote(prefix) + ':$PATH')
+PYTHON
+fi
 
 # ------------------------------------ let uv resolve offline, INSIDE the sandbox
 #
@@ -85,7 +93,7 @@ git_init() {
     git config user.email harness@tla-spec-dev.invalid
     git config user.name "eval harness"
     git add -A
-    git commit -q -m "$1"
+    git commit --allow-empty -q -m "$1"
 }
 
 # The shortlink fixture: a small program with no spec. Used by more than one
