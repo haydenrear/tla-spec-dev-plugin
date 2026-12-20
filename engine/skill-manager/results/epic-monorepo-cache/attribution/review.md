@@ -29,6 +29,8 @@ flowchart LR
     T --> U["Verify inherited root commit and project wrapper"]
     H --> V["R2L-47 · repeated or extra targets could pass"]
     V --> J
+    H --> W["R2L-48 · five spec evals missing from inventory"]
+    W --> J
     J --> N["Live cases · agent choice and cost"]
     K --> N
     D --> N

@@ -202,3 +202,12 @@ def test_bootstrap_counts_installed_repo_plugins_separately(tmp_path):
         assert subprocess.check_output(["bash", "-c", body + '\nhome_members "$1" "$2"',
                                         "_", tmp_path, kind], env=dict(os.environ, PY=sys.executable),
                                        text=True) == expected
+
+
+def test_architecture_index_covers_staged_evals_and_sandbox_diagnostic():
+    evidence = module("scripts/architecture-evidence.py").inventory()
+    cases = set(evidence["cases"])
+    for root in ("evals", "specs/evals", "engine/skill-manager/specs/evals"):
+        expected = subprocess.check_output(["git", "ls-files", root + "/*/case.yaml"], cwd=ROOT, text=True)
+        paths = {path for path in expected.splitlines() if "/fixture/" not in path}
+        assert paths and paths <= cases

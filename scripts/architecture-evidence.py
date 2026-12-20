@@ -49,7 +49,7 @@ def inventory():
         if not isinstance(data, (dict, list)):
             raise SystemExit(f"Invalid ledger {path}")
         ledgers[path] = [{"location": loc, "record": row} for loc, row in findings(data)]
-    cases = sorted(p for p in paths if p.startswith(("evals/", ENGINE + "specs/evals/"))
+    cases = sorted(p for p in paths if p.startswith(("evals/", "specs/evals/", ENGINE + "specs/evals/"))
                    and p.endswith("/case.yaml") and "/fixture/" not in p)
     return {"models": MODELS, "cases": cases, "ledgers": ledgers}
 

@@ -195,3 +195,15 @@ def test_sync_scope_and_pins():
     for command in ("skt sync --trunk deploy-helm", "skt sync other", "skt sync '<stale-unit>'",
                     "SKILL_MANAGER_HOME=/other skt sync deploy-helm"):
         assert not matches(case, command)
+
+
+def test_limited_display_does_not_hide_an_extra_operation():
+    import runpy
+    check = runpy.run_path(str(EVALS / "lib/checks/home_commands.py"))
+    case = "syncs-a-stale-home-from-root"
+    command = "SKILL_MANAGER_HOME=./.skill-manager skt check"
+    for suffix in (" 2>&1 | head -30", " | head -n 20", " 2>&1"):
+        assert check["displayed_command"](command + suffix) == command
+        assert check["matches"](case, command + suffix)
+    for suffix in (" | sh", " 2>&1 | head -30; echo ok", " > /tmp/out", " | head -30 | sh"):
+        assert not check["matches"](case, command + suffix)

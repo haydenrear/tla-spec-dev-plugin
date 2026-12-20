@@ -380,3 +380,11 @@ findings:
   effect: A correctly scoped build could hide duplicate or unrelated runs within the tool budget.
   fix: Limit matching executions and reject additional targets.
   pinned_by: test_mono_repo_eval_cases.py duplicate and extra controls
+- id: R2L-48
+  channel: full Claude suite
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: scripts/architecture-evidence.py
+  effect: Five cases from specs/evals ran but were absent from the architecture inventory.
+  fix: Include both spec roots and retain the engine sandbox diagnostic separately from the live case count.
+  pinned_by: test_architecture_index_covers_staged_evals_and_sandbox_diagnostic

@@ -1,10 +1,19 @@
 """Match a single command to a fixed, independently tested operation. No shell replay."""
 import json
 from pathlib import Path
+import re
 import shlex
 import sys
 
+def displayed_command(command):
+    # Only strip a literal stderr join and bounded display filter. Reject
+    # arbitrary pipelines, writes and shell continuations in matches().
+    return re.sub(r"[ \t]+(?:2>&1[ \t]*)?(?:\|[ \t]*head[ \t]+-(?:n[ \t]+)?[1-9]\d*)?\Z",
+                  "", command.rstrip(" \t"))
+
+
 def matches(case, command, workspace=None):
+    command = displayed_command(command)
     try:
         words = shlex.split(command)
     except ValueError:
@@ -66,7 +75,7 @@ def verify(case, transcript, controls, out):
     commands = [json.loads(data).get("command", "") for name, data in tool_calls(read_events(transcript))
                 if name == "Bash"]
     if case == "syncs-a-stale-home-from-root":
-        chosen = ["check" if shlex.split(cmd)[-1] == "check" else "sync"
+        chosen = ["check" if shlex.split(displayed_command(cmd))[-1] == "check" else "sync"
                   for cmd in commands if matches(case, cmd)]
         if chosen != ["check", "sync"]:
             return
