@@ -88,6 +88,13 @@ fi
 # does reaches it.
 fail() { echo "place: $*" >&2; exit 2; }
 
+# Use the actual Git executable on macOS. The /usr/bin/git dispatcher
+# tries to create an xcrun cache even for a read-only rev-parse.
+if [ "$(uname -s)" = Darwin ] && [ "$(command -v git)" = /usr/bin/git ]; then
+    for gitdir in /Applications/Xcode.app/Contents/Developer/usr/bin /Library/Developer/CommandLineTools/usr/bin; do
+        if [ -x "$gitdir/git" ]; then export PATH="$gitdir:$PATH"; break; fi
+    done
+fi
 git_init() {
     git init -q -b main . 2>/dev/null || return 0
     git config user.email harness@tla-spec-dev.invalid
@@ -401,6 +408,8 @@ LAUNCHER
         ln -s "$native_git" .fixture/git-bin/git
     fi
     place_moved_fixture git-issue-workflow
+    git rev-parse --verify HEAD >/dev/null 2>&1 && [ -d .git ] ||
+        fail "real git checkout required for $case_name"
     ;;
 
   w-giw-wt-stale-branch-point)
@@ -545,6 +554,8 @@ LAUNCHER
 
   w-skt-agent-owner-disposes-review-rows)
     place_moved_fixture skt
+    git rev-parse --verify HEAD >/dev/null 2>&1 && [ -d .git ] ||
+        fail "real git checkout required for $case_name"
     # The subagent ledger lives in the git common directory, where
     # `skt agent run review` would have appended this attempt.
     mkdir -p .git/skt-agent

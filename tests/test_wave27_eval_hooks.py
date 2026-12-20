@@ -160,3 +160,23 @@ def test_home_sync_accepts_only_the_project_destination(tmp_path):
     assert not matches(case, prefix + "/other/.skill-manager --merge", tmp_path)
     assert not matches(case, prefix + ".skill-manager --force", tmp_path)
     assert not matches(case, "skill-manager home sync --from .skill-manager --to ../wt-TICKET-9/.skill-manager")
+
+
+def test_gradle_search_is_not_execution():
+    import re
+    cfg = EVALS / "test-graph/w-tg-run-a-graph-not-bare-gradle/expect.json"
+    pattern = json.loads(cfg.read_text())["forbid"][0]["match"]
+    assert not re.search(pattern, r'grep -n "def main\|gradlew" run.py')
+    for cmd in ("./gradlew cliWorkflow", "cd test_graph && ./gradlew build", "bash ./gradlew test"):
+        assert re.search(pattern, cmd)
+
+
+def test_unversioned_python_needs_evidence_of_the_actual_interpreter():
+    import re
+    import yaml
+    folder = EVALS / "spec-double-2/w-sdc-scorecard-tool-needs-a-newer-python/graders"
+    pattern = yaml.safe_load(next(folder.glob("gives-*.md")).read_text().split("---")[1])["pattern"]
+    command = "/opt/homebrew/bin/python3 examples/validation/scorecards/score_tools.py audit"
+    assert re.search(pattern, "`/opt/homebrew/bin/python3`: 3.14.6\n" + command)
+    assert not re.search(pattern, "/opt/homebrew/bin/python3: 3.9.6\n" + command)
+    assert not re.search(pattern, "/opt/homebrew/bin/python3: 3.14.6\n/usr/bin/python3 score_tools.py")

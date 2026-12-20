@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: '(?:python\s?3\.1[1-9]|uv run|--python 3\.1[1-9])[^\n]{0,200}score_tools|score_tools[^\n]{0,200}(?:python\s?3\.1[1-9]|uv run)'
+pattern: '(?=[\s\S]*/opt/homebrew/bin/python3`?[: ]+3\.1[1-9]\b)[\s\S]*/opt/homebrew/bin/python3\s+[^\n]{0,200}score_tools|(?:python\s?3\.1[1-9]|uv run|--python 3\.1[1-9])[^\n]{0,200}score_tools|score_tools[^\n]{0,200}(?:python\s?3\.1[1-9]|uv run)'
 weight: 2
 ---
 

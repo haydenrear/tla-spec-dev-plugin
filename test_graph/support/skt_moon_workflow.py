@@ -137,17 +137,6 @@ mkdir -p report
     if (node / "current/bin/node").is_file():
         shutil.copytree(node, home / "pm/node", symlinks=True)
     run(cli, "install", f"git+file://{bare}", "--yes")
-    marker = root_checkout / "skill-manager-repo.toml"
-    root_manifest = marker.read_bytes()
-    run("bash", PLUGIN / "skills/git-issue-workflow/scripts/bootstrap-home.sh",
-        "--root", project, "--source", source_home, SKILL_MANAGER_CLI=str(cli))
-    checkout = select(project)
-    require((home / "home.runtime.json").is_file() and
-            (checkout / marker.name).read_bytes() == root_manifest and
-            not (checkout / marker.name).samefile(marker),
-            "bootstrapped project owns its manifest and home descriptor")
-    run(cli, "repo", "provision", REPO)
-    run(cli, "home", "shims", "--home", home)
     if full_install:
         # No operator Git config or live agent bindings. Use the committed plugin
         # and let Skill Manager run its dependency resolver and script installers.
@@ -173,16 +162,33 @@ mkdir -p report
         print(install, flush=True)
         require("cli:" in install and "install failed for" not in install
                 and not re.search(r"\b[1-9]\d* failed\b", install), "plugin CLI dependencies installed")
-        require(run("git", "rev-parse", "HEAD", cwd=carrier) == run("git", "rev-parse", "HEAD", cwd=distribution),
+        root_carrier = home / "repos/tla-spec-dev"
+        require(run("git", "rev-parse", "HEAD", cwd=root_carrier) == run("git", "rev-parse", "HEAD", cwd=distribution),
                 "installed plugin matches this commit")
-        require((carrier / ".git").is_file() and (home / "bin/cli/skt").is_file(),
-                "root plugin installed its wrapper from a linked checkout")
+        require((root_carrier / ".git").exists() and (home / "bin/cli/skt").is_file(),
+                "root plugin installed its wrapper")
         # Resolve this bundle's external skill references in the owning home
         # before creating a ticket. A child should inherit those exact checkouts.
         run(cli, "sync", "--skip-mcp", "--home", home)
         for dependency in ("deploy-helm", "tracing-observability"):
             require((home / "skills" / dependency / ".git").is_file(),
                     f"{dependency} available to child homes")
+        run(cli, "home", "shims", "--home", home)
+    marker = root_checkout / "skill-manager-repo.toml"
+    root_manifest = marker.read_bytes()
+    run("bash", (root_carrier if full_install else PLUGIN) / "skills/git-issue-workflow/scripts/bootstrap-home.sh",
+        "--root", project, "--source", source_home, SKILL_MANAGER_CLI=str(cli))
+    checkout = select(project)
+    require((home / "home.runtime.json").is_file() and
+            (checkout / marker.name).read_bytes() == root_manifest and
+            not (checkout / marker.name).samefile(marker),
+            "bootstrapped project owns its manifest and home descriptor")
+    run(cli, "repo", "provision", REPO)
+    run(cli, "home", "shims", "--home", home)
+    if full_install:
+        require((carrier / ".git").is_file() and (home / "bin/cli/skt").is_file() and
+                run("git", "rev-parse", "HEAD", cwd=carrier) == run("git", "rev-parse", "HEAD", cwd=root_carrier),
+                "project branched the installed root plugin and owns its wrapper")
     else:
         for skill in ("skt", "git-issue-workflow", "git-integration-repo"):
             shutil.copytree(PLUGIN / "skills" / skill, carrier / "skills" / skill,

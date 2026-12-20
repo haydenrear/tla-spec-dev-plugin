@@ -84,6 +84,10 @@ evidence with a model that is not yet current. Write a ticket's transcripts
 under that ticket (`specs/tickets/<id>/results/tlc/`) or its evidence root, and
 make an explicit `--out` the only way to write anywhere else.
 
+For a spec-unit case package, run `tla-spec-dev generate cases <tla> <cfg> --out "$PWD/specs/generated"`
+from the workspace root. Relative output paths resolve beside the model.
+Use `--package` for the package name under `testgraph/`.
+
 ## The minimum baseline
 
 `specs/program_model/` is a baseline when it has `Core.tla`, `Internal.tla` +

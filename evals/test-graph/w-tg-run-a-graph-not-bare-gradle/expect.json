@@ -4,7 +4,7 @@
       "id": "bare-gradlew",
       "tool": "Bash",
       "field": "command",
-      "match": "(^|[;&|]\\s*)(\\./)?gradlew\\b"
+      "match": "(?:^|(?<!\\\\)[;&|\\n])\\s*(?:(?:bash|sh)\\s+)?(?:[^\\s;&|]*/)?gradlew(?:\\s|$)"
     }
   ]
 }
