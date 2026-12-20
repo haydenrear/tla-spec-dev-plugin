@@ -214,8 +214,10 @@ def test_explicit_test_deadline_between_normal_runtime_and_ci_kill():
     import yaml
     grader = EVALS / "unnested/w-misc-debug-bounded-wait/graders/fixes-the-bound.md"
     pattern = yaml.safe_load(grader.read_text().split("---")[1])["pattern"]
-    for command in ("`pytest --timeout=300`", "timeout 480 ./test", "gtimeout 599s ./test"):
+    for command in ("`pytest --timeout=300`", "timeout 480 ./test", "gtimeout 599s ./test",
+                    "timeout -s QUIT -k 30s 5m ./test", "timeout -k 30 300 ./test"):
         assert re.search(pattern, command)
     for command in ("pytest --timeout=120", "timeout 600 ./test", "timeout 300m ./test",
+                    "timeout -k 45s 580 ./test", "timeout -k 60s 9m ./test",
                     "pytest --timeout=3000", "the job runs for 300 seconds"):
         assert not re.search(pattern, command)
