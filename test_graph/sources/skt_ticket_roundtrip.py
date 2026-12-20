@@ -77,7 +77,7 @@ SPEC = (
 def _resolve_giw(workdir: Path) -> tuple[Path, str]:
     """The git-issue-workflow unit this node drives, and where it came from.
 
-    An installed copy is preferred because it needs no network; the clone
+    Prefer this checkout, then an installed copy. The clone
     is the fallback a hosted runner takes. WHICH ONE was used is
     published, because "the round trip passed" means a different thing
     against a working copy than against the pushed main.
@@ -85,6 +85,9 @@ def _resolve_giw(workdir: Path) -> tuple[Path, str]:
     override = os.environ.get("SKT_TG_GIW")
     if override:
         return Path(override), f"SKT_TG_GIW={override}"
+    bundled = REPO_ROOT / "skills" / "git-issue-workflow"
+    if bundled.is_dir():
+        return bundled, f"checkout:{bundled}"
     for base in (os.environ.get("SKILL_MANAGER_HOME"), str(Path.home() / ".skill-manager")):
         if not base:
             continue
@@ -126,6 +129,9 @@ def _resolve_giw(workdir: Path) -> tuple[Path, str]:
 
 
 def _skt(wrapper: str, args: list[str], *, cwd: Path, env: dict) -> subprocess.CompletedProcess:
+    # Both successful tickets and refusal probes require WTA before Git
+    # and project-home checks. Supply only the tool, never a fallback home.
+    env = {**env, "SKT_WTA": str(REPO_ROOT / "engine" / "skill-manager" / "wta")}
     return subprocess.run(
         [wrapper, *args], cwd=str(cwd), capture_output=True, text=True, timeout=600, env=env
     )
@@ -312,7 +318,8 @@ def main(ctx):
     # the upstream clone instead means the round trip is measuring upstream main
     # rather than the code under review, and "passed" would name the wrong code.
     allow_clone = os.environ.get("SKT_TG_ALLOW_CLONE") == "1"
-    if not (source.startswith("installed:") or source.startswith("SKT_TG_GIW=") or allow_clone):
+    local_source = source.startswith(("checkout:", "installed:", "SKT_TG_GIW="))
+    if not (local_source or allow_clone):
         result.log(
             f"RESOLVED {source} WHILE A LOCAL INSTALL WAS EXPECTED. A contained unit "
             f"lives at <home>/plugins/*/skills/<unit>, not only <home>/skills/<unit>. "
@@ -320,10 +327,10 @@ def main(ctx):
         )
     result.assertion(
         "git-issue-workflow resolved to a local install, not an upstream clone",
-        source.startswith("installed:") or source.startswith("SKT_TG_GIW=") or allow_clone,
+        local_source or allow_clone,
     )
     # metric() takes a number; the source string stays in the log above.
-    result.metric("giwResolvedLocally", 1 if source.startswith(("installed:", "SKT_TG_GIW=")) else 0)
+    result.metric("giwResolvedLocally", int(local_source))
     # What this unit must supply AFTER SI-17: the lifecycle, not the door.
     # Asserting `scripts/wt` here would now be asserting something about skt
     # through a git-issue-workflow checkout, which is exactly the confusion

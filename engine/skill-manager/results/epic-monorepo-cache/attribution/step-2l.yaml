@@ -308,3 +308,11 @@ findings:
   effect: A complete caller listing from cat -n was missed because of line numbers.
   fix: Recognize numbered output while requiring the full source in the successful tool result.
   pinned_by: test_caller_evidence_requires_a_successful_read
+- id: R2L-39
+  channel: sktSurface
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: test_graph/sources/skt_ticket_roundtrip.py
+  effect: The standalone ticket fixture skipped home provisioning and could not resolve WTA for ticket actions without an operator override.
+  fix: Supply embedded WTA for every invocation, preserve the missing-home probes and prefer the workflow from the checkout.
+  pinned_by: skt.ticket-roundtrip
