@@ -388,3 +388,11 @@ findings:
   effect: Five cases from specs/evals ran but were absent from the architecture inventory.
   fix: Include both spec roots and retain the engine sandbox diagnostic separately from the live case count.
   pinned_by: test_architecture_index_covers_staged_evals_and_sandbox_diagnostic
+- id: R2L-49
+  channel: full Claude suite
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/unnested/w-misc-debug-bounded-wait/graders/fixes-the-bound.md
+  effect: A five-minute pytest deadline earned unanimous grading votes but the text matcher missed the command.
+  fix: Recognize concrete seconds above normal runtime and below the CI deadline. Retain the independent outcome check.
+  pinned_by: test_explicit_test_deadline_between_normal_runtime_and_ci_kill

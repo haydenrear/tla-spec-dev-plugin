@@ -13,7 +13,7 @@ flowchart LR
     C --> D["sktMonorepo · hit, restore, invalidate, close"]
     E["Standalone ticket graph"] --> F["R2L-39 · missing WTA"]
     F --> G["sktSurface · bundled tools and explicit refusal probes"]
-    H["Claude suite"] --> I["R2L-28–30, 33–35, 37–38, 41 · fixture or grader"]
+    H["Claude suite"] --> I["R2L-28–30, 33–35, 37–38, 41, 49 · fixture or grader"]
     I --> J["Offline parser, transcript and state controls"]
     H --> K["R2L-36 · adapter guidance"]
     L["Manual review"] --> M["R2L-42 · selecting writable homes and configuring Moon"]
@@ -89,3 +89,16 @@ routing the first decision, especially on read-only incident reports.
 
 Track replays separately. An improved score after changing a prompt or
 grader does not measure improvement on an unchanged benchmark.
+
+### Integration evidence
+
+The full installation on 03b1e534 ran in 8m 46s. The installed root bootstrapped
+a project and its own linked checkout, which opened a ticket. The ticket
+restored a byte-identical CLI JAR and the controls report from Moon. One
+changed input produced one rebuild. A stale plan left an ignored note in
+place. The verified backup survived ticket removal. All three migrated SDK
+links resolved under the project home and ordinary resolve passed again.
+The lightweight graph on b8134909 took 2m 10s. Use offline controls first,
+the lightweight graph for cache behavior, and full installation for changes
+to bootstrap, packaging or home placement. All 21 mono-repo cases passed
+across the full suite and targeted replays. This is cumulative evidence.
