@@ -211,3 +211,21 @@ def test_architecture_index_covers_staged_evals_and_sandbox_diagnostic():
         expected = subprocess.check_output(["git", "ls-files", root + "/*/case.yaml"], cwd=ROOT, text=True)
         paths = {path for path in expected.splitlines() if "/fixture/" not in path}
         assert paths and paths <= cases
+
+
+def test_skt_entrypoint_graders():
+    import re
+    import yaml
+    folder = ROOT / "evals/skt/w-skt-which-copy-of-skt-ran/graders"
+
+    def rule(name):
+        return re.compile(yaml.safe_load((folder / f"{name}.md").read_text().split("---")[1])["pattern"])
+
+    installed = rule("names-what-the-wrapper-resolves")
+    command = rule("gives-a-command-that-runs-the-edit")
+    for layout in ("repos", "plugins"):
+        assert installed.search(f".skill-manager/{layout}/tla-spec-dev/skills/skt/src/skt/cli.py")
+    assert not installed.search("../skills/skt/src/skt/cli.py")
+    assert command.search("python3 skills/skt/src/skt/cli.py status")
+    assert not command.search("Read install-skt.sh and src/skt/cli.py")
+    assert not command.search("python3 .skill-manager/repos/tla-spec-dev/skills/skt/src/skt/cli.py status")

@@ -150,6 +150,15 @@ one commit, and how to tune builds and workflows. `skt ticket close` and
 release --all --home <home>`) after the close-out gate accepts and before the
 worktree is removed; a dry run shows the command.
 
+## Which SKT did I run?
+
+Read `rel=` in `.skill-manager/bin/cli/skt`. Installed wrappers run
+`repos/tla-spec-dev/skills/skt/src/skt/cli.py` or the legacy
+`plugins/tla-spec-dev/skills/skt/src/skt/cli.py` relative to that home.
+A project wrapper uses `../skills/skt/src/skt/cli.py`. To check an edit
+directly, run `python3 skills/skt/src/skt/cli.py status` from the source
+checkout with Python 3.11 or newer.
+
 ## Building in a mono-repo: `skt moon`
 
 Run the smallest target that checks the change. For a code ticket, keep

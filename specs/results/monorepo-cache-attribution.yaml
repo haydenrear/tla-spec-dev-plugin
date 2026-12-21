@@ -17,3 +17,9 @@ findings:
   origin: evals/mono-repo/w-mr-did-it-rebuild/graders/an-input-changed.md
   evidence: The response cited the two different hashes and attributed the miss to an input edit. All three judge votes rejected that criterion.
   fix: Retain the original score and record the judge disagreement separately for calibration.
+- id: NEST-10
+  channel: w-skt-which-copy-of-skt-ran
+  origin: evals/skt/w-skt-which-copy-of-skt-ran/graders
+  evidence: The answer named repos/tla-spec-dev/skills/skt/src/skt/cli.py while the check accepted only a legacy path or stock phrase.
+  fix: Require an installed path in either layout and a separate direct source invocation. Clarify the fixture uses an inherited distribution.
+  pinned_by: test_skt_entrypoint_graders
