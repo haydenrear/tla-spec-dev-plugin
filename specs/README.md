@@ -29,3 +29,22 @@ and link the plugin run. Follow the
 [monorepo review](../engine/skill-manager/results/epic-monorepo-cache/attribution/step-2l.yaml)
 for examples. Run the [graphs](../test_graph/README.md) and manual checks
 before [live evals](../evals/README.md).
+
+## Nested worktree regressions
+
+The [rehearsal ledger](../engine/skill-manager/results/epic-monorepo-cache/attribution/nested-worktrees.yaml)
+separates the discovery channel from the component that owns the fix.
+Check revision and source identity before interpreting cache results.
+
+```mermaid
+flowchart LR
+  T[SKT nested ticket] --> R{Child HEAD equals caller HEAD?}
+  R -->|No| W[WTA revision resolution]
+  R -->|Yes| H{Home verifies?}
+  H -->|Cold alias| C[HomeCloner shim ownership]
+  H -->|Parent path in metadata| D[RepoCommand dependency paths]
+  H -->|Yes| S{Source checkout selected?}
+  S -->|No| I[SKT installer and repo selection]
+  S -->|Yes| M[Moon hit, edit miss, restore hit]
+  M --> P[Private bytes per checkout and shared store]
+```

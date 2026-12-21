@@ -38,7 +38,7 @@ jobs:
       - name: Check migration and offline eval controls
         run: >-
           uv run --no-project --with pytest --with pyyaml python -m pytest --noconftest -q
-          tests/test_engine_migration.py tests/test_wave27_eval_hooks.py tests/test_mono_repo_eval_cases.py
+          tests/test_engine_migration.py tests/test_migration_disk.py tests/test_wave27_eval_hooks.py tests/test_mono_repo_eval_cases.py
       - name: Exercise embedded CLI pinning and plugin session hooks
         working-directory: engine/skill-manager
         run: |

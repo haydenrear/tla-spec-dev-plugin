@@ -53,11 +53,13 @@ download it.
 * `skt.moon-ticket` installs the example from a local Git remote and stages
   the three workflow skills with the plugin's wrapper installer. It runs
   `skt ticket new` with home creation enabled. It checks each agent projection,
+  verifies two linked Git revisions and relocated project wrappers,
   provisions the runner per home, compares Moon hashes and build counts,
   exercises the smoke workflow, then checks dirty refusal and clean retirement.
   The temporary Moon workspace also runs the plugin's mono-repo eval grader
   controls and restores their report in the ticket. These are deterministic
-  controls. Live agent scores come from `evals/run.sh`.
+  controls. Full installation also verifies cold pytest aliases and read-only
+  cache links against the source home. Live agent scores come from `evals/run.sh`.
 
 The graph creates a new temporary project and output store on every run.
 No existing worktree or installed unit is a deletion target.

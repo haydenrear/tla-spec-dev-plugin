@@ -162,7 +162,9 @@ checkout still owns the home used for close-out. For plugin development,
 check `skill-manager repo env --json` from the source. Expect `holding`
 to be `project` and `checkout` to be that worktree. A cache hit cannot
 prove checkout identity. This project's writable tickets defer skill-script
-environments. Use `--cache skill-script=private` to prewarm them.
+environments. Elsewhere add `--cache skill-script=lazy` for this behavior.
+Use `--cache skill-script=private` to prewarm them. If the runner is absent,
+run `skill-manager repo provision tla-spec-dev` once in this home.
 
 
 A mono-repo (`skill-manager-repo.toml` at its root) may name a build runner in
