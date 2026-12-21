@@ -66,6 +66,23 @@ public final class HomeVerifyDiagnosticTextTest {
                                     + "\n---\n" + r.out);
                 })
 
+                .test("a generated installer transcript is evidence, never a live configuration", () -> {
+                    Fixture fx = Fixture.build("installer");
+                    String rel = "logs/skill-scripts/20261221-180735-682-tracing-observability-install.log";
+                    Path log = fx.home.resolve(rel);
+                    Files.createDirectories(log.getParent());
+                    Files.writeString(log, "$ /usr/bin/tool\nBuilt from " + fx.other + "/cache/wheel\n");
+                    var result = HomeCloner.verify(fx.other, fx.home, false);
+                    assertTrue(result.isolated(), "transcript mentions the original path");
+                    assertTrue(result.diagnosticReferences().contains(rel), "reported to the user");
+                    assertEquals(1, verify(fx, true).rc, "strict still reports it");
+                    Files.copy(log, log.resolveSibling("settings.json"));
+                    assertFalse(HomeCloner.verify(fx.other, fx.home, false).isolated(), "neighbor is live state");
+                    Files.delete(log.resolveSibling("settings.json"));
+                    assertTrue(log.toFile().setExecutable(true), "make executable");
+                    assertFalse(HomeCloner.verify(fx.other, fx.home, false).isolated(), "executable is live");
+                })
+
                 .test("a live reference field in the same record is still a leak", () -> {
                     Fixture fx = Fixture.build("live-field");
                     // origin is read as a path. The record ALSO carries a

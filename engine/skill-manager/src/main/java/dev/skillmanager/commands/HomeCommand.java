@@ -441,11 +441,11 @@ public final class HomeCommand {
             // problem after a sentence. Issue #144.
             List<String> diagnostics = result.diagnosticReferences();
             if (!diagnostics.isEmpty()) {
-                Log.info("%d unit record(s) quote %s inside a persisted error message — a "
+                Log.info("%d file(s) quote %s inside a persisted error message or installer transcript — a "
                                 + "description of that home, not a path into it; %s",
                         diagnostics.size(), against,
                         strict ? "counted as failures under --strict"
-                                : "tolerated; they go when the error does");
+                                : "reported as diagnostics");
                 sample(diagnostics);
             }
             // Sanctioned links at a PARENT store — reported, never counted.

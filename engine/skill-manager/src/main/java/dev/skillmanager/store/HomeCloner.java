@@ -2913,6 +2913,13 @@ public final class HomeCloner {
                 // earlier version of this comment said it did; it never has,
                 // and the review of #228 was right to check.)
                 descentRecords.add(rel);
+            } else if (rel.matches("logs/skill-scripts/[0-9]{8}-[0-9]{6}-[0-9]{3}-[A-Za-z0-9._-]+-[A-Za-z0-9._-]+[.]log")
+                    && !Files.isExecutable(file)) {
+                // SkillScriptBackend captures installer stdout and stderr.
+                // These transient transcripts never supply a runtime path.
+                // Symlinks and agent-home references were checked above.
+                diagnostics.add(rel);
+                if (strict) leaks.add(new Leak(rel, Leak.DIAGNOSTIC_TEXT, "installer transcript"));
             } else if (mentionIsOnlyDiagnostic(file, rel, needleText)) {
                 // A sentence about another home, not a path into one. See
                 // Leak#DIAGNOSTIC_TEXT — and note this is the only branch that

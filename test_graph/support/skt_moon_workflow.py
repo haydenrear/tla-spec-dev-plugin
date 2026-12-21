@@ -191,11 +191,11 @@ mkdir -p report
             env.update(PIP_NO_INDEX="1", PIP_FIND_LINKS=wheels)
         # The graph's Python environment often supplies pytest. Require a
         # real uv install so the secondary py.test shim cannot go untested.
-        env["PATH"] = os.pathsep.join(part for part in env["PATH"].split(os.pathsep)
+        install_path = os.pathsep.join(part for part in env["PATH"].split(os.pathsep)
                                       if not (Path(part) / "pytest").is_file())
         distribution = root / "tla-spec-dev.git"
         run("git", "clone", "--bare", "--single-branch", "--no-local", "-q", PLUGIN, distribution)
-        install = run(cli, "install", "git+" + distribution.as_uri(), "--no-bind-default", "--yes", include_stderr=True)
+        install = run(cli, "install", "git+" + distribution.as_uri(), "--no-bind-default", "--yes", include_stderr=True, PATH=install_path)
         print(install, flush=True)
         require((home / "bin/cli/py.test").is_symlink(), "uv provided its pytest alias")
         require("cli:" in install and "install failed for" not in install

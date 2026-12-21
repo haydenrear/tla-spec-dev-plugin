@@ -31,3 +31,15 @@ findings:
   evidence: Three eager tool environments consumed 1947 MiB per source ticket.
   fix: Defer script environments in this project while retaining writable builds.
   pinned_by: w-mr-nested-ticket and manual nested rehearsal
+- id: NEST-06
+  channel: sktMonorepo full installation
+  origin: HomeCloner.verifyRoots
+  evidence: A tracing installer transcript quoting the parent failed home verify after the SDK migration.
+  fix: Report generated non-executable installer logs as diagnostics. Strict verification still rejects the mention.
+  pinned_by: HomeVerifyDiagnosticTextTest
+- id: NEST-07
+  channel: sktMonorepo full installation
+  origin: test_graph/support/skt_moon_workflow.py
+  evidence: Filtering pytest from the whole graph PATH selected Python 3.9 for discovery and lost tomllib.
+  fix: Limit the filtered PATH to the plugin install.
+  pinned_by: skt.moon-ticket
