@@ -1,0 +1,8 @@
+epic: monorepo-cache
+findings:
+- id: TLC-DOT-01
+  channel: effectProviderExamples after fresh plugin installation
+  origin: skills/spec-double-2/scripts/generate_cases_from_tlc_dump.py
+  evidence: The same legacy payment model generated all seven actions with tla2tools 1.7.4 and zero recognized actions with 1.8.0. The latter includes arguments and escaped quotes in DOT edge labels.
+  fix: Parse escaped label contents and use the operator name for action lookup. Preserve the existing state-based parameter recovery and zero-coverage checks.
+  pinned_by: test_dot_actions_use_the_declared_name_across_tlc_releases
