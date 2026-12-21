@@ -361,7 +361,17 @@ if [ -z "$ref" ]; then eval_bin="$engine_cache/bin:$eval_bin"; fi
 # The macOS /usr/bin/git dispatcher can fail in a read-only eval sandbox.
 if command -v xcrun >/dev/null && native_git=$(xcrun --find git 2>/dev/null); then
     mkdir -p "$engine_cache/git-bin"
-    ln -s "$native_git" "$engine_cache/git-bin/git"
+    # The sandbox can execute native Git, but a PATH search can skip a
+    # symlink whose target metadata it cannot read. Use a local executable.
+    python3 - "$native_git" "$engine_cache/git-bin/git" <<'PYTHON'
+import shlex, sys
+from pathlib import Path
+git = Path(sys.argv[2])
+with git.open("x") as wrapper:
+    wrapper.write('#!/bin/sh\nexec ' + shlex.quote(sys.argv[1]) + ' "$@"\n')
+git.chmod(0o755)
+PYTHON
+    cp "$engine_cache/git-bin/git" "$view/toolchain/git"
     eval_bin="$eval_bin:$engine_cache/git-bin"
 fi
 export PATH="$eval_bin:$PATH"
