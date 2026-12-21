@@ -51,3 +51,15 @@ findings:
   origin: evals/run.sh and evals/lib/place.sh
   evidence: The macOS Git dispatcher could not write its xcrun cache. A native Git executable reached the checkout. The sandbox refused a launcher stored in the engine temp directory.
   fix: Stage the executable Git launcher inside the readable toolchain view. Keep the ledger grader tied to actual persisted verdicts.
+- id: PILOT-06
+  channel: w-skt-agent-owner-disposes-review-rows
+  origin: eval workspace permissions
+  evidence: The runner makes .git read-only. The same CLI persisted both expected verdicts in a writable disposable Git repository.
+  fix: Preserve the live failure and independently test both ledger writes with the same seed and CLI.
+  pinned_by: test_review_dispositions_persist_in_writable_git_fixture
+- id: PILOT-07
+  channel: w-sdc-scorecard-tool-needs-a-newer-python
+  origin: scorecard interpreter regex
+  evidence: The reply gave the Homebrew audit command and identified it as Python 3.14.6 after the code block. The regex required adjacency.
+  fix: Recognize an explicit interpreter version following the command and reject outdated or system interpreters.
+  pinned_by: test_scorecard_homebrew_interpreter_evidence

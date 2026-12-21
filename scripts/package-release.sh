@@ -22,5 +22,20 @@ test "$("$moon" --version | awk '{print $NF}')" = "2.6.8"
 export SKILL_MANAGER_RELEASE_JAR="$engine/dist/skill-manager.jar"
 bash "$engine/.github/scripts/stage-release-tarball.sh" "$version" "$out"
 bash "$engine/.github/scripts/release-tarball-smoke.sh" "$out/skill-manager-$version.tar.gz"
-git archive --format=tar.gz --prefix="tla-spec-dev-$version/" -o "$out/tla-spec-dev-$version.tar.gz" HEAD
+# Historical ticket snapshots remain in Git. Ship the live specs, attribution
+# and evals without duplicating old reports and fixture credentials.
+git archive --format=tar.gz --prefix="tla-spec-dev-$version/" -o "$out/tla-spec-dev-$version.tar.gz" HEAD -- . \
+    ':(exclude)specs/.history' ':(exclude)engine/skill-manager/specs/.history'
+"$python_bin" - "$out/tla-spec-dev-$version.tar.gz" <<'PYTHON'
+import sys, tarfile
+with tarfile.open(sys.argv[1]) as archive:
+    members = {path.partition("/")[2] for path in archive.getnames()}
+for name in ("skill-manager-repo.toml", "specs/results/monorepo-cache-attribution.yaml",
+             "engine/skill-manager/src/main/java/dev/skillmanager/store/HomeCloner.java",
+             "evals/run.sh"):
+    if name not in members:
+        sys.exit(f"Missing release input {name}")
+if any(path.startswith(("specs/.history/", "engine/skill-manager/specs/.history/")) for path in members):
+    sys.exit("Historical snapshots in release")
+PYTHON
 (cd "$out" && shasum -a 256 "tla-spec-dev-$version.tar.gz" > "tla-spec-dev-$version.tar.gz.sha256")

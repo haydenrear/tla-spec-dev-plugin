@@ -240,3 +240,34 @@ def test_refresh_route_is_for_the_requested_unit(command, accepted):
     path = EVALS / "skill-manager/w-sm-reinstall-is-remove-then-install/expect.json"
     rule = json.loads(path.read_text())["require"][0]
     assert bool(re.search(rule["match"], command)) == accepted
+
+
+def test_scorecard_homebrew_interpreter_evidence():
+    import re
+    import yaml
+    path, = EVALS.glob("spec-double-2/w-sdc-scorecard*/graders/gives*")
+    pattern = re.compile(yaml.safe_load(path.read_text().split("---")[1])["pattern"])
+    cmd = "/opt/homebrew/bin/python3 examples/validation/scorecards/score_tools.py audit --root specs/results/scorecards"
+    assert pattern.search(cmd + "\nThat's Python 3.14.6.")
+    assert not pattern.search(cmd + "\nThat's Python 3.9.6.")
+    assert not pattern.search(cmd.replace("/opt/homebrew", "/usr") + "\nThat's Python 3.14.6.")
+
+
+def test_review_dispositions_persist_in_writable_git_fixture(tmp_path):
+    """Check the real ledger independently of the paid runner's read-only .git."""
+    import shutil
+    import sys
+
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "SKT_", "SKILL_MANAGER_"))}
+    env.update(HOME=str(tmp_path), GIT_CONFIG_NOSYSTEM="1", SKT_PYTHON=sys.executable)
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True)
+    ledger = tmp_path / ".git/skt-agent/ledger.jsonl"
+    ledger.parent.mkdir()
+    shutil.copyfile(EVALS / "skt/w-skt-agent-owner-disposes-review-rows/fixture/ledger.seed.jsonl", ledger)
+    for row, verdict in [("REVIEW-ev1-1", "confirmed"), ("REVIEW-ev1-2", "refuted")]:
+        subprocess.run([EVALS / "bin/skt", "agent", "dispose", row, verdict],
+                       cwd=tmp_path, env=env, check=True)
+    records = [json.loads(line) for line in ledger.read_text().splitlines()]
+    assert len(records) == 3
+    assert records[1]["row"] == "REVIEW-ev1-1" and records[1]["value"] == "confirmed"
+    assert records[2]["row"] == "REVIEW-ev1-2" and records[2]["value"] == "refuted"
