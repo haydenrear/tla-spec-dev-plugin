@@ -97,11 +97,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 #      This keeps `wt` runnable from a clone with NO home at all, which is the
 #      shape `.github/scripts/wt_smoke.sh` runs in and the shape every
 #      home-resolution bug this lifecycle has ever had lived in.
-#   2. an installed home: `skills/<unit>/scripts` FIRST, then
-#      `plugins/*/skills/<unit>/scripts`. Both rungs, standalone first, because
-#      git-issue-workflow is a CONTAINED skill and its bytes are under
-#      `plugins/` — resolving only rung one punished exactly the homes that had
-#      done the right thing (the same lesson as `tests/test_bootstrap_rungs.py`).
+#   2. an installed home, in the same order as ticket._bootstrap_script:
+#      standalone, mono-repo, then legacy plugin.
 #
 # An explicit loop with `break`, never `ls -d … | head -1`: that SORTS, which
 # puts `plugins/` ahead of `skills/` and inverts the intended precedence. And
@@ -117,6 +114,7 @@ _giw_scripts() {
   home="${SKILL_MANAGER_HOME:-$HOME/.skill-manager}"
   for d in "$SCRIPT_DIR/../../git-issue-workflow/scripts" \
            "$home"/skills/git-issue-workflow/scripts \
+           "$home"/repos/*/skills/git-issue-workflow/scripts \
            "$home"/plugins/*/skills/git-issue-workflow/scripts; do
     if [ -f "$d/lib.sh" ]; then
       (cd "$d" && pwd -P)

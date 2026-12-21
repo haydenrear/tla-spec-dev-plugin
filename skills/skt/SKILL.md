@@ -39,6 +39,7 @@ skt status            # startup report: units, plugins, home tier, epic/ticket s
 skt check             # new-version-available, unit errors, stale artifacts, a stale OR too-old skill-manager
 skt sync <unit>       # project/worktree home: back to the skill-project.toml pin; --trunk pulls the latest pushed source
 skt ticket new <T>    # ticket worktree + its own Skill Manager home, one command
+skt ticket new <T> --base HEAD --path <declared-path>  # preserve both when assigned
 skt ticket new <T> --cache-profile cheap   # the home LINKS its caches to the project home: nothing rebuilt, nothing built through a link
 skt ticket close <T>  # teardown through the close-out gate (--into <home> names the gate's destination)
 skt ticket list       # every ticket worktree here, and what blocks retiring it
@@ -96,7 +97,7 @@ one tier down from where it was installed. Every `skt` verb is a wrapper:
 | `skt status` / `skt check` | `skill-manager list`, `skill-manager home describe --json` |
 | `skt sync <unit>` | project/worktree home: `skill-manager project resolve`; root or `--trunk`: `skill-manager sync <unit> --git-latest` |
 | `skt publish <unit>` | `skill-manager home sync` then `skill-manager unit publish` (the two legs below) |
-| `skt ticket new/close` | `<home>/skills/skt/scripts/wt new\|close <TICKET>` — this plugin's own script, so a home without skt has neither |
+| `skt ticket new/close` | `<home>/repos/tla-spec-dev/skills/skt/scripts/wt new\|close <TICKET>` — this plugin's own script, so a home without skt has neither |
 
 To get the plugin itself into this checkout's home, declare it in the
 checkout's `skill-project.toml` and run `skill-manager project resolve`

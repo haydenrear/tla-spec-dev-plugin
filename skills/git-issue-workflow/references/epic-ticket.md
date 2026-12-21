@@ -93,69 +93,27 @@ epic branch to `commit_oid`/`tree_oid` once, create-only
 `refs/index-bases/<repo-id>/<tree_oid>` retention ref, branch from the pinned
 commit — never re-resolve `origin/epic/<slug>` afterwards):
 
-In a home carrying the `skt` plugin, the whole block below is one command —
-declared path, pinned base, retention ref, and the worktree's own home, rolled
-back together on bootstrap failure. `skt` is a plugin, so **`skills/` is the
-wrong place to look for it**; this is the test:
+Use SKT for both the declared path and the pinned base. When the assignment
+names current HEAD, use `--base HEAD` from the assigned checkout. Otherwise
+pass the pinned commit. If the assignment supplies a ticket key or path, use
+it verbatim.
 
 ```bash
-SMH="${SKILL_MANAGER_HOME:-$HOME/.skill-manager}"
-test -x "$SMH/bin/cli/skt"        # -> use the one command below
+skt ticket new <ticket> --base <revision> --path <declared-path>
 ```
 
-```bash
-git fetch origin
-commit_oid=$(git rev-parse origin/epic/<slug>)
-skt ticket new <issue-number>-<slug> --base "$commit_oid" --path ../wt-<issue-number>-<slug>
-cd ../wt-<issue-number>-<slug>
-```
-
-Without skt, the same conventions by hand.
-
-**If you are reading this because the front door was not *found*, that is a
-defect worth reporting.** The block below is for a repository that genuinely has
-no `skt` and no `wt` — not for one where the wrapper was present and you looked
-in `skills/`, or ran it and it failed. It works either way, which is exactly why
-its use is silent unless you say which case you were in: run the `-x` tests
-first, and if either resolved, name the reason on the PR (`SKILL.md` §*Reaching
-a by-hand route is itself a finding*).
-
-```bash
-git fetch origin
-test -z "$(git status --porcelain)" || { echo "dirty tree — reconcile first"; exit 1; }
-commit_oid=$(git rev-parse origin/epic/<slug>)
-tree_oid=$(git rev-parse "origin/epic/<slug>^{tree}")
-git update-ref "refs/index-bases/$(basename "$(git rev-parse --show-toplevel)")/${tree_oid}" "$commit_oid" ""
-# ONE chained command, deliberately. `git worktree add` alone creates a checkout
-# with NO Skill Manager home — an agent launched there reads and writes the
-# operator's global ~/.skill-manager. The W2 eval measured an agent running the
-# add and stopping, so the two halves are not separable here:
-git worktree add ../wt-<issue-number>-<slug> \
-  -b feature/<issue-number>-<slug> "$commit_oid" \
-  && "$(for d in "${SKILL_MANAGER_HOME:-$HOME/.skill-manager}"/skills/git-issue-workflow "${SKILL_MANAGER_HOME:-$HOME/.skill-manager}"/plugins/*/skills/git-issue-workflow; do [ -d "$d" ] && { printf %s "$d"; break; }; done)/scripts/bootstrap-home.sh" \
-       --root ../wt-<issue-number>-<slug>
-
-cd ../wt-<issue-number>-<slug>
-```
-
-**Why this is the one place that still branches by hand.** Ordinary tickets use
-`wt new <ticket> "$commit_oid"`, which creates the worktree *and* its home in one
-step — but it puts the worktree at `<parent>/<repo>-<ticket>`, and an epic
-assignment **declares** the worktree path and the branch. The assignment wins, so
-the worktree is created by hand at the declared path and the home is bootstrapped
-as its own second step. That is the only difference — the home the two routes
-produce is identical, and **teardown is the same one command**, because
-`wt close` resolves a ticket by searching for `<parent>/*-<ticket>` rather than
-by the name `wt new` would have chosen:
-`"$WT" close <issue-number>-<slug>` (verified against a hand-made
-`../wt-<issue-number>-<slug>`).
+Enter the returned directory and check its revision against the caller's
+pin. If the launcher is missing in a live project, follow
+`worktrees.md` to locate the bundled `wt`. Keep the same arguments. If
+creation failed, inspect `skt ticket info <ticket>` for a retained checkout
+before retrying. Creating a Git checkout alone leaves the home unprovisioned.
 
 If the feature branch already exists legitimately, attach or enter its declared
 worktree and reconcile it with the latest `origin/epic/<slug>` instead of running
 the creation command again. Preserve any assigned work already present.
 
 Never start an epic ticket from `origin/main`, another default branch, the stale
-`base_sha`, or a sibling ticket branch. Do not use the ordinary `wt new` flow or
+`base_sha`, or a sibling ticket branch. Do not rely on an implicit base or
 create per-constituent branches: the epic assignment owns the branch topology for
 this ticket.
 

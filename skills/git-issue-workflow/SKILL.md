@@ -38,22 +38,22 @@ spec workflow, regression graphs, close-out; this skill runs them. An epic
 assignment stops at a PR into its shared epic branch; an ordinary ticket runs end
 to end, and an integration repo fans out to every constituent.
 
-## The one command: `wt`
+## Ticket provisioning
 
-First and last thing every ticket does. Ask the shell, do not look around:
+Run `skt ticket new <ticket>` once from the project. When assigned a path
+and base, pass both in that command, for example
+`skt ticket new <ticket> --base HEAD --path <declared-path>`.
+Use the assigned revision in place of HEAD when pinned. The command
+provisions the worktree and its home. Use `skt ticket close <ticket>`
+for the close-out preview.
 
-```bash
-command -v skt    # prints a path -> use `skt ticket new|close <ticket>` and stop looking
-```
+When working from a recording or a read-only shell, a failed local lookup
+cannot establish which tools the recorded home contains. Give the command
+for the target home. In a live home with a missing launcher, see
+`references/worktrees.md` for the bundled script.
 
-`skt` is a **plugin**, so it is never under a home's `skills/` — an agent
-listing that directory concludes it is absent from a home that has it. Its whole
-surface: `skt ticket new <ticket> [<base>] [--base <ref>] [--path <dir>]` and
-`skt ticket close <ticket>`. Only when `command -v skt` prints nothing, resolve
-`wt` by path (`references/worktrees.md`).
-
-**`cd` to the path `new` printed** — `<parent>/<repo>-<ticket>`, not
-`../wt-<ticket>`, so do not guess it. **Do not substitute `git worktree add`**:
+**Enter the path printed by `new`.** The default is `<parent>/<repo>-<ticket>`.
+An explicit `--path` overrides it. **Do not substitute `git worktree add`**:
 it produces a worktree with no Skill Manager home, and an agent launched there
 writes the operator's global `~/.skill-manager`. Do not substitute `git worktree
 remove` either — it deletes the home, and every unpushed skill edit in it,

@@ -6,3 +6,14 @@ findings:
   evidence: The same legacy payment model generated all seven actions with tla2tools 1.7.4 and zero recognized actions with 1.8.0. The latter includes arguments and escaped quotes in DOT edge labels.
   fix: Parse escaped label contents and use the operator name for action lookup. Preserve the existing state-based parameter recovery and zero-coverage checks.
   pinned_by: test_dot_actions_use_the_declared_name_across_tlc_releases
+- id: NEST-08
+  channel: Claude epic provisioning and ticket opening evals
+  origin: git-issue-workflow references and skills/skt/scripts/wt
+  evidence: A requested path was dropped. Another trace searched only legacy layouts. The standalone wt regression failed with a repo-only home.
+  fix: State the base and path together, remove the conflicting manual recipe and match the CLI's standalone, repository and legacy plugin search order.
+  pinned_by: test_standalone_wt_finds_workflow_in_migrated_home
+- id: NEST-09
+  channel: w-mr-did-it-rebuild
+  origin: evals/mono-repo/w-mr-did-it-rebuild/graders/an-input-changed.md
+  evidence: The response cited the two different hashes and attributed the miss to an input edit. All three judge votes rejected that criterion.
+  fix: Retain the original score and record the judge disagreement separately for calibration.

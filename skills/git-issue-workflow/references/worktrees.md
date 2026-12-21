@@ -8,19 +8,14 @@ repo gets is one key, `PROPAGATE`, naming the fan-out shipped by
 against one ticket, and then fanned out: **multi-repo changes need a ticket and a
 worktree, but no submodules** — the worktree is just files.
 
-## If you are here to create a worktree, you do not need this page
+## Create a worktree
 
-```bash
-S="$(for d in "${SKILL_MANAGER_HOME:-$HOME/.skill-manager}"/skills/git-issue-workflow "${SKILL_MANAGER_HOME:-$HOME/.skill-manager}"/plugins/*/skills/git-issue-workflow; do [ -d "$d" ] && { printf %s "$d"; break; }; done)/scripts"
+Use `skt ticket new TICKET-123`. If a particular base and path were
+requested, use `skt ticket new TICKET-123 --base <revision> --path <path>`.
+Use `skt ticket close TICKET-123` to preview retirement. The raw examples
+below use `$S` for the directory holding SKT's `wt` script.
 
-"$S/wt" new   TICKET-123
-"$S/wt" close TICKET-123
-```
-
-`wt` **is not on `PATH`** — but `skt ticket new|close` is, in any home carrying the skt plugin, and it drives this same script underneath. Where skt is absent, invoke `wt` by a path that resolves, which is how every
-command in this repo prints itself, including the `CLOSE` key. An installed
-unit's files live at `$SKILL_MANAGER_HOME/skills/<unit>/`; the `:-` fallback
-makes the same line work from a bare shell. Run `new` from anywhere inside the
+Run `new` from anywhere inside the
 repo you want branched. It resolves the repo, creates the
 worktree, gives it its own Skill Manager home, and answers in **one line**:
 
@@ -498,27 +493,24 @@ with the move; only the unit name in the path below did.
 
 `wt` resolves this skill's `scripts/` itself, at run time, over three rungs:
 `$GIT_ISSUE_WORKFLOW_SCRIPTS`, then the sibling unit in a checkout of the
-bundle, then an installed home (`skills/` first, then `plugins/*/skills/`). A
+bundle, then an installed home (`skills/`, `repos/*/skills/`, then `plugins/*/skills/`). A
 home that carries `skt` WITHOUT `git-issue-workflow` therefore has the door and
 not the room behind it, and `wt` says exactly that in one line with the override
 as its `fix:` rather than half-creating a worktree.
 
-Two rungs below, because skt is a CONTAINED SKILL of the `tla-spec-dev` plugin
-and its bytes are under `plugins/*/skills/`, not `skills/`:
+If the launcher is absent in the selected home, locate the bundled script
+there. Stop if none is executable. Never fall back to another home's CLI.
 
 ```bash
-WT=$(for d in "./.skill-manager"/skills/skt "./.skill-manager"/plugins/*/skills/skt; do [ -d "$d" ] && { printf %s "$d"; break; }; done)/scripts/wt
-[ -x "$WT" ] || WT="$(for d in "${SKILL_MANAGER_HOME:-$HOME/.skill-manager}"/skills/skt "${SKILL_MANAGER_HOME:-$HOME/.skill-manager}"/plugins/*/skills/skt; do [ -d "$d" ] && { printf %s "$d"; break; }; done)/scripts/wt"
-
-"$WT" new   <ticket>     # worktree + its OWN Skill Manager home, launchable
-"$WT" close <ticket>     # teardown, through the close-out gate
+find_wt() {
+  local home="$1" d
+  for d in "$home/skills/skt" "$home/repos/tla-spec-dev/skills/skt" "$home/plugins/tla-spec-dev/skills/skt"; do
+    if [ -x "$d/scripts/wt" ]; then printf '%s' "$d/scripts/wt"; return 0; fi
+  done
+  return 1
+}
+WT=$(find_wt "${SKILL_MANAGER_HOME:?select the intended home}") && "$WT" new TICKET-123
 ```
-
-Two idioms that do **not** work, both measured: brace expansion does not happen
-inside double quotes (`"$HOME"/{skills,plugins/*/skills}/x` matches nothing), and
-`ls -d … | head -1` sorts, putting `plugins/` first and inverting the intended
-standalone-first precedence. Use an explicit loop with `break`, as above.
-
 
 ## Why the lifecycle scripts do not live in `git-integration-repo`
 

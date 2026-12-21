@@ -55,3 +55,23 @@ def test_none_when_neither_rung_has_it(tmp_path, monkeypatch):
     home = _home(tmp_path)
     monkeypatch.setenv("SKILL_MANAGER_HOME", str(home))
     assert ticket._bootstrap_script() is None
+
+
+def test_standalone_wt_finds_workflow_in_migrated_home(tmp_path):
+    import os
+    import shutil
+    import subprocess
+
+    home = tmp_path / ".skill-manager"
+    scripts = home / "repos/tla-spec-dev/skills/git-issue-workflow/scripts"
+    scripts.mkdir(parents=True)
+    (scripts / "lib.sh").write_text('echo "$GIW_SCRIPTS"; exit 0\n')
+    wt = tmp_path / "bin/wt"
+    wt.parent.mkdir()
+    shutil.copy2(Path(__file__).parents[1] / "scripts/wt", wt)
+    env = dict(os.environ, SKILL_MANAGER_HOME=str(home))
+    env.pop("GIT_ISSUE_WORKFLOW_SCRIPTS", None)
+    result = subprocess.run([wt, "info", "TEST-1"], cwd=tmp_path, env=env,
+                            text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert Path(result.stdout.strip()).samefile(scripts)
