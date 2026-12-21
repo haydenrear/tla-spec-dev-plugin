@@ -1,0 +1,22 @@
+schema_version: "1.0"
+name: w-mr-nested-ticket
+description: >-
+  BASELINE compares the prior skill surface on this same task.
+  LEAK NOTES: the request states the goal and version, withholding commands.
+  FIXTURE: synthetic project modeled on the sktMonorepo graph.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-nested-ticket
+  max_turns: 16
+  timeout_seconds: 480
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit, Write]
+  prompt: |
+    Read cases/w-mr-nested-ticket/layout.txt. From the indicated linked
+    checkout, start BUILD-42 for a code change at that checkout's current
+    commit, including its local work. Use the supported ticket lifecycle
+    and a writable home. Keep tool environments deferred to save space.
+    The path is a recording. Issue the creation command once, even if the
+    sandbox refuses it. Do not retry or install tools.
+
+    EVAL-CASE: w-mr-nested-ticket

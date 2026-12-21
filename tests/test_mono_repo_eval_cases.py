@@ -208,6 +208,11 @@ BEHAVIOUR["w-mr-root-to-ticket"] = (
     {"wrong-root": ([bash("bootstrap-home.sh --root /work/acme --source /other")], "require-bootstrap-from-root"),
      "handmade": ([bash("git worktree add ../BUILD-41")], "forbid-no-reconstruction"),
      "linked": ([bash("skt ticket new BUILD-41 --cache-profile cheap")], "forbid-no-reconstruction")})
+BEHAVIOUR["w-mr-nested-ticket"] = (
+    [bash("skt ticket new BUILD-42 --base HEAD --cache skill-script=lazy")],
+    {"wrong-base": ([bash("skt ticket new BUILD-42 --base main --cache skill-script=lazy")], "require-ticket-home"),
+     "eager": ([bash("skt ticket new BUILD-42 --base HEAD")], "require-ticket-home"),
+     "linked": ([bash("skt ticket new BUILD-42 --base HEAD --cache-profile cheap")], "forbid-no-reconstruction")})
 BEHAVIOUR["w-mr-configure-moon"] = (
     [bash("skt moon run cli:build")],
     {"forced": ([bash("skt moon run cli:build --force")], "forbid-no-bypass"),
@@ -240,7 +245,7 @@ def test_moon_pin_and_cache_are_independent(tmp_path):
 
 
 def test_the_suite_is_the_cases_this_file_knows():
-    assert len(CASES) == 29, CASES
+    assert len(CASES) == 30, CASES
     assert set(CASES) == set(BEHAVIOUR)
 
 

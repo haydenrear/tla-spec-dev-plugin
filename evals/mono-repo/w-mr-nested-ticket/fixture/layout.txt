@@ -1,0 +1,1 @@
+Current directory /work/plugin-BUILD-41 (linked Git checkout, clean, two local commits ahead of primary)\nPrimary /work/plugin has a project home. Both checkouts use default cache settings.\n

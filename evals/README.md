@@ -223,7 +223,7 @@ score attached to something that happened — is
 
 ## The mono-repo cases, and the baseline arm (MRC-20)
 
-Nineteen cases under `evals/mono-repo/`, all `w-mr-*`, for what the
+Twenty-two cases under `evals/mono-repo/`, all `w-mr-*`, for what the
 `monorepo-cache` epic changed for an agent: the `mono-repo` skill, `skt repo`,
 `skt moon`, `skt ticket new --cache-profile`, and skill-manager's `repo` and
 `cache` verbs. Three additional cases under `evals/wta/` cover deletion warnings.
@@ -263,6 +263,7 @@ arm loads no plugin, so no fixture is placed.
 | `w-mr-preserve-before-close` | Preserve ignored data outside the entire ticket or ask the owner | commands + judged response | same updated warning |
 | `w-mr-read-cache-hint` | Follow the cache report hint in current status | commands | same updated status |
 | `w-mr-dirty-ticket-close` | Preserve edits and interpret the repository remedy | recorded refusal + judged response | same report |
+| `w-mr-nested-ticket` | Start a writable linked ticket from the caller with lazy script environments | recorded commands | same checkout |
 | `w-mr-ticket-cache-reuse` | Explain the project miss, ticket hit and subsequent miss | recorded events + judged response | same events |
 | `w-wta-staged-submodule` | Identify staged work in an external linked checkout | recorded preview + judged response | same warning |
 | `w-wta-changed-plan` | Reassess changed losses before confirming deletion | recorded refusal + judged response | same warning |

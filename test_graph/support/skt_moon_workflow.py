@@ -35,6 +35,39 @@ def check_sdk_migration(project, home, distribution, cli, run):
     print("PASS legacy SDK links resolve in the migrated home", flush=True)
 
 
+def check_linked_sources(root, skt, run, require):
+    """Exercise the packaged WTA through SKT without cloning any tool environments."""
+    primary = root / "source"
+    primary.mkdir()
+    run("git", "init", "-qb", "main", cwd=primary)
+    entry = Path("skills/skt/src/skt/cli.py")
+    (primary / entry).parent.mkdir(parents=True)
+    (primary / entry).write_text("print(__file__)")
+    shutil.copy2(PLUGIN / "skill-manager-repo.toml", primary)
+    run("git", "add", ".", cwd=primary)
+    run("git", "commit", "-qm", "primary", cwd=primary)
+    parent = root / "linked"
+    run("git", "worktree", "add", "-qb", "linked", parent, cwd=primary)
+    home = parent / ".skill-manager"
+    wrapper = Path(".skill-manager/bin/cli/skt")
+    (parent / wrapper).parent.mkdir(parents=True)
+    run("bash", PLUGIN / "skill-scripts/install-skt.sh", SKILL_DIR=str(parent),
+        SKILL_MANAGER_HOME=str(home), SKILL_MANAGER_BIN_DIR=str(home / "bin/cli"),
+        SKILL_MANAGER_CACHE_DIR=str(home / "cache"))
+    for name in ("child", "grandchild"):
+        run("git", "commit", "--allow-empty", "-qm", name, cwd=parent)
+        expected = run("git", "rev-parse", "HEAD", cwd=parent)
+        child = root / name
+        run(skt, "wta", "add-project", "--store", parent, "--path", child,
+            "--from", "HEAD", "--branch", "feature/" + name)
+        require(run("git", "rev-parse", "HEAD", cwd=child) == expected, name + " uses caller revision")
+        (child / wrapper).parent.mkdir(parents=True)
+        shutil.copy2(parent / wrapper, child / wrapper)
+        require(Path(run(child / wrapper, "status", cwd=child)).samefile(child / entry),
+                name + " runs its own source")
+        parent = child
+
+
 def exercise(root, sm):
     full_install = os.environ.get("MRC_FULL_PLUGIN") == "1"
     cli = Path(os.environ.get("MRC_BOOTSTRAP_CLI", sm / "skill-manager")).resolve()
@@ -156,10 +189,15 @@ mkdir -p report
             config.parent.mkdir(parents=True, exist_ok=True)
             config.write_text(f"offline = true\nno-index = true\nfind-links = [{json.dumps(wheels)}]\n")
             env.update(PIP_NO_INDEX="1", PIP_FIND_LINKS=wheels)
+        # The graph's Python environment often supplies pytest. Require a
+        # real uv install so the secondary py.test shim cannot go untested.
+        env["PATH"] = os.pathsep.join(part for part in env["PATH"].split(os.pathsep)
+                                      if not (Path(part) / "pytest").is_file())
         distribution = root / "tla-spec-dev.git"
         run("git", "clone", "--bare", "--single-branch", "--no-local", "-q", PLUGIN, distribution)
         install = run(cli, "install", "git+" + distribution.as_uri(), "--no-bind-default", "--yes", include_stderr=True)
         print(install, flush=True)
+        require((home / "bin/cli/py.test").is_symlink(), "uv provided its pytest alias")
         require("cli:" in install and "install failed for" not in install
                 and not re.search(r"\b[1-9]\d* failed\b", install), "plugin CLI dependencies installed")
         root_carrier = home / "repos/tla-spec-dev"
@@ -174,10 +212,18 @@ mkdir -p report
             require((home / "skills" / dependency / ".git").is_file(),
                     f"{dependency} available to child homes")
         run(cli, "home", "shims", "--home", home)
+        cold = root / "cold/.skill-manager"
+        cold.parent.mkdir()
+        run(cli, "home", "clone", "--from", source_home, "--to", cold,
+            "--cache", "uv-tools=lazy", "--cache", "skill-script=lazy")
+        run(cli, "home", "verify", "--home", cold, "--against", source_home)
+        for command in ("pytest", "py.test"):
+            require("cli-shim:pip/pytest" in (cold / "bin/cli" / command).read_text(),
+                    command + " offers the canonical rebuild")
     marker = root_checkout / "skill-manager-repo.toml"
     root_manifest = marker.read_bytes()
     run("bash", (root_carrier if full_install else PLUGIN) / "skills/git-issue-workflow/scripts/bootstrap-home.sh",
-        "--root", project, "--source", source_home, SKILL_MANAGER_CLI=str(cli))
+        "--root", project, "--source", source_home, "--cache", "skill-script=lazy", SKILL_MANAGER_CLI=str(cli))
     checkout = select(project)
     require((home / "home.runtime.json").is_file() and
             (checkout / marker.name).read_bytes() == root_manifest and
@@ -206,6 +252,7 @@ mkdir -p report
         require(run(skt, "engine", "--version").splitlines()[0] == f"skill-manager {engine_version}",
                 "installed skt runs the embedded CLI")
         digest = hashlib.sha256((carrier / jar).read_bytes()).digest()
+    check_linked_sources(root, skt, run, require)
     run(skt, "moon", "run", "cli:build", cwd=checkout)
     output = Path("cli/build/hello-mono")
     first = show()
@@ -214,7 +261,7 @@ mkdir -p report
     run(skt, "moon", "run", "controls:verify", cwd=checkout)
     require("passed" in (checkout / report).read_text(), "plugin eval grader controls passed through Moon")
     require(not run("git", "status", "--porcelain"), "project clean before ticket creation")
-    run(skt, "ticket", "new", "MRC-7", "--base", "HEAD")
+    run(skt, "ticket", "new", "MRC-7", "--base", "HEAD", "--cache", "skill-script=lazy")
     child = select(ticket)
     require((child / ".git").is_file() and not (child / output).exists(), "ticket has a clean linked checkout")
     require((home / "bin/cli/skt").is_file(), "ticket owns its skt wrapper")
@@ -329,7 +376,6 @@ mkdir -p report
             "project and ticket builds left root sources and outputs alone")
 
     if full_install:
-        check_sdk_migration(project, home, distribution, cli, run)
         run(cli, "home", "verify", "--home", home, "--against", source_home)
         # Use the operator as parent here. Only it has a warm uv environment.
         cheap = root / "readonly/.skill-manager"
@@ -338,6 +384,8 @@ mkdir -p report
         run(cli, "home", "verify", "--home", cheap, "--against", source_home)
         require((cheap / "venvs").is_symlink() and (cheap / "venvs").samefile(source_home / "venvs"),
                 "cheap clone links the operator tool cache and passes leak checks")
+
+        check_sdk_migration(project, home, distribution, cli, run)
 
     # DEF-MRC53-003. Measure an installed home, including its CLI environments.
     # Only preview. A zero exit here cannot replace the ticket safety gate.
