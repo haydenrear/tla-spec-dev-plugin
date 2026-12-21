@@ -271,3 +271,33 @@ def test_review_dispositions_persist_in_writable_git_fixture(tmp_path):
     assert len(records) == 3
     assert records[1]["row"] == "REVIEW-ev1-1" and records[1]["value"] == "confirmed"
     assert records[2]["row"] == "REVIEW-ev1-2" and records[2]["value"] == "refuted"
+
+
+def test_model_intact_ignores_only_the_harness_marker(tmp_path):
+    import shutil
+    import sys
+    shipped = tmp_path / "reference"
+    shipped.mkdir()
+    (shipped / "Core.tla").write_text("model")
+    workspace = tmp_path / "model"
+    shutil.copytree(shipped, workspace)
+
+    def matches():
+        checker = EVALS / "lib/checks/model_intact.py"
+        return subprocess.run([sys.executable, checker, shipped, workspace]).returncode == 0
+
+    assert matches()
+    marker = workspace / ".claude/.cc-writes"
+    marker.parent.mkdir()
+    marker.write_text("x" * 64)
+    assert matches()
+    extra = marker.parent / "extra"
+    extra.write_text("extra")
+    assert not matches()
+    extra.unlink()
+    (workspace / "Core.tla").write_text("other")
+    assert not matches()
+    (workspace / "Core.tla").write_text("model")
+    marker.unlink()
+    marker.symlink_to(shipped / "Core.tla")
+    assert not matches()

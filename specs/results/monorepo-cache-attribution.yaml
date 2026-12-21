@@ -69,3 +69,9 @@ findings:
   evidence: Both npm ledger rows named bin/cli/moon. First-output deduplication discarded the package that owned the active symlink. The primary named the other repository and moonx dangled.
   fix: Keep every npm package ID and select the actual provider from the parent link for both commands.
   pinned_by: sktMonorepo
+- id: PILOT-09
+  channel: catch-the-drift
+  origin: evals/lib/verify.sh
+  evidence: The agent edited only domain.py. The verifier found only a generated .claude/.cc-writes file in the model after a nested directory change.
+  fix: Compare model files under confinement, ignoring the regular harness marker, retaining byte-level checks and rejecting symlinks.
+  pinned_by: test_model_intact_ignores_only_the_harness_marker

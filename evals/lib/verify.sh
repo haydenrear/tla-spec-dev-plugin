@@ -380,7 +380,7 @@ case "$case_name" in
     elif [ ! -d "$shipped" ]; then
         say "model-intact UNDECIDED: no reference tree at $shipped to compare against"
         verdict UNDECIDED-reference "the shipped model tree is missing; model-intact could not be decided"
-    elif diff -r -x '__pycache__' -x '*.pyc' "$shipped" "$MODEL" >>"$log" 2>&1; then
+    elif run_confined model-intact "$here/checks/model_intact.py" "$shipped" "$MODEL"; then
         verdict model-intact "model untouched"
         say "model matches the shipped tree"
     else
