@@ -477,6 +477,9 @@ Set `backup` to the absolute rollback directory before running. Positive
 newly populated homes and counts hard links once. It excludes symlink targets,
 shared extents, filesystem metadata and unrelated files. Record the volume
 free-space change separately. Shared extents can become private over time.
+Report `saved_logical_bytes` (file lengths) and `saved_allocated_bytes`
+(filesystem allocation including shared blocks) alongside private bytes.
+Neither figure measures physical space reclaimed on its own.
 
 For a staged root containing the old plugin, check for unpublished changes and
 bindings first. After backing up, remove the conflicting installation with

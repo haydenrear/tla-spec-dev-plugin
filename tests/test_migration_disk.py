@@ -22,10 +22,12 @@ def test_shared_store_and_backup_count_once(tmp_path):
     assert before["private_bytes"] == 10
     backup.mkdir()
     (backup / "copy").write_bytes(b"123")
-    assert disk["compare"](before, measure()) == -3
+    assert disk["compare"](before, measure())["saved_private_bytes"] == -3
     (home / "tool").unlink()
     (store / "linked").unlink()
-    assert disk["compare"](before, measure()) == 7
+    delta = disk["compare"](before, measure())
+    assert delta["saved_private_bytes"] == delta["saved_logical_bytes"] == 7
+    assert delta["saved_allocated_bytes"] == before["allocated_bytes"] - (backup / "copy").stat().st_blocks * 512
     store.rmdir()
     with pytest.raises(ValueError, match="disappeared"):
         disk["compare"](before, measure())
