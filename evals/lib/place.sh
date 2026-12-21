@@ -403,9 +403,9 @@ if [ -d "$root/git-bin" ]; then export PATH="$root/git-bin:$PATH"; fi
 exec "$root/evals/bin/skt" "$@"
 LAUNCHER
     chmod 755 bin/skt
-    if [ -x "$plugin/toolchain/git" ]; then
+    if [ -x "$plugin/toolchain/git-bin/git" ]; then
         mkdir -p .fixture/git-bin
-        ln -s "$plugin/toolchain/git" .fixture/git-bin/git
+        ln -s "$plugin/toolchain/git-bin/git" .fixture/git-bin/git
     fi
     place_moved_fixture git-issue-workflow
     git rev-parse --verify HEAD >/dev/null 2>&1 && [ -d .git ] ||

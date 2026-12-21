@@ -46,3 +46,8 @@ findings:
   evidence: A parent with Moon provisioned had both moon and moonx. Its writable child failed home verify before repo provision because only moon had a declared shim.
   fix: Resolve the companion through the parent npm package link and require the matching unit and package in the ledger. Check both commands before provisioning.
   pinned_by: sktMonorepo
+- id: PILOT-05
+  channel: w-giw-wt-refusal-quotes-subject and w-skt-agent-owner-disposes-review-rows
+  origin: evals/run.sh and evals/lib/place.sh
+  evidence: The macOS Git dispatcher could not write its xcrun cache. A native Git executable reached the checkout. The sandbox refused a launcher stored in the engine temp directory.
+  fix: Stage the executable Git launcher inside the readable toolchain view. Keep the ledger grader tied to actual persisted verdicts.
