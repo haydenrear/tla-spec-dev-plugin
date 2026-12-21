@@ -63,3 +63,9 @@ findings:
   evidence: The reply gave the Homebrew audit command and identified it as Python 3.14.6 after the code block. The regex required adjacency.
   fix: Recognize an explicit interpreter version following the command and reject outdated or system interpreters.
   pinned_by: test_scorecard_homebrew_interpreter_evidence
+- id: PILOT-08
+  channel: sktMonorepo with two Moon repositories
+  origin: HomeCloner.writeColdShims
+  evidence: Both npm ledger rows named bin/cli/moon. First-output deduplication discarded the package that owned the active symlink. The primary named the other repository and moonx dangled.
+  fix: Keep every npm package ID and select the actual provider from the parent link for both commands.
+  pinned_by: sktMonorepo

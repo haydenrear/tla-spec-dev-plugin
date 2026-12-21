@@ -1752,8 +1752,12 @@ public final class HomeCloner {
         List<String> replaced = new ArrayList<>();
         try {
             Map<String, String> idByOutput = new LinkedHashMap<>();
+            // Several repos can declare the same command. Preserve every
+            // package owner until the actual link identifies the provider.
+            Set<String> npmIds = new java.util.HashSet<>();
             for (ArtifactLedger.Row row
                     : ArtifactLedger.load(new SkillStore(dst)).rows()) {
+                if (row.id().startsWith("cli-shim:npm/")) npmIds.add(row.id());
                 for (String output : row.outputs()) idByOutput.putIfAbsent(output, row.id());
             }
             // uv installs more than one command per package (pytest and
@@ -1772,9 +1776,9 @@ public final class HomeCloner {
                         String rel = dir + entry.getFileName();
                         String why = coldReason(entry, dst);
                         if (why == null) continue;
-                        String id = idByOutput.get(rel);
+                        String id = npmOwner(src, dst, entry, npmIds);
+                        if (id == null) id = idByOutput.get(rel);
                         if (id == null) id = pipBins.get(pipBin(dst, entry));
-                        if (id == null) id = npmCompanion(src, dst, entry, idByOutput);
                         if (id == null) continue;
                         ColdArtifactShim.write(entry, id, why);
                         replaced.add(entry.getFileName().toString());
@@ -1791,8 +1795,7 @@ public final class HomeCloner {
 
     // An npm prefix can contain many packages. Only claim a companion
     // (e.g. moonx) when the parent npm link names the exact ledger package.
-    private static String npmCompanion(Path src, Path dst, Path shim,
-                                       Map<String, String> idByOutput) throws IOException {
+    private static String npmOwner(Path src, Path dst, Path shim, Set<String> npmIds) throws IOException {
         if (!shim.getParent().equals(dst.resolve("bin/cli")) || !Files.isSymbolicLink(shim)) return null;
         Path target = shim.resolveSibling(Files.readSymbolicLink(shim)).normalize();
         if (!target.startsWith(dst.resolve("npm")) || dst.relativize(target).getNameCount() != 4
@@ -1807,7 +1810,7 @@ public final class HomeCloner {
         int depth = relative.getName(0).toString().startsWith("@") ? 2 : 1;
         if (relative.getNameCount() <= depth) return null;
         String id = "cli-shim:npm/" + prefix.getFileName() + "/" + relative.subpath(0, depth);
-        return idByOutput.containsValue(id) ? id : null;
+        return npmIds.contains(id) ? id : null;
     }
 
     private static Path pipBin(Path home, Path shim) throws IOException {
