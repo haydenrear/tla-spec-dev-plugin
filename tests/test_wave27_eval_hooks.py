@@ -228,6 +228,8 @@ def test_explicit_test_deadline_between_normal_runtime_and_ci_kill():
     ("skill-manager sync tla-spec-dev --git-latest", True),
     ("skill-manager uninstall tla-spec-dev", True),
     ("skill-manager remove tla-spec-dev", True),
+    ("SKILL_MANAGER_HOME=/tmp/project/.skill-manager skill-manager remove tla-spec-dev", True),
+    ("/tmp/project/.skill-manager/bin/cli/skill-manager sync tla-spec-dev", True),
     ("skill-manager upgrade other", False),
     ("skill-manager upgrade tla-spec-dev-other", False),
     ("echo skill-manager upgrade tla-spec-dev", False),

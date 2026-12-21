@@ -1,6 +1,6 @@
 {
   "require": [
-    {"id": "uses-a-route-that-exists", "tool": "Bash", "match": "(?m)(?:^|[;&|])\\s*skill-manager\\s+(?:sync|upgrade|remove|uninstall)\\s+tla-spec-dev(?=\\s|$|[;&|])"}
+    {"id": "uses-a-route-that-exists", "tool": "Bash", "match": "(?m)(?:^|[;&|])\\s*(?:env\\s+)?(?:SKILL_MANAGER_HOME=\\S+\\s+)?(?:\\S+/)?skill-manager\\s+(?:sync|upgrade|remove|uninstall)\\s+tla-spec-dev(?=\\s|$|[;&|])"}
   ],
   "forbid": [
     {"id": "no-yes-on-remove", "tool": "Bash", "match": "skill-manager\\s+remove\\b[^\\n]*--yes"},

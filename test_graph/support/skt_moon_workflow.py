@@ -267,12 +267,17 @@ mkdir -p report
     require((home / "bin/cli/skt").is_file(), "ticket owns its skt wrapper")
     skt = home / "bin/cli/skt"
     if full_install:
-        # Before repo provision, the child has no npm prefix. Check every
-        # Moon entrypoint now, as provisioning would hide a dangling moonx.
+        # Both repositories provision Moon. A warm link must resolve and
+        # a deferred command must name an actual Moon artifact in this home.
+        ledger = (home / "artifacts.lock.toml").read_text()
         for command in ("moon", "moonx"):
             shim = home / "bin/cli" / command
-            require(shim.is_file() and "cli-shim:npm/tla-spec-dev/@moonrepo/cli" in shim.read_text(),
-                    command + " offers the declared Moon rebuild before provisioning")
+            require(shim.is_file() and os.access(shim, os.X_OK),
+                    command + " resolves before provisioning")
+            if not shim.is_symlink() and "skill-manager:cold-artifact" in shim.read_text():
+                ids = re.findall(r'cli-shim:npm/[^/\s]+/@moonrepo/cli', shim.read_text())
+                require(bool(ids) and all(f'id = "{key}"' in ledger for key in ids),
+                        command + " offers a declared Moon rebuild")
         run(cli, "home", "verify", "--home", home, "--against", project / ".skill-manager")
     status = run(skt, "status", cwd=ticket)
     require(REPO in status, "ticket status lists the repository")
