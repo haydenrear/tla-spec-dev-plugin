@@ -1756,6 +1756,14 @@ public final class HomeCloner {
                     : ArtifactLedger.load(new SkillStore(dst)).rows()) {
                 for (String output : row.outputs()) idByOutput.putIfAbsent(output, row.id());
             }
+            // uv installs more than one command per package (pytest and
+            // py.test). Capture ownership before replacing any symlinks.
+            Map<Path, String> pipBins = new LinkedHashMap<>();
+            for (var output : idByOutput.entrySet()) {
+                if (!output.getValue().startsWith("cli-shim:pip/")) continue;
+                Path bin = pipBin(dst, dst.resolve(output.getKey()));
+                if (bin != null) pipBins.putIfAbsent(bin, output.getValue());
+            }
             for (String dir : SHIM_DIRS) {
                 Path shimDir = dst.resolve(dir);
                 if (!Files.isDirectory(shimDir)) continue;
@@ -1765,6 +1773,7 @@ public final class HomeCloner {
                         String why = coldReason(entry, dst);
                         if (why == null) continue;
                         String id = idByOutput.get(rel);
+                        if (id == null) id = pipBins.get(pipBin(dst, entry));
                         if (id == null) continue;
                         ColdArtifactShim.write(entry, id, why);
                         replaced.add(entry.getFileName().toString());
@@ -1777,6 +1786,14 @@ public final class HomeCloner {
                     + "instead of naming `skill-manager build`", dst, e.getMessage());
         }
         return replaced;
+    }
+
+    private static Path pipBin(Path home, Path shim) throws IOException {
+        if (!shim.getParent().equals(home.resolve("bin/cli")) || !Files.isSymbolicLink(shim)) return null;
+        Path target = shim.resolveSibling(Files.readSymbolicLink(shim)).normalize();
+        if (!target.startsWith(home.resolve("venvs")) || home.relativize(target).getNameCount() != 4
+                || !target.getParent().endsWith("bin") || !target.getFileName().equals(shim.getFileName())) return null;
+        return target.getParent();
     }
 
     /**

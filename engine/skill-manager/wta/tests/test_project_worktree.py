@@ -96,3 +96,28 @@ def test_plain_directory_import_is_a_snapshot(tmp_path):
     assert (src / "ignored.txt").read_text() == "original"
     assert execute(args)[0].findings
     assert (dest / "ignored.txt").read_text() == "local edit"
+
+
+def test_add_project_resolves_head_from_each_linked_parent(tmp_path):
+    main = tmp_path / "main"
+    subprocess.run(["git", "init", "-q", "-b", "main", main], check=True)
+
+    def git(root, *args):
+        return subprocess.check_output(["git", "-C", root, *args], text=True).strip()
+
+    git(main, "config", "user.email", "test@example.invalid")
+    git(main, "config", "user.name", "test")
+    git(main, "commit", "--allow-empty", "-qm", "primary")
+    original = git(main, "rev-parse", "HEAD")
+    parent = tmp_path / "epic"
+    git(main, "worktree", "add", "-qb", "epic", str(parent))
+    for name in ("ticket", "subticket"):
+        git(parent, "commit", "--allow-empty", "-qm", f"before {name}")
+        expected = git(parent, "rev-parse", "HEAD")
+        child = tmp_path / name
+        result, _ = execute(["add-project", "--store", str(parent), "--path", str(child),
+                             "--from", "HEAD", "--branch", f"feature/{name}"])
+        assert result.result.get("head") == expected, result
+        assert git(child, "rev-parse", "HEAD") == expected
+        assert git(main, "rev-parse", "HEAD") == original
+        parent = child

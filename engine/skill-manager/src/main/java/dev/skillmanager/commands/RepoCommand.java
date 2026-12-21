@@ -1128,6 +1128,13 @@ public final class RepoCommand implements Callable<Integer> {
         if (there) {
             try {
                 resolved = shim.toRealPath();
+                // Keep the local shim as the stable address. A declared cache
+                // link can resolve inside the parent, whose absolute paths
+                // must never become dependencies of this home's metadata.
+                if (!resolved.startsWith(store.root().toRealPath())
+                        && dev.skillmanager.policy.CacheShape.reachedThroughDeclaredLink(store.root(), resolved)) {
+                    resolved = null;
+                }
             } catch (IOException dangling) {
                 resolved = null;
             }

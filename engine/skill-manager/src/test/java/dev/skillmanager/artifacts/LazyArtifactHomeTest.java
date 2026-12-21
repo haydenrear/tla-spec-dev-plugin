@@ -195,6 +195,21 @@ public final class LazyArtifactHomeTest {
             assertTrue(ColdArtifactShim.isCold(shim), "replaced by an entry point that runs");
         });
 
+        suite.test("uv aliases rebuild the same package without claiming unrelated links", () -> {
+            SkillStore source = ArtifactsFixture.seed();
+            Files.delete(source.cliBinDir().resolve("dangler"));
+            for (String name : List.of("dangler", "alternate")) {
+                Path target = Path.of("../../venvs/alpha-pkg/bin/" + name);
+                Files.createSymbolicLink(source.cliBinDir().resolve(name), target);
+            }
+            Files.createSymbolicLink(source.cliBinDir().resolve("other"), Path.of("../../venvs/other/bin/other"));
+            SkillStore clone = cloneOf(source);
+            Path alias = clone.cliBinDir().resolve("alternate");
+            assertTrue(ColdArtifactShim.isCold(alias), "alias has a runnable remedy");
+            assertContains(Files.readString(alias), "cli-shim:pip/alpha-pkg", "canonical producer");
+            assertTrue(Files.isSymbolicLink(clone.cliBinDir().resolve("other")), "unowned link stays visible");
+        });
+
         suite.test("a cold shim lists as declared, never as materialized", () -> {
             SkillStore clone = cloneOf(ArtifactsFixture.seed());
             Artifact shim = ArtifactIndex.of(clone)

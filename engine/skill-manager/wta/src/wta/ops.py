@@ -399,7 +399,9 @@ def do_add_project(args: Any, report: Report) -> None:
         busy(st, str(path))
         if os.path.lexists(path) or _overlap(norm(path), common):
             raise refuse(WtaCase.USAGE_INVALID, str(path), "choose a new checkout path outside the Git directory")
-        sha = git.query(["--git-dir", str(common), "rev-parse", "--verify", "--end-of-options",
+        # HEAD and its ancestors are relative to the supplied worktree. The
+        # common directory is shared for locking and creating branches only.
+        sha = git.query(["-C", str(args.store), "rev-parse", "--verify", "--end-of-options",
                          f"{args.start}^{{commit}}"], subject=args.start).out.strip()
         step(["--git-dir", str(common), "worktree", "add", "-q", "-b", branch, "--", str(path), sha],
              None, f"create project worktree {path}")

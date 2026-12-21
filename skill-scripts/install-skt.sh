@@ -52,6 +52,16 @@ HOME_DIR="$(cd -- "${SKILL_MANAGER_HOME:-$SKILL_MANAGER_BIN_DIR/../..}" && pwd -
 ENTRYPOINT_REAL="$(cd -- "$(dirname -- "$ENTRYPOINT")" && pwd -P)/$(basename -- "$ENTRYPOINT")"
 case "$ENTRYPOINT_REAL" in
   "$HOME_DIR"/*) REL="${ENTRYPOINT_REAL#"$HOME_DIR"/}" ;;
+  "${HOME_DIR%/*}/skills/skt/src/skt/cli.py")
+    # PROJECT holds the code in the checkout directly above .skill-manager.
+    # A copied launcher must recompute this location in its destination.
+    if [[ "${HOME_DIR##*/}" != .skill-manager || ! -f "${HOME_DIR%/*}/skill-manager-repo.toml" ||
+          ! -e "${HOME_DIR%/*}/.git" ]]; then
+      echo "skt install: not a project home at $HOME_DIR" >&2
+      exit 1
+    fi
+    REL="../skills/skt/src/skt/cli.py"
+    ;;
   *)
     echo "skt install: \$SKILL_DIR ($SKILL_DIR) is not inside the home at $HOME_DIR," >&2
     echo "  so the wrapper has no home-relative path to resolve skt from." >&2
