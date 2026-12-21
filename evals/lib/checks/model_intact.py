@@ -20,10 +20,10 @@ def tree(root, workspace=False):
             continue
         # An edit made while the shell is inside the model can leave the
         # harness's own bookkeeping here, even for an edit outside the tree.
-        if workspace and rel == Path(".claude/.cc-writes") and stat.S_ISREG(mode):
-            continue
         if stat.S_ISDIR(mode):
             children = list(path.iterdir())
+            if workspace and rel == Path(".claude/.cc-writes") and not children:
+                continue
             pending.extend(children)
             if workspace and rel == Path(".claude") and children == [path / ".cc-writes"]:
                 continue

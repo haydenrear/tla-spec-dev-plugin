@@ -289,8 +289,12 @@ def test_model_intact_ignores_only_the_harness_marker(tmp_path):
     assert matches()
     marker = workspace / ".claude/.cc-writes"
     marker.parent.mkdir()
-    marker.write_text("x" * 64)
+    marker.mkdir()
     assert matches()
+    hidden = marker / "extra"
+    hidden.write_text("extra")
+    assert not matches()
+    hidden.unlink()
     extra = marker.parent / "extra"
     extra.write_text("extra")
     assert not matches()
@@ -298,6 +302,9 @@ def test_model_intact_ignores_only_the_harness_marker(tmp_path):
     (workspace / "Core.tla").write_text("other")
     assert not matches()
     (workspace / "Core.tla").write_text("model")
+    marker.rmdir()
+    marker.write_text("unexpected")
+    assert not matches()
     marker.unlink()
     marker.symlink_to(shipped / "Core.tla")
     assert not matches()

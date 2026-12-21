@@ -72,6 +72,6 @@ findings:
 - id: PILOT-09
   channel: catch-the-drift
   origin: evals/lib/verify.sh
-  evidence: The agent edited only domain.py. The verifier found only a generated .claude/.cc-writes file in the model after a nested directory change.
-  fix: Compare model files under confinement, ignoring the regular harness marker, retaining byte-level checks and rejecting symlinks.
+  evidence: The agent edited only domain.py. The verifier found only a generated empty .claude/.cc-writes directory in the model after a nested directory change.
+  fix: Compare model files under confinement, ignoring only the empty harness marker directory, retaining byte-level checks and rejecting symlinks.
   pinned_by: test_model_intact_ignores_only_the_harness_marker
