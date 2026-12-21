@@ -44,6 +44,7 @@ import os
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 from . import artifacts as artifacts_mod
@@ -148,6 +149,24 @@ def describe(home: Path, repo: str | None, cwd: Path) -> tuple[dict | None, str,
         return (None, f"skill-manager repo env failed (exit {proc.returncode})"
                 + (f": {text.splitlines()[-1]}" if text else ""),
                 f"run it yourself to see why: skill-manager {' '.join(argv)}")
+    # A named build from the plugin source must not silently build an
+    # inherited distribution of that same plugin. Stop at nested Git roots.
+    if repo == "tla-spec-dev" and doc.get("checkout"):
+        here = cwd.resolve()
+        for root in (here, *here.parents):
+            if root == Path(doc["checkout"]).resolve():
+                break
+            manifest = root / "skill-manager-repo.toml"
+            if manifest.is_file() and (root / "engine/skill-manager/SkillManager.java").is_file():
+                try:
+                    name = tomllib.loads(manifest.read_text()).get("repo", {}).get("name")
+                except (OSError, ValueError, AttributeError):
+                    name = None
+                if name == repo:
+                    return (None, f"this home selects {doc['checkout']} instead of {root}",
+                            "resolve the plugin in a fresh project home and check skill-manager repo env --json")
+            if (root / ".git").exists():
+                break
     return doc, "", ""
 
 

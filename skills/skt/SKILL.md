@@ -156,6 +156,14 @@ the normal writable home. Reserve `--cache-profile cheap` for work that
 won't build. A linked tool cache is read-only. Moon can still share outputs
 between writable homes. Use the mono-repo skill for workspace setup.
 
+When branching from a linked checkout, use `skt ticket new <T> --base HEAD`
+and compare the new Git HEAD to the caller's before editing. The primary
+checkout still owns the home used for close-out. For plugin development,
+check `skill-manager repo env --json` from the source. Expect `holding`
+to be `project` and `checkout` to be that worktree. A cache hit cannot
+prove checkout identity. This project's writable tickets defer skill-script
+environments. Use `--cache skill-script=private` to prewarm them.
+
 
 A mono-repo (`skill-manager-repo.toml` at its root) may name a build runner in
 a `[build]` table. The runner is moon, at a pinned version, and `skt moon` is

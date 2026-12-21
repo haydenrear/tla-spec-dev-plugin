@@ -331,3 +331,17 @@ exit 13
     else:
         assert rc == (7 if state == "failed" else moon.REFUSED_EXIT)
         assert not record.exists()
+
+
+def test_plugin_source_refuses_inherited_engine(tmp_path, monkeypatch):
+    f = Fixture(tmp_path)
+    (f.project / "skill-manager-repo.toml").write_text('[repo]\nname = "tla-spec-dev"\n')
+    root = f.project / "engine/skill-manager"
+    root.mkdir(parents=True)
+    (root / "SkillManager.java").touch()
+    monkeypatch.chdir(root)
+    doc, reason, _ = moon.describe(f.project / ".skill-manager", "tla-spec-dev", root)
+    assert doc is None and str(f.project) in reason and str(f.checkout) in reason
+    assert cli.main(["engine", "--version"]) == moon.REFUSED_EXIT
+    assert cli.main(["moon", "--repo", "tla-spec-dev", "run", "engine-cli:build"]) == moon.REFUSED_EXIT
+    assert not f.moon_calls()

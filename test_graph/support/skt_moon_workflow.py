@@ -214,7 +214,7 @@ mkdir -p report
     run(skt, "moon", "run", "controls:verify", cwd=checkout)
     require("passed" in (checkout / report).read_text(), "plugin eval grader controls passed through Moon")
     require(not run("git", "status", "--porcelain"), "project clean before ticket creation")
-    run(skt, "ticket", "new", "MRC-7")
+    run(skt, "ticket", "new", "MRC-7", "--base", "HEAD")
     child = select(ticket)
     require((child / ".git").is_file() and not (child / output).exists(), "ticket has a clean linked checkout")
     require((home / "bin/cli/skt").is_file(), "ticket owns its skt wrapper")
@@ -330,6 +330,14 @@ mkdir -p report
 
     if full_install:
         check_sdk_migration(project, home, distribution, cli, run)
+        run(cli, "home", "verify", "--home", home, "--against", source_home)
+        # Use the operator as parent here. Only it has a warm uv environment.
+        cheap = root / "readonly/.skill-manager"
+        cheap.parent.mkdir()
+        run(cli, "home", "clone", "--from", source_home, "--to", cheap, "--cache-profile", "cheap")
+        run(cli, "home", "verify", "--home", cheap, "--against", source_home)
+        require((cheap / "venvs").is_symlink() and (cheap / "venvs").samefile(source_home / "venvs"),
+                "cheap clone links the operator tool cache and passes leak checks")
 
     # DEF-MRC53-003. Measure an installed home, including its CLI environments.
     # Only preview. A zero exit here cannot replace the ticket safety gate.
