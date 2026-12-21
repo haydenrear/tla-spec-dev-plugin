@@ -743,7 +743,7 @@ echo "  java:         ${java:-NOT FOUND}"
 
 jar=""
 for c in "${TLA2TOOLS_JAR:-}" \
-         "$repo/.skill-manager/bin/cli/.spec-double-compiler/tla2tools.jar" \
+         "$repo/toolchain/tla2tools.jar" "$repo/.skill-manager/bin/cli/.spec-double-compiler/tla2tools.jar" \
          "$HOME/.skill-manager/bin/cli/.spec-double-compiler/tla2tools.jar"; do
     [ -n "$c" ] && [ -f "$c" ] && { jar="$c"; break; }
 done

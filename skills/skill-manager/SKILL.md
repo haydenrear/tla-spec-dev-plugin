@@ -22,7 +22,9 @@ operator root directly into a ticket. For a build, use the mono-repo skill.
 
 **Refreshing an install?** From the selected home, use
 `skill-manager sync tla-spec-dev --git-latest` for the latest tracked
-revision. If SKT is absent, install its carrier in the intended home with
+revision. For a Git install tracking the requested branch,
+`skill-manager upgrade tla-spec-dev` also refreshes it. Verify the selected
+home and installed revision before reporting success. If SKT is absent, install its carrier in the intended home with
 `skill-manager install github:haydenrear/tla-spec-dev-plugin`. From outside
 that home use its `<home>/bin/cli/skill-manager` launcher. For a recorded
 failure use the home and remedy in the recording. A local probe describes

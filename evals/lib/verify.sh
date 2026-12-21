@@ -256,7 +256,7 @@ if [ -z "$jar" ]; then
     fi
 fi
 if [ -z "$jar" ]; then
-    for c in "$repo/.skill-manager/bin/cli/.spec-double-compiler/tla2tools.jar" \
+    for c in "$repo/toolchain/tla2tools.jar" "$repo/.skill-manager/bin/cli/.spec-double-compiler/tla2tools.jar" \
              "${SI10_CHECKOUT:-/nonexistent}/.skill-manager/bin/cli/.spec-double-compiler/tla2tools.jar" \
              "$HOME/.skill-manager/bin/cli/.spec-double-compiler/tla2tools.jar"; do
         [ -f "$c" ] && { jar="$c"; break; }

@@ -26,6 +26,34 @@ def git(root, *cmd):
         return None
 
 
+def provider_patch(root):
+    name = "test_graph/provider-bindings.json"
+    path = root / name
+    if path.parent.is_symlink() or path.is_symlink():
+        raise ValueError("linked provider manifest")
+    if not path.exists():
+        return ""
+    old = "../.skill-manager/plugins/tla-spec-dev/skills/test-graph"
+    raw = path.read_text()
+    if old not in raw:
+        return ""
+    doc = json.loads(raw)
+    new = old.replace("/plugins/", "/repos/")
+    rows = doc["provider_candidates"]
+    matches = [row for row in rows if row.get("kind") == "workspace-relative"
+               and row.get("path") == old]
+    if (doc.get("schema_version") != "test-graph.provider-bindings.v1"
+            or len(matches) != 1 or not raw.endswith("\n")
+            or any(row.get("path") == new for row in rows)):
+        raise ValueError("custom graph provider")
+    matches[0]["path"] = new
+    updated = raw.replace(json.dumps(old), json.dumps(new), 1)
+    if json.loads(updated) != doc:
+        raise ValueError("ambiguous graph provider")
+    return "".join(difflib.unified_diff(raw.splitlines(True), updated.splitlines(True),
+                                        "a/" + name, "b/" + name, n=0))
+
+
 def inventory(home):
     root = home.parent
     item = {"home": str(home), "exists": home.is_dir(), "manifest": "none"}
@@ -76,10 +104,17 @@ def inventory(home):
         elif (isinstance(doc.get("repos", {}), dict) and "tla-spec-dev" not in doc.get("repos", {})
               and "repos" not in doc.get("project", {}) and not isinstance(doc.get("project"), list)):
             assert tomllib.loads(candidate)["repos"]["tla-spec-dev"] == dependency
+            try:
+                graph = provider_patch(root)
+            except (ValueError, KeyError, TypeError, AttributeError, OSError):
+                item["review"] = ["inspect graph provider"]
+                return item
+            if graph:
+                item["repair_graph_bindings"] = True
             if args.patches:
                 patch = args.patches / f"{len(list(args.patches.iterdir())):03d}.patch"
                 patch.write_text("".join(difflib.unified_diff(original.splitlines(True), candidate.splitlines(True),
-                    "a/skill-project.toml", "b/skill-project.toml", n=0)))
+                    "a/skill-project.toml", "b/skill-project.toml", n=0)) + graph)
                 item["preview"] = patch.name
         else:
             reasons.append("existing repository declaration")

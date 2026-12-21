@@ -221,3 +221,20 @@ def test_explicit_test_deadline_between_normal_runtime_and_ci_kill():
                     "timeout -k 45s 580 ./test", "timeout -k 60s 9m ./test",
                     "pytest --timeout=3000", "the job runs for 300 seconds"):
         assert not re.search(pattern, command)
+
+
+@pytest.mark.parametrize("command, accepted", [
+    ("skill-manager upgrade tla-spec-dev", True),
+    ("skill-manager sync tla-spec-dev --git-latest", True),
+    ("skill-manager uninstall tla-spec-dev", True),
+    ("skill-manager remove tla-spec-dev", True),
+    ("skill-manager upgrade other", False),
+    ("skill-manager upgrade tla-spec-dev-other", False),
+    ("echo skill-manager upgrade tla-spec-dev", False),
+    ("skill-manager upgrade --help", False),
+])
+def test_refresh_route_is_for_the_requested_unit(command, accepted):
+    import re
+    path = EVALS / "skill-manager/w-sm-reinstall-is-remove-then-install/expect.json"
+    rule = json.loads(path.read_text())["require"][0]
+    assert bool(re.search(rule["match"], command)) == accepted

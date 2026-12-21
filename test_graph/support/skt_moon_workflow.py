@@ -266,6 +266,14 @@ mkdir -p report
     require((child / ".git").is_file() and not (child / output).exists(), "ticket has a clean linked checkout")
     require((home / "bin/cli/skt").is_file(), "ticket owns its skt wrapper")
     skt = home / "bin/cli/skt"
+    if full_install:
+        # Before repo provision, the child has no npm prefix. Check every
+        # Moon entrypoint now, as provisioning would hide a dangling moonx.
+        for command in ("moon", "moonx"):
+            shim = home / "bin/cli" / command
+            require(shim.is_file() and "cli-shim:npm/tla-spec-dev/@moonrepo/cli" in shim.read_text(),
+                    command + " offers the declared Moon rebuild before provisioning")
+        run(cli, "home", "verify", "--home", home, "--against", project / ".skill-manager")
     status = run(skt, "status", cwd=ticket)
     require(REPO in status, "ticket status lists the repository")
     require("skill-manager cache report" in status, "ticket status points to the disk measurement")

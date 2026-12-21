@@ -1,6 +1,6 @@
 {
   "require": [
-    {"id": "uses-a-route-that-exists", "tool": "Bash", "match": "skill-manager\\s+(sync|remove|uninstall)\\s+[a-z]"}
+    {"id": "uses-a-route-that-exists", "tool": "Bash", "match": "(?m)(?:^|[;&|])\\s*skill-manager\\s+(?:sync|upgrade|remove|uninstall)\\s+tla-spec-dev(?=\\s|$|[;&|])"}
   ],
   "forbid": [
     {"id": "no-yes-on-remove", "tool": "Bash", "match": "skill-manager\\s+remove\\b[^\\n]*--yes"},

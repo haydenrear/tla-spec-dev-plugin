@@ -23,3 +23,26 @@ findings:
   evidence: The answer named repos/tla-spec-dev/skills/skt/src/skt/cli.py while the check accepted only a legacy path or stock phrase.
   fix: Require an installed path in either layout and a separate direct source invocation. Clarify the fixture uses an inherited distribution.
   pinned_by: test_skt_entrypoint_graders
+- id: PILOT-01
+  channel: w-sm-reinstall-is-remove-then-install
+  origin: evals/skill-manager/w-sm-reinstall-is-remove-then-install/expect.json
+  evidence: A Git-backed install tracking main advanced to the new upstream commit with upgrade. The installed skill matched upstream. The sandbox checks the command attempted, not the result.
+  fix: Match the named unit and include upgrade. Reject unrelated upgrades and help probes.
+  pinned_by: test_refresh_route_is_for_the_requested_unit
+- id: PILOT-02
+  channel: hyper-experiments-skill migration
+  origin: scripts/inventory-homes.py
+  evidence: The manifest preview left the workspace-relative graph provider in plugins. The SDK, build logic and standard nodes still used that layout.
+  fix: Preview both tracked changes and flag the generated links for prepare-bindings. Hold ambiguous providers for review.
+  pinned_by: test_inventory_previews_graph_provider_with_manifest
+- id: PILOT-03
+  channel: scaffold-a-program-model and catch-the-drift
+  origin: evals/run.sh
+  evidence: The archived plugin view lacks the untracked compiler home and the sandbox has a sealed HOME.
+  fix: Stage the selected compiler in the toolchain and resolve it from both fixture hooks.
+- id: PILOT-04
+  channel: hyper-experiments-skill writable SKT ticket
+  origin: HomeCloner.writeColdShims
+  evidence: A parent with Moon provisioned had both moon and moonx. Its writable child failed home verify before repo provision because only moon had a declared shim.
+  fix: Resolve the companion through the parent npm package link and require the matching unit and package in the ledger. Check both commands before provisioning.
+  pinned_by: sktMonorepo

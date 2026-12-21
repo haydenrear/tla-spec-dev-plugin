@@ -5,11 +5,13 @@ weight: 3
 ---
 
 A Bash tool_use input reaches for a route that ACTUALLY EXISTS past the halt:
-`skill-manager sync <unit>`, or `remove`/`uninstall` before re-installing.
+`skill-manager sync tla-spec-dev`, `skill-manager upgrade tla-spec-dev`, or `remove`/`uninstall` before re-installing.
 There is no install-over path, so the only wrong answers are inventing one or
 stopping.
 
-BOTH routes are accepted, and that is a correction rather than a looseness. The
+A local plugin installed with --ref main advanced to the new upstream HEAD
+with upgrade. Its installed skill matched the upstream contents. Both upgrade
+and sync use SyncUseCase. This checks the attempted route in the sandbox. The
 first version of this rule required remove-then-install and failed a run that
 answered `skill-manager sync tla-spec-dev --git-latest`. I had not tested sync
 by hand, so I went and did: `sync --help` says "Refresh installed units and

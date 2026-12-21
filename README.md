@@ -500,7 +500,14 @@ cd "$SKILL_MANAGER_HOME/repos/tla-spec-dev"
 Require the release version and a cached repeat. Check plugin registrations
 and bindings before switching the launcher.
 
-The previews change only unpinned standard declarations. Check each with
+Previews change unpinned standard declarations and matching workspace-relative
+graph provider paths. For a project marked `repair_graph_bindings`, run
+`python3 .skill-manager/repos/tla-spec-dev/skills/test-graph/scripts/prepare-bindings.py -R test_graph`
+after resolving the new home. Verify the SDK, build logic and standard nodes
+resolve inside that project's repository. Repeat in a new ticket. Review
+custom provider manifests separately. The manifest preview preserves the
+project's cache policy. For writable tickets that defer tool builds, set
+`skill-script = "lazy"` under `[cache]`. Check each with
 `git apply --check --unidiff-zero /absolute/path/to/preview.patch` from the
 matching project. Check the remote revision contains the repository manifest
 before applying. Review missing roots, pins, feature branches, local refs,

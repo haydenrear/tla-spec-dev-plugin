@@ -938,7 +938,7 @@ public final class HomeCloner {
         // worktree. Restated from what the copy now holds.
         recordAppliedRepos(copy);
         declareArtifacts(src, dst, deferredTrees);
-        List<String> coldShims = writeColdShims(dst);
+        List<String> coldShims = writeColdShims(src, dst);
         // #289, at the moment the home is made rather than the moment somebody
         // notices. A copy inherits its parent's bin/cli mirrors AND its own
         // skills/, so it starts life holding a copy it does not run. Done after
@@ -1748,7 +1748,7 @@ public final class HomeCloner {
      *
      * @return the names replaced
      */
-    private static List<String> writeColdShims(Path dst) {
+    private static List<String> writeColdShims(Path src, Path dst) {
         List<String> replaced = new ArrayList<>();
         try {
             Map<String, String> idByOutput = new LinkedHashMap<>();
@@ -1774,6 +1774,7 @@ public final class HomeCloner {
                         if (why == null) continue;
                         String id = idByOutput.get(rel);
                         if (id == null) id = pipBins.get(pipBin(dst, entry));
+                        if (id == null) id = npmCompanion(src, dst, entry, idByOutput);
                         if (id == null) continue;
                         ColdArtifactShim.write(entry, id, why);
                         replaced.add(entry.getFileName().toString());
@@ -1786,6 +1787,27 @@ public final class HomeCloner {
                     + "instead of naming `skill-manager build`", dst, e.getMessage());
         }
         return replaced;
+    }
+
+    // An npm prefix can contain many packages. Only claim a companion
+    // (e.g. moonx) when the parent npm link names the exact ledger package.
+    private static String npmCompanion(Path src, Path dst, Path shim,
+                                       Map<String, String> idByOutput) throws IOException {
+        if (!shim.getParent().equals(dst.resolve("bin/cli")) || !Files.isSymbolicLink(shim)) return null;
+        Path target = shim.resolveSibling(Files.readSymbolicLink(shim)).normalize();
+        if (!target.startsWith(dst.resolve("npm")) || dst.relativize(target).getNameCount() != 4
+                || !target.getParent().endsWith("bin") || !target.getFileName().equals(shim.getFileName())) return null;
+        Path link = src.resolve(dst.relativize(target));
+        if (!Files.isSymbolicLink(link)) return null;
+        Path prefix = link.getParent().getParent();
+        Path modules = prefix.resolve("lib/node_modules");
+        Path script = link.resolveSibling(Files.readSymbolicLink(link)).normalize();
+        if (!script.startsWith(modules)) return null;
+        Path relative = modules.relativize(script);
+        int depth = relative.getName(0).toString().startsWith("@") ? 2 : 1;
+        if (relative.getNameCount() <= depth) return null;
+        String id = "cli-shim:npm/" + prefix.getFileName() + "/" + relative.subpath(0, depth);
+        return idByOutput.containsValue(id) ? id : null;
     }
 
     private static Path pipBin(Path home, Path shim) throws IOException {

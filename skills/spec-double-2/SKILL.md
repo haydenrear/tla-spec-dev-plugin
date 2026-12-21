@@ -21,6 +21,13 @@ skill-imports:
 
 # Spec Double Compiler
 
+For scorecard setup, `tomllib` ships with Python 3.11 and later. Do not
+use `pip install tomllib`. Check the interpreter with `python3.12 --version`
+and give the matching invocation, for example
+`python3.12 examples/validation/scorecards/score_tools.py audit --root specs/results/scorecards`.
+A question about starting the tool only needs an import or help check.
+Run the full audit when requested.
+
 Core slogan: **The spec should generate the mock.**
 
 The program model is a small executable meta-model of the program: state,

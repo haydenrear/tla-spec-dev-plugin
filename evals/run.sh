@@ -338,6 +338,17 @@ fi
 mkdir -p "$view/toolchain"
 printf '%s\n' "$arm" > "$view/toolchain/ARM"
 
+# The eval plugin view is a Git archive. Its untracked home is absent,
+# and the hook sees a sealed HOME. Stage only the compiler used by SANY/TLC.
+for compiler in "${TLA2TOOLS_JAR:-}" "$repo/.skill-manager/bin/cli/.spec-double-compiler/tla2tools.jar" \
+        "${SKILL_MANAGER_HOME:-$HOME/.skill-manager}/bin/cli/.spec-double-compiler/tla2tools.jar"; do
+    [ -f "$compiler" ] || continue
+    mkdir -p "$view/toolchain"
+    cp "$compiler" "$view/toolchain/tla2tools.jar"
+    echo "eval: staged tla2tools.jar for model checks"
+    break
+done
+
 entries_after=$(find "$view" | wc -l | tr -d ' ')
 echo "eval: the view holds $entries_after entries after staging the toolchain"
 if [ "$entries_after" -ge 20000 ]; then
