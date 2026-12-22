@@ -777,7 +777,7 @@ def _cli_state(home: Path, deadline: float) -> dict:
         state = "no-cli" if "CLI pin" in why else (
             "timeout" if "budget" in why else "error"
         )
-        fix = f"skill-manager home shims --root {home}   # re-writes the pin"
+        fix = f"skill-manager home shims --home {home}   # re-writes the pin"
         if why.startswith(CLI_SLOW_LAUNCHER_PREFIX):
             state = "slow-launcher"
             fix = "skt check   # the pin is fine; jbang answers once its cache is warm"

@@ -1,0 +1,23 @@
+digraph "onboard" {
+  rankdir=LR;
+  node [shape=box,fontname="Courier"];
+  "env.prepared" [label="env.prepared\n(fixture, jbang)"];
+  "gateway.python.venv.ready" [label="gateway.python.venv.ready\n(fixture, jbang)"];
+  "onboard.completed" [label="onboard.completed\n(action, jbang)"];
+  "onboard.skills.installed" [label="onboard.skills.installed\n(assertion, jbang)"];
+  "onboard.gateway.healthy" [label="onboard.gateway.healthy\n(assertion, jbang)"];
+  "onboard.agent.configs.written" [label="onboard.agent.configs.written\n(assertion, jbang)"];
+  "servers.down" [label="servers.down\n(evidence, jbang)"];
+  "home.fixpoint.law" [label="home.fixpoint.law\n(assertion, jbang)"];
+  "home.membership.law" [label="home.membership.law\n(assertion, jbang)"];
+  "env.prepared" -> "onboard.completed";
+  "gateway.python.venv.ready" -> "onboard.completed";
+  "onboard.completed" -> "onboard.skills.installed";
+  "onboard.completed" -> "onboard.gateway.healthy";
+  "onboard.completed" -> "onboard.agent.configs.written";
+  "onboard.skills.installed" -> "servers.down";
+  "onboard.gateway.healthy" -> "servers.down";
+  "onboard.agent.configs.written" -> "servers.down";
+  "servers.down" -> "home.fixpoint.law";
+  "servers.down" -> "home.membership.law";
+}

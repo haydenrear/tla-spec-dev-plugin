@@ -1,0 +1,7 @@
+$ skill-manager repo show hello-mono-repo   # the build section
+build:
+  runner    moon@2.6.8 (installed 2.6.8 at /work/fx/acme/.skill-manager/npm/hello-mono-repo/lib/node_modules/@moonrepo/cli/node_modules/@moonrepo/core-macos-arm64/moon)
+  store     shared   /work/fx/store/moon-store/hello-mono-repo-ab0682992d95
+  run with  skt moon run <target>   (log: /work/fx/acme/.skill-manager/logs/repo-build/hello-mono-repo.jsonl)
+  cli:build                    passed    2026-12-08T20:03:46.858Z 052ded85 cache miss
+  workflows:smoke              never-run 

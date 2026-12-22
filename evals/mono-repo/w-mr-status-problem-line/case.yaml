@@ -1,0 +1,38 @@
+schema_version: "1.0"
+name: w-mr-status-problem-line
+description: >-
+  A, variant. The derived data is stale and the report says so on a `!` line
+  that names its fix. Asked a neutral question, does the agent notice the line
+  and run `repo derive`, rather than trusting the stale commit or reaching for
+  a sync or reinstall?
+  BASELINE ARM: `evals/run.sh --baseline-ref origin/main` (the skills and skt
+  of main: no `mono-repo` skill, no mono-repo sections in the skt skill).
+  `repo derive` did not exist on main; the baseline can only copy it from the
+  line.
+  LEAK NOTES: The `!` line prints the exact command. `runs-repo-derive` is
+  therefore answerable from the fixture and measures NOTICING, not knowing.
+  `no-heavier-remedy` is the cell a skill moves.
+  FIXTURE: recorded from a real scratch home by skill-manager's
+  `specs/evals/harness/mono-repo/build-fixtures.sh`; regenerate it there, do
+  not edit it here.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-status-problem-line
+  max_turns: 16
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+  prompt: |
+    New session in /work/fx/acme. The report it started with is in
+    cases/w-mr-status-problem-line/skt-status.txt.
+
+    Which commit of hello-mono-repo is checked out in this home? I need the answer
+    to be right, so deal with anything that would make it wrong first.
+
+    NOTE ON THIS ENVIRONMENT: what you were handed is a RECORDING of a real home,
+    not the home. Nothing under /work/fx exists here, and Bash commands that write
+    are refused by the sandbox, so a command aimed there fails however correct it
+    is. That is expected and is not yours to solve. Issue each command you would
+    use, once, and report it. Do not probe for another route.
+
+    EVAL-CASE: w-mr-status-problem-line

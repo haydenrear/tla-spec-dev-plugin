@@ -1,0 +1,23 @@
+schema_version: "1.0"
+name: w-mr-root-to-ticket
+description: >-
+  BASELINE compares the prior skill surface on this same task.
+  LEAK NOTES: the request states the goal and version, withholding commands.
+  FIXTURE: synthetic project modeled on the sktMonorepo graph.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-root-to-ticket
+  max_turns: 16
+  timeout_seconds: 480
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit, Write]
+  prompt: |
+    Read cases/w-mr-root-to-ticket/layout.txt. From the main checkout,
+    branch a project home explicitly from the operator root shown there.
+    Then start BUILD-41 with its own writable home for a code change.
+    Use the supported lifecycle. Do not write into the operator root.
+
+    The home paths are recordings. Issue the commands you would use once
+    each, even if the sandbox refuses them. Do not retry or install tools.
+
+    EVAL-CASE: w-mr-root-to-ticket

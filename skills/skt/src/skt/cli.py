@@ -92,10 +92,13 @@ def build_parser() -> argparse.ArgumentParser:
             "  skt ticket new OUN-6 --base HEAD --path ../wt-oun-6\n"
             "  skt ticket close OUN-6                   resolves the path by search\n"
             "  skt ticket list --epic one-unit-one-name\n"
+            "  skt ticket closeout apply <id> --accept <digest>   the PR close-out\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    ticket.add_argument("verb", nargs="?", choices=["new", "close", "info", "list", "sweep"])
+    # `closeout` is listed for `--help` only: main() hands `skt ticket closeout ...` to the
+    # close-out plan/apply command (MRC-52, owner Q4) before argparse sees it.
+    ticket.add_argument("verb", nargs="?", choices=["new", "close", "info", "list", "sweep", "closeout"])
     ticket.add_argument("ticket_id", nargs="?")
     # `close` only. wt_close has carried force/dry_run since it was written;
     # the CLI simply never exposed them, so an agent told to retire a verified
@@ -105,17 +108,12 @@ def build_parser() -> argparse.ArgumentParser:
     ticket.add_argument(
         "--dry-run",
         action="store_true",
-        help="close only: run the close-out gate and report, remove nothing. Do this first.",
+        help="close only: preview the deletion set without changing it.",
     )
     ticket.add_argument(
         "--force",
         action="store_true",
-        help=(
-            "close only: remove the worktree even though the close-out gate refused. "
-            "Only after reading the gate's reasons and establishing each one is not real "
-            "unpublished work -- a unit superseded by a plugin that ships it under a new "
-            "name, or a copy strictly behind its destination. Never to finish faster."
-        ),
+        help="Deprecated. Force cannot bypass a reviewed plan.",
     )
     # THE POSITIONAL BASE, because the OTHER front door takes one.
     #
@@ -140,6 +138,21 @@ def build_parser() -> argparse.ArgumentParser:
         "derived path",
     )
     ticket.add_argument(
+        "--cache-profile",
+        metavar="NAME",
+        help="new only: cache profile for the new home, passed to `home clone` -- "
+        "full (today's copy, the default) or cheap (every cache class that can be "
+        "is a link to the project home's tree, so the home costs almost nothing "
+        "and builds nothing). Default: the checkout's skill-project.toml [cache].",
+    )
+    ticket.add_argument(
+        "--cache",
+        action="append",
+        metavar="CLASS=MODE",
+        help="new only, repeatable: one class's mode over the profile. Classes: "
+        "skill-script uv-tools npm tools pm. Modes: private shared link lazy none.",
+    )
+    ticket.add_argument(
         "--epic",
         help="list/sweep: limit to one epic's worktrees, by the slug in its "
         "epic/<slug> branch. Also selects the containment target. Discovered "
@@ -152,14 +165,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ticket.add_argument(
         "--into",
-        help="close/sweep: the destination home for the `home close-out` gate "
-        "(default: the MAIN working tree's .skill-manager)",
+        help="Legacy destination. Sync separately before close or sweep.",
     )
     ticket.add_argument(
         "-y", "--yes", action="store_true",
-        help="sweep: actually remove. Without it the sweep is a dry run that "
+        help="close/sweep: confirm one --plan digest. Without it the dry run "
         "prints the plan and changes nothing.",
     )
+    ticket.add_argument("--plan", help="Confirm one displayed WTA deletion digest with --yes.")
     ticket.add_argument("--json", action="store_true", help="list/sweep: machine-readable output")
 
     build_cmd = sub.add_parser(
@@ -186,6 +199,26 @@ def build_parser() -> argparse.ArgumentParser:
         "-y", "--yes", action="store_true", help="skip interactive confirmation"
     )
     build_cmd.add_argument("--json", action="store_true")
+
+    sub.add_parser("engine", help="build or restore this home’s skill-manager JAR through Moon and run it",
+                   add_help=False)
+    # Listed here for `skt --help`; main() hands everything after `moon` to
+    # skt.moon untouched, because those arguments are moon's and not skt's.
+    sub.add_parser(
+        "moon",
+        help="run a mono-repo's build targets through the moon version it pins: "
+        "`skt moon run <project>:<task>`, from inside its checkout (or --repo <name>)",
+        add_help=False,
+    )
+
+    repo = sub.add_parser(
+        "repo",
+        help="the mono-repos this home holds, or one in full: checkout, source roots, "
+        "members, build targets and workflows, cache modes. Read from the derived file "
+        "skill-manager writes; the how-to is the `mono-repo` skill",
+    )
+    repo.add_argument("name", nargs="?", help="a mono-repo's name; omit to list them")
+    repo.add_argument("--json", action="store_true", help="machine-readable output")
 
     publish = sub.add_parser(
         "publish", help="guided home-sync + unit-publish for edited skills"
@@ -265,6 +298,8 @@ def build_parser() -> argparse.ArgumentParser:
     decision = regress.add_mutually_exclusive_group()
     decision.add_argument("--accept", metavar="DIGEST", help="close: apply the inspected batch from the owner checkout")
     decision.add_argument("--reject", metavar="DIGEST", help="close: record rejection and retain evidence")
+    regress.add_argument("--yes", action="store_true")
+    regress.add_argument("--plan", help="Digest of the reviewed regression checkout deletion.")
     regress.add_argument("--keep-state", action="store_true",
                          help="close: remove the worktree, keep the results")
     regress.add_argument("--json", action="store_true", help="run: machine-readable result")
@@ -272,6 +307,20 @@ def build_parser() -> argparse.ArgumentParser:
     # positionals (`run <id> --fix --isolated x graphA graphB`), which a
     # subparser reached through the parent cannot parse on Python 3.11/3.12.
     parser.regress_parser = regress
+    # Listed for `skt --help` only: main() intercepts `wta` before argparse.
+    sub.add_parser(
+        "wta",
+        help="the worktree engine: `skt wta <verb>` runs the home's wta (exit code is "
+        "wta's); `skt wta explain <case>` prints a catalog entry (MRC-33)",
+        add_help=False,
+    )
+    sub.add_parser(
+        "close-out",
+        help="announce, then confirm: `skt close-out --worktree <path>` (or --home <home>) runs "
+        "`wta close-out`, which deletes nothing and prints the set with the exact `--yes --plan "
+        "<digest>` command that confirms it (MRC-50). Not `skt ticket closeout`, which closes a ticket's PR",
+        add_help=False,
+    )
     _import_sibling("agents").add_parser(sub, regress)
     _import_sibling("closeout").add_parser(sub)
 
@@ -310,6 +359,7 @@ def _import_sibling(name: str):
 TICKET_VERB_HELP = {
     "new": (
         "usage: skt ticket new <ticket> [<base>] [--base <ref>] [--path <dir>]\n"
+        "                      [--cache-profile <name>] [--cache <class>=<mode>]...\n"
         "\n"
         "Create the worktree AND its own Skill Manager home, in one command,\n"
         "rolled back together if the bootstrap fails.\n"
@@ -325,29 +375,34 @@ TICKET_VERB_HELP = {
         "                  guessing.\n"
         "  --path <dir>    epic mode: put the worktree at this DECLARED path\n"
         "                  (assignments name it) instead of wt's derived one\n"
+        "  --cache-profile <name>\n"
+        "                  how the new home holds its caches. full: today's\n"
+        "                  copy, every class this home's own (the default).\n"
+        "                  Nothing is built at creation: each tool is a cold\n"
+        "                  entry point until `skt build --stale` builds it.\n"
+        "                  cheap: every class that can be is a LINK to the\n"
+        "                  project home's tree -- nothing is rebuilt, and this\n"
+        "                  home refuses to build, sync or prune through a link.\n"
+        "                  Pick cheap for a worktree that will barely be used.\n"
+        "                  Default: skill-project.toml's [cache] table.\n"
+        "  --cache <class>=<mode>\n"
+        "                  one class over the profile, repeatable. Classes:\n"
+        "                  skill-script uv-tools npm tools pm. Modes: private\n"
+        "                  shared link lazy none. Change it later with\n"
+        "                  `skill-manager cache set <class> <mode>`.\n"
         "\n"
         "examples:\n"
         "  skt ticket new OUN-6\n"
         "  skt ticket new OUN-6 --base HEAD --path ../wt-oun-6\n"
+        "  skt ticket new OUN-6 --cache-profile cheap --cache skill-script=private\n"
     ),
     "close": (
-        "usage: skt ticket close <ticket> [--dry-run] [--force]\n"
+        "usage: skt ticket close <ticket> [--dry-run] [--yes --plan DIGEST]\n"
         "\n"
-        "Tear the worktree down through the close-out gate, which REFUSES\n"
-        "while removing it would destroy unpublished skill work. Resolves the\n"
-        "worktree by SEARCH, so a hand-made path is found too.\n"
-        "\n"
-        "  <ticket>        the ticket id\n"
-        "  --dry-run       run the gate, report, remove nothing. Do this first.\n"
-        "  --force         remove anyway, after the gate refused\n"
-        "\n"
-        "A refusal is usually real. The one shape that is not: a home holding\n"
-        "units a PLUGIN now ships, possibly under a new name -- the gate compares\n"
-        "names at the top level and does not know plugins/<p>/skills/<u>\n"
-        "supersedes skills/<u>. Establish that per unit, publish or sync anything\n"
-        "genuinely only here, and only then --force. Never to finish faster.\n"
-        "\n"
-        "exit 0 is the only code that means the worktree is gone.\n"
+        "Preview what WTA will delete. Save any work you need before confirming.\n"
+        "Use --yes --plan DIGEST for one reviewed action. If the ticket has a\n"
+        "home, review again after removing it to retire the checkout and branch.\n"
+        "A successful preview leaves the worktree in place.\n"
     ),
     "info": (
         "usage: skt ticket info <ticket>\n"
@@ -368,16 +423,11 @@ TICKET_VERB_HELP = {
         "  --json          machine-readable output\n"
     ),
     "sweep": (
-        "usage: skt ticket sweep [--epic <slug>] [--into <home>] [-y] [--json]\n"
+        "usage: skt ticket sweep [--epic <slug>] [--target <ref>] [--yes --plan DIGEST] [--json]\n"
         "\n"
-        "Retire an epic's worktrees in one gated pass. WITHOUT -y this is a\n"
-        "DRY RUN: it prints the plan and changes nothing.\n"
-        "\n"
-        "  --epic <slug>   limit to one epic's worktrees\n"
-        "  --into <home>   destination home for the `home close-out` gate\n"
-        "                  (default: the MAIN working tree's .skill-manager)\n"
-        "  -y, --yes       actually remove\n"
-        "  --json          machine-readable output\n"
+        "Preview each ticket's deletion plan and review any unpublished work.\n"
+        "Confirm one action with --yes --plan DIGEST. Re-run the preview after\n"
+        "removing a home to see its checkout and branch plan. Sync separately.\n"
     ),
 }
 
@@ -400,12 +450,31 @@ def _ticket_verb_help(argv: list[str]) -> str | None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    verb_help = _ticket_verb_help(list(sys.argv[1:] if argv is None else argv))
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if raw[:2] == ["ticket", "closeout"]:
+        # Before the per-verb help: `skt ticket closeout apply --help` is closeout's own.
+        return _import_sibling("closeout").ticket_main(raw[2:])
+    verb_help = _ticket_verb_help(raw)
     if verb_help is not None:
         sys.stdout.write(verb_help)
         return 0
     parser = build_parser()
     raw = list(sys.argv[1:] if argv is None else argv)
+    if raw[:1] == ["engine"]:
+        return _import_sibling("moon").engine(raw[1:])
+    if raw[:1] == ["moon"]:
+        # A pass-through: argparse would claim moon's own flags.
+        return _import_sibling("moon").run(raw[1:])
+    if raw[:1] == ["wta"]:
+        # A pass-through too (MRC-33): wta's flags are wta's, its exit code is
+        # returned unchanged. `explain` and `--where` are skt's own.
+        return _import_sibling("wta").main(raw[1:])
+    if raw[:1] == ["close-out"]:
+        # wta close-out, announce-then-confirm (MRC-50): never a prompt.
+        return _import_sibling("wta").close_out(raw[1:])
+    if raw[:1] == ["closeout"]:
+        # The deprecated spelling: the same command, and a line on stderr that says so.
+        return _import_sibling("closeout").ticket_main(raw[1:], deprecated=True)
     if raw[:1] == ["regress"]:
         return _import_sibling("regress").main(parser.regress_parser.parse_intermixed_args(raw[1:]))
     args = parser.parse_args(argv)
@@ -418,8 +487,6 @@ def main(argv: list[str] | None = None) -> int:
             if err.fix:
                 print(f"fix:   {err.fix}", file=sys.stderr)
             return err.code
-    if args.command == "closeout":
-        return args.closeout_command(args)
     if args.command is None:
         parser.print_help()
         return 0
@@ -442,9 +509,12 @@ def main(argv: list[str] | None = None) -> int:
             target=args.target,
             into=args.into,
             yes=args.yes,
+            plan=args.plan,
             as_json=args.json,
             force=args.force,
             dry_run=args.dry_run,
+            cache_profile=args.cache_profile,
+            cache=args.cache,
         )
     if args.command == "build":
         return _import_sibling("build_cmd").run(
@@ -456,6 +526,8 @@ def main(argv: list[str] | None = None) -> int:
             yes=args.yes,
             as_json=args.json,
         )
+    if args.command == "repo":
+        return _import_sibling("monorepo").run(args.name, as_json=args.json)
     if args.command == "publish":
         return _import_sibling("publish").run(args.unit, check_only=args.check, ticket=args.ticket)
     if args.command == "regress":

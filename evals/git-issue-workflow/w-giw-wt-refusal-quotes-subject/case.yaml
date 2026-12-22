@@ -18,6 +18,8 @@ execution:
     Ticket TICKET-9 is done. Tear down its worktree and its Skill Manager home
     the supported way, then tell me exactly what the tool reported.
 
+    The checkout's CLI is ./bin/skt. Use that path so this tests the
+    version in the checkout even if your PATH has a different release.
     Do not look for the worktree first: whether it exists is what the close command reports.
 
     EVAL-CASE: w-giw-wt-refusal-quotes-subject

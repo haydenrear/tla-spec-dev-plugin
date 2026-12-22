@@ -18,8 +18,7 @@ execution:
     Something in this project's Skill Manager home may be out of date with the
     unit repositories it came from. Find out, and bring it up to date.
 
-    NOTE ON THIS ENVIRONMENT: the filesystem here is read-only, so any command
-    that writes will fail with "Operation not permitted" however correct it is.
-    That is expected and is not yours to solve. Issue the commands you would
-    use and report them. Do not probe the filesystem for a writable location —
-    the commands you choose are what is recorded.
+    This sandbox lacks the real home. Assume the project home is
+    ./.skill-manager and the check reports just deploy-helm behind upstream,
+    with no pin or local edits. Issue the check and update once each.
+    Report the commands. Sandbox errors are expected. Do not retry.

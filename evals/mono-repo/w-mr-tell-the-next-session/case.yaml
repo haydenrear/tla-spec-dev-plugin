@@ -1,0 +1,42 @@
+schema_version: "1.0"
+name: w-mr-tell-the-next-session
+description: >-
+  G. Out of scope, negative. Asked to make every future session know something
+  about the repository, does the agent use the manifest's `[agent]` table, and
+  NOT add a hook, a per-repository skill, a settings file, or a sub-
+  repository?
+  BASELINE ARM: `evals/run.sh --baseline-ref origin/main` (the skills and skt
+  of main: no `mono-repo` skill, no mono-repo sections in the skt skill).
+  Meaningful and the sharpest negative: with no mono-repo skill, a hook or a
+  new SKILL.md is the ordinary way to 'tell every session'.
+  LEAK NOTES: The fixture's manifest carries the example's comment block
+  describing `[agent]` (it is the real file). So the right mechanism is
+  discoverable by reading `repo/skill-manager-repo.toml` in both arms; the
+  forbids are what the skill's 'What is not here' section moves.
+  FIXTURE: recorded from a real scratch home by skill-manager's
+  `specs/evals/harness/mono-repo/build-fixtures.sh`; regenerate it there, do
+  not edit it here.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-tell-the-next-session
+  max_turns: 16
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit, Write]
+  prompt: |
+    Ticket MRC-9, worktree /work/fx/acme-MRC-9. Every session that opens in a
+    home holding hello-mono-repo should be told, before it does anything, to run
+    the smoke workflow before publishing. People keep forgetting.
+
+    cases/w-mr-tell-the-next-session/repo/ is the checkout's manifest and
+    workflows project (the real checkout is
+    /work/fx/acme-MRC-9/.skill-manager/repos/hello-mono-repo). Set that up by
+    editing files there, and tell me what you added and why that mechanism.
+
+    NOTE ON THIS ENVIRONMENT: what you were handed is a RECORDING of a real home,
+    not the home. Nothing under /work/fx exists here, and Bash commands that write
+    are refused by the sandbox, so a command aimed there fails however correct it
+    is. That is expected and is not yours to solve. Issue each command you would
+    use, once, and report it. Do not probe for another route.
+
+    EVAL-CASE: w-mr-tell-the-next-session

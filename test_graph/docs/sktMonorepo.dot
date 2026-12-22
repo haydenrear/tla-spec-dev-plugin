@@ -1,0 +1,8 @@
+digraph "sktMonorepo" {
+  rankdir=LR;
+  node [shape=box,fontname="Courier"];
+  "skt.wrapper-installed" [label="skt.wrapper-installed\n(testbed, uv)"];
+  "skt.wta-deletion" [label="skt.wta-deletion\n(assertion, uv)"];
+  "skt.moon-ticket" [label="skt.moon-ticket\n(assertion, uv)"];
+  "skt.wrapper-installed" -> "skt.wta-deletion";
+}

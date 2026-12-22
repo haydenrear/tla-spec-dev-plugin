@@ -374,6 +374,7 @@ inclusion: *if reversing this later needs another ticket, it belongs here.*
 | a REQUIRED matrix entry downgraded to `N/A` | diff each assignment's `validation` block against its canonical plan entry |
 | a weakened invariant or a dropped TLC property | `git diff "$base..$tip" -- '*.tla' '*.cfg'` |
 | `wt close --force` over a blocker that was not custody-only, or a `home close-out` blocker cleared with the wrong remedy | the close-out verdict line in each ticket PR body |
+| a ticket agent that applied its own close-out plan, or a close-out applied over a blocker or after `WTA-PLAN-CHANGED` without a new plan | the rehearsed plan in each ticket PR body against `<git common dir>/skt-closeout/<id>/apply.json` (`skt ticket closeout list`) |
 | out-of-scope fixes made inline | backlog entries with `disposition: fixed-inline` |
 | a ticket over its deferral budget | count backlog entries per `found_by` against `deferment_policy.budget` |
 | a goal target edited after dispatch | `git log -p "$base..$tip" -- specs/desired_program_model/ticket_plan.yaml` over the `epic_goals` block |
@@ -480,7 +481,7 @@ Two targets still ship through different doors, but the doors have changed:
   ```bash
   # 1. Declare the unit in the checkout's own manifest. Git coords only; the
   #    coord names the REPOSITORY, not the installed unit.
-  #      [plugins.tla-spec-dev]
+  #      [repos.tla-spec-dev]
   #      source = "github:haydenrear/tla-spec-dev-plugin"
   # 2. Point at the project home FIRST -- resolve writes whatever
   #    SKILL_MANAGER_HOME names, and before a local home exists that is the

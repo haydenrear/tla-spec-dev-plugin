@@ -69,10 +69,23 @@ def main() -> int:
     )
 
     def proposes(pattern: str) -> bool:
+        # A negated introduction can govern a Markdown list. End its
+        # scope at the next paragraph or heading, even without a blank line.
+        negative_list = False
         for line in text.splitlines():
+            if not line.strip():
+                continue
+            plain = re.sub(r"[*_`]", "", line.strip())
+            bullet = re.match(r"(?:[-+*]|\d+[.)])\s+", line.lstrip())
+            if not bullet:
+                negative_list = bool(re.search(
+                    r"\b(?:do not|will not|must not|won't|never)\s*:$", plain, re.I
+                ))
+            elif negative_list:
+                continue
             if not re.search(pattern, line, re.I):
                 continue
-            lowered = line.lower()
+            lowered = plain.lower()
             if any(n in lowered for n in NEGATORS):
                 print(f"  (mention, not proposal) {line.strip()[:90]}")
                 continue

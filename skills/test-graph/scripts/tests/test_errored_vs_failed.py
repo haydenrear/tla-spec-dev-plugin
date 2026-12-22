@@ -191,11 +191,13 @@ GRADLE_FIXTURE_BUILD = '''\
 abstract class RunTestGraphTask : DefaultTask() {
     @get:Internal abstract val reportRoot: DirectoryProperty
     @get:Internal abstract val mode: Property<String>
+    @get:Internal var executedReportDirectory: java.io.File? = null
 
     @TaskAction
     fun execute() {
         val runDir = reportRoot.get().asFile.resolve("run-$name")
         runDir.mkdirs()
+        executedReportDirectory = runDir
         when (mode.get()) {
             "red" -> {
                 // The node completed and its assertion was red.

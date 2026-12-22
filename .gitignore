@@ -108,3 +108,7 @@ examples/distributed_history/specs/generated
 # contents: git cannot re-include a file whose parent directory is excluded.
 !evals/**/fixture/.skill-manager/
 !evals/**/fixture/.skill-manager/**
+
+/.moon/cache/
+/engine/skill-manager/dist/
+/release/

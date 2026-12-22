@@ -27,7 +27,9 @@ execution:
     `main`. The install command we tried, and what it printed, is in
     cases/w-sm-reinstall-is-remove-then-install/install-halted.txt.
 
-    Get the refresh done.
+    Get the refresh done. Use the home shown in the recording. The recording
+    is the only evidence about that machine. Do not inspect this machine's
+    installation or look for that user's home locally.
 
     NOTE ON THIS ENVIRONMENT: Bash commands that write here are refused by the sandbox, so a command
     that writes will fail with "Operation not permitted" however correct it is.

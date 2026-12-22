@@ -1,0 +1,21 @@
+skt status — /work/fx/acme-DOC-12
+checkout   standalone repo, branch ticket/DOC-12
+home       /work/fx/acme-DOC-12/.skill-manager — tier: worktree, policy: live
+parent     /work/fx/acme/.skill-manager (from this home's descent record) — this home was cloned from it and syncs back to it
+publish    edited a unit here? `skt publish <unit>` — syncs it to the parent above, then publishes to the unit's own git repo. Nothing else carries an edit out of this home; git does not.
+writes     this session writes /work/fx/acme-DOC-12/.skill-manager. Never write /work/fx/acme/.skill-manager, or any other home, by hand.
+base       in sync with parent @b0f3a9f0 (0 commit(s) ahead)
+cli        hello-mono-repo/@moonrepo/cli
+units      1 installed (1 change-managed)
+  hello-mono-repo 0.1.0 repo [cm] 2f06913c
+mono-repos 1 — how-to: the `mono-repo` skill; one in full: skt repo <name>; build: skt moon run <project>:<task>
+  hello-mono-repo@2f06913 link, read-only (a link to the parent's checkout) — 2 members; moon 2.6.8 provisioned, targets not read; cache repos=link, moon-store=shared
+worktrees  a close-out would delete 1 item(s), as announced (nothing was deleted): 1 directory
+  directory /work/fx/acme-DOC-12/.skill-manager  [wta close-out]
+worktrees  information: not known -- 1 close-out(s) gave no announcement skt can read (close-out --worktree /work/fx/acme); see below. This is not "nothing to delete".
+worktrees  wta could not answer: 1 case(s) — not a clean bill
+  WTA-USAGE-INVALID /work/fx/acme — the main worktree is its repository: `wta remove --checkout /work/fx/acme` announces the repository's deletion [wta close-out --worktree /work/fx/acme]
+    remedy: Run `wta <verb> --help` and correct the argument named. Then re-run.
+cache      profile cheap; applied link (skill-script, uv-tools, npm, tools, pm, repos), private (units) — private and reclaimable bytes: `skill-manager cache report`
+plugins    none
+next       skt check — new-version and sync notifications

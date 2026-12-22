@@ -1,0 +1,13 @@
+language: 'python'
+tasks:
+  build:
+    command: 'python3 -m compileall -q -x "(venv|__pycache__)" .'
+    inputs:
+      - '**/*.py'
+  test:
+    command: 'python3 ../check_member.py'
+    inputs:
+      - '/skills/check_member.py'
+      - '**/*'
+      - '!.venv/**'
+      - '!**/__pycache__/**'

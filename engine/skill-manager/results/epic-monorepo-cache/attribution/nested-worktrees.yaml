@@ -1,0 +1,45 @@
+epic: monorepo-cache
+baseline: 0d4e0e46
+findings:
+- id: NEST-01
+  channel: manual nested ticket
+  origin: wta.ops.do_add_project
+  evidence: Both linked callers had unique marker commits. Both children branched from the primary.
+  fix: Resolve the start revision at the caller and keep the common directory for locks.
+  pinned_by: test_add_project_resolves_head_from_each_linked_parent
+- id: NEST-02
+  channel: manual source build
+  origin: skill-scripts/install-skt.sh and skills/skt/src/skt/moon.py
+  evidence: A project launcher was rejected while a named build could hit the installed distribution.
+  fix: Resolve the project launcher relative to its home and refuse a mismatched named source build.
+  pinned_by: test_plugin_source_refuses_inherited_engine and skt.moon-ticket
+- id: NEST-03
+  channel: manual cold home verify
+  origin: HomeCloner.writeColdShims
+  evidence: pytest offered a rebuild but py.test pointed into an absent uv environment.
+  fix: Identify aliases by the canonical producer's venv bin before replacing any links.
+  pinned_by: LazyArtifactHomeTest
+- id: NEST-04
+  channel: manual cheap profile clone
+  origin: RepoCommand.cliDependency
+  evidence: The derived file persisted the primary home's absolute pytest path through a declared cache link.
+  fix: Retain the local shim and omit a resolved path through a declared external link.
+  pinned_by: skt.moon-ticket
+- id: NEST-05
+  channel: manual APFS measurement
+  origin: skill-project.toml
+  evidence: Three eager tool environments consumed 1947 MiB per source ticket.
+  fix: Defer script environments in this project while retaining writable builds.
+  pinned_by: w-mr-nested-ticket and manual nested rehearsal
+- id: NEST-06
+  channel: sktMonorepo full installation
+  origin: HomeCloner.verifyRoots
+  evidence: A tracing installer transcript quoting the parent failed home verify after the SDK migration.
+  fix: Report generated non-executable installer logs as diagnostics. Strict verification still rejects the mention.
+  pinned_by: HomeVerifyDiagnosticTextTest
+- id: NEST-07
+  channel: sktMonorepo full installation
+  origin: test_graph/support/skt_moon_workflow.py
+  evidence: Filtering pytest from the whole graph PATH selected Python 3.9 for discovery and lost tomllib.
+  fix: Limit the filtered PATH to the plugin install.
+  pinned_by: skt.moon-ticket

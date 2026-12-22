@@ -1,112 +1,10 @@
-"""`skt ticket list|sweep` — retire an epic's worktrees in one pass.
+"""List ticket status and retire one reviewed WTA deletion set per invocation.
 
-An epic keeps its ticket worktrees alive until the end: a ticket's
-worktree is where its reviewer looks, and the epic owner wants them all
-standing until integration is done. So the retirement is not N
-independent `skt ticket close` calls spread over a month — it is one
-sweep at the end, over a dozen directories, and doing it by hand is
-where the safety checks get skipped. The hand-loop that motivated this
-was `for d in ../wt-*; do git worktree remove --force $d; done`, which
-is `rm -rf` with extra steps: it takes the worktree's Skill Manager home
-with it, and that home is gitignored, so the loss appears in no diff.
-
-Two verbs, and the split is deliberate:
-
-  `list`   read-only. Every ticket worktree this checkout created, with
-           the flags that decide whether it may be retired. Nothing is
-           removed and nothing is written.
-  `sweep`  the pass. Refuses by default — with no `--yes` it prints the
-           same plan `list` would justify and changes nothing.
-
-The safety model
-----------------
-
-**Per worktree, re-checked immediately before that worktree is
-removed.** Not once up front: a sweep over a dozen homes takes minutes
-(the close-out gate is a full compare of two homes, per worktree), and
-an agent finishing a ticket in one of them halfway through the pass is
-the normal case, not the exotic one. A plan computed at t=0 is a
-description of the past. So :func:`inspect` runs again inside the
-removal loop and the second answer is the one that decides.
-
-Five things make a worktree **skipped, not removed**, and a skip is a
-normal outcome that keeps the pass going:
-
-  locked           git itself refuses; say so rather than discover it.
-  uncommitted      the only state `git worktree remove` alone protects.
-  stash entries    attributed by branch — see `_stash_entries`.
-  unpushed commits the branch ref outlives the worktree, so this is not
-                   a data-loss gate; it is the workflow one. Work that
-                   never reached the remote has not been reviewed, and
-                   retiring its worktree is how it gets forgotten.
-  not contained    commits not in the epic/target branch, and no evidence
-                   their change landed there by squash or rebase — see
-                   :func:`landed_by_content`. The branch name is never
-                   evidence.
-  integrity        :mod:`skt.ticket_integrity`, measured from the live
-                   filesystem: a missing `.git` pointer, missing tracked
-                   source, a missing declared home, missing or replaced
-                   declared evidence — and intact declared evidence, which
-                   removal would delete. `SKILL_GATES=off` turns these into
-                   warnings (the owner's force path); nothing here passes
-                   `--force` to git, so git's own refusals still hold. A
-                   final `git worktree prune` is skipped while any worktree
-                   has lost its pointer: prune would delete the admin entry
-                   `git worktree repair` restores it from.
-
-and one more that is not a property of the repository at all: the
-worktree's Skill Manager home. `git worktree remove` deletes
-`<worktree>/.skill-manager` without asking. Nothing in git can see that,
-so the gate is `skill-manager home close-out --home <worktree-home>
---into <destination>`, which is the same gate `skt ticket close` runs,
-here run per worktree. A non-clean verdict skips.
-
-**The destination home is the MAIN working tree's**, resolved from the
-primary checkout — never `homes.find_home(".")`. Run from inside a
-worktree, that helper walks up from `$PWD` and finds the worktree's OWN
-home, and a close-out gate whose `--home` and `--into` are the same
-directory compares a home against itself and reports clean for
-everything. The one path that must not have a plausible-looking bug is
-the one deciding whether it is safe to delete a directory.
-
-Two exit codes from that gate mean things the summary must not flatten
-into "not clean" (documented in git-issue-workflow's `complete.md`):
-
-  exit 2  the path passed to `--home` is not a home at all. Nothing was
-          assessed, so nothing is printed — and the classic cause is
-          passing the worktree directory instead of its `.skill-manager`,
-          which is also the path `git worktree remove` takes. Counted as
-          a FAILURE here, not a safety skip: it means this command's own
-          derivation was wrong, or the home is broken.
-  exit 9  the destination home's policy is `frozen`, so the gate was
-          refused and nothing was attempted. That is a statement about
-          the destination, not about any worktree — it will repeat
-          identically for every one — so the pass is abandoned rather
-          than emitting N identical skips.
-
-Removal is `git worktree remove`, never `rm -rf`, and `--force` is never
-passed: it is the flag whose whole purpose is to make a blocker go away,
-and every blocker above is one this command exists to respect. The
-primary checkout is never a candidate, and the worktree the command is
-running in is refused explicitly — removing the directory you are
-standing in is how a sweep becomes an incident.
-
-Why free-space delta and not `du`
----------------------------------
-
-These homes are cloned copy-on-write (APFS `clonefile`), so `du`
-attributes every shared block to every copy and over-reports by roughly
-30x: a home `du` calls 1.1 GB was measured to cost 33.7 MB of real
-space. Reporting that number would tell an operator they are about to
-reclaim thirty times what they will. So the only size this module
-reports is the free-space delta over the whole pass, from
-`os.statvfs` before and after, and no per-worktree size at all.
-
-(Nothing here is re-exported from `skt/__init__.py`, deliberately: the
-module is `skt.sweep` and its main entry point is `sweep`, so a
-re-export would shadow one with the other depending on import order —
-the collision `build_cmd.py` was renamed to avoid. Import it as
-`from skt.sweep import sweep`.)
+Git status, stashes, integrity and landing checks supply review information.
+WTA announces each eligible target and rechecks the digest on confirmation.
+A ticket home is removed separately from its worktree and branch. A sweep
+never prunes unrelated registrations. The legacy close_out helper is retained
+for compatibility with callers that explicitly run a destination gate.
 """
 
 from __future__ import annotations
@@ -122,6 +20,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import context as ctx_mod
+from . import monorepo
+from .home_gate import permits_removal
 from . import ticket_integrity as integ
 from .publish import _cli, _cli_env
 
@@ -826,7 +726,7 @@ class Status:
             out.append(
                 f"this repository has no remote, so `pushed` has no meaning here — "
                 f"{self.unpushed or 0} commit(s) exist only in this clone, and its "
-                "branch ref outlives the worktree"
+                "local branch may be deleted with this worktree"
             )
         if self.integrity_forced:
             out += [f"FORCED (SKILL_GATES=off) past {r}" for r in self._integrity_reasons()]
@@ -1058,6 +958,29 @@ def _render_blockers(payload: dict) -> tuple[str, ...]:
         if remedy:
             line += f"\n    run: {remedy}"
         out.append(line)
+    for repo in payload.get("repos") or []:
+        if not isinstance(repo, dict) or not repo.get("blocked"):
+            continue
+        line = f"{repo.get('repo', '?')} (mono-repo)"
+        if repo.get("detail"):
+            line += f" — {repo['detail']}"
+        if repo.get("remedy"):
+            line += f"\n    run: {repo['remedy']}"
+        out.append(line)
+    # MRC-23 (skill-manager #508): a cache tree holding a hand edit is a
+    # blocker of its own (`trees`), not a unit. Rendered the same way, so a
+    # refusal over one names the path and the CLI's remedy, verbatim.
+    for entry in payload.get("trees") or []:
+        if not isinstance(entry, dict):
+            continue
+        line = f"{entry.get('path', '?')} (edited cache tree)"
+        reason = entry.get("reason")
+        if reason:
+            line += f" — {reason}"
+        remedy = entry.get("remedy")
+        if remedy:
+            line += f"\n    run: {remedy}"
+        out.append(line)
     return tuple(out)
 
 
@@ -1126,6 +1049,99 @@ def resolve_gate_cli(destination: Path, *also: Path) -> tuple[Path | None, str]:
         + ", ".join(str(c) for c in candidates)
         + ")"
     )
+
+
+#: The schema id of `skill-manager cache report --json` this reads.
+CACHE_REPORT_SCHEMA = "cache-report/v1"
+
+
+def home_cost(cli: Path, home: Path) -> dict | None:
+    """What `cache report` measured this home to cost. None when it did not say.
+
+    Reads only. The answer is the CLI's `home_totals`: `private_bytes`
+    is what removing the home frees, and is None with `measured` false
+    where the platform has no instrument for it. A CLI that predates
+    `cache report`, a home it will not read, or a deadline all give
+    None: a size nobody measured is not reported as zero.
+    """
+    if not home.is_dir():
+        return None
+    proc = _run(
+        [str(cli), "cache", "report", "--home", str(home), "--json"],
+        timeout=READ_TIMEOUT_SECONDS,
+        env=_cli_env(),
+    )
+    if proc is None or proc.returncode != 0:
+        return None
+    try:
+        doc = json.loads(proc.stdout)
+    except ValueError:
+        return None
+    if not isinstance(doc, dict) or doc.get("schema") != CACHE_REPORT_SCHEMA:
+        return None
+    totals = doc.get("home_totals")
+    if not isinstance(totals, dict):
+        return None
+    instrument = doc.get("instrument") if isinstance(doc.get("instrument"), dict) else {}
+    private = totals.get("private_bytes")
+    return {
+        "private_bytes": private if isinstance(private, int) else None,
+        "apparent_bytes": totals.get("apparent_bytes"),
+        "measured": bool(totals.get("measured")) and isinstance(private, int),
+        "instrument": instrument.get("name"),
+        "reason": instrument.get("reason"),
+    }
+
+
+def release_command(cli: Path | str, home: Path, *, dry_run: bool = False) -> list[str]:
+    """`skill-manager repo release --all --home <home>`: what gives a home's mono-repos back."""
+    argv = [str(cli), "repo", "release", "--all", "--home", str(home)]
+    return argv + ["--dry-run"] if dry_run else argv
+
+
+@dataclass
+class Release:
+    """What releasing a home's mono-repo checkouts did."""
+
+    repos: tuple[str, ...] = ()
+    #: None when the home holds no mono-repo and nothing was run.
+    command: str | None = None
+    exit_code: int | None = None
+    ok: bool = True
+    reason: str = ""
+
+
+def release_repos(cli: Path, home: Path, *, dry_run: bool = False) -> Release:
+    """Give back every mono-repo checkout a home holds, before the home is deleted.
+
+    A child home holds a mono-repo as a git worktree of the PRIMARY clone
+    in its parent. Deleting the home's directory removes that worktree's
+    files and leaves the primary naming a worktree that is gone, with the
+    home's branch still there (skill-manager DEF-MRC12-001). `repo release
+    --all` removes the worktree from the primary (`git worktree remove`,
+    then prune) and drops the records; it never touches the primary.
+
+    Run only after the close-out gate accepted the home: release refuses a
+    checkout holding uncommitted edits or commits its parent lacks, which
+    is the gate's own rule, so a refusal here means the gate was not asked.
+
+    A home that holds no mono-repo runs nothing, so a repository that has
+    none pays nothing for this.
+    """
+    held = tuple(monorepo.names(home))
+    if not held:
+        return Release()
+    argv = release_command(cli, home, dry_run=dry_run)
+    command = " ".join(argv)
+    proc = _run(argv, timeout=GATE_TIMEOUT_SECONDS, env=_cli_env())
+    if proc is None:
+        return Release(repos=held, command=command, ok=False,
+                       reason=f"`{command}` did not finish inside {GATE_TIMEOUT_SECONDS:.0f}s")
+    if proc.returncode != 0:
+        return Release(repos=held, command=command, exit_code=proc.returncode, ok=False,
+                       reason=f"`repo release --all` exited {proc.returncode} for "
+                              f"{', '.join(held)}: {_tail(proc)}".rstrip(": "))
+    return Release(repos=held, command=command, exit_code=0)
 
 
 def close_out(cli: Path, home: Path, destination: Path) -> Verdict:
@@ -1200,6 +1216,10 @@ def close_out(cli: Path, home: Path, destination: Path) -> Verdict:
         )
     blockers = _render_blockers(payload)
     clean = proc.returncode == 0 and not _verdict_says_unsafe(payload) and not blockers
+    if clean and not permits_removal(payload):
+        return Verdict(ran=True, clean=False, exit_code=0, fault=True,
+                       reason="expected a home safety verdict, received incompatible JSON",
+                       fix=" ".join(argv[:-1]))
     if clean:
         return Verdict(ran=True, clean=True, exit_code=0, reason="home gate clean")
     return Verdict(
@@ -1422,6 +1442,14 @@ class Step:
     fix: str = ""
     #: What the integrity recheck found missing BEFORE this pass touched it.
     integrity_kinds: tuple[str, ...] = ()
+    #: `home_cost` of the worktree's home, read just before its removal.
+    home_cost: dict | None = None
+    #: The mono-repos the worktree's home holds, and the release that gives
+    #: their checkouts back before the home goes (planned, or as it ran).
+    mono_repos: tuple[str, ...] = ()
+    release: str | None = None
+    release_exit: int | None = None
+    digest: str | None = None
 
 
 @dataclass
@@ -1453,163 +1481,75 @@ class SweepResult:
     def count(self, action: str) -> int:
         return sum(1 for s in self.steps if s.action == action)
 
+    @property
+    def homes_private_bytes(self) -> int | None:
+        """Measured private bytes of the homes this pass removed; None if none was measured."""
+        measured = [
+            s.home_cost["private_bytes"] for s in self.steps
+            if s.action in ("removed", "home_removed") and s.home_cost and s.home_cost["measured"]
+        ]
+        return sum(measured) if measured else None
+
 
 def sweep(
-    *,
-    start: str | Path = ".",
-    epic: str | None = None,
-    target: str | None = None,
-    into: str | Path | None = None,
-    yes: bool = False,
+    *, start: str | Path = ".", epic: str | None = None, target: str | None = None,
+    into: str | Path | None = None, yes: bool = False, digest: str | None = None,
 ) -> SweepResult:
-    """Retire every sweepable worktree that passes its own gate.
-
-    Refuses by default: without `yes` this returns the plan with every
-    sweepable worktree marked `planned` and nothing touched.
-    """
+    """Inspect every candidate. A confirmation authorizes exactly one displayed boundary."""
+    from . import project_checkout
     plan = build_plan(start=start, epic=epic, target=target, into=into)
     result = SweepResult(plan=plan, dry_run=not yes)
-    if plan.error:
+    if plan.error or bool(digest) != yes or into:
+        plan.error = plan.error or "Use --yes with one --plan digest. Sync separately before sweeping."
         result.exit_code = EXIT_FAILED
         return result
+    command = ["skt", "ticket", "sweep"]
+    if epic:
+        command.extend(["--epic", epic])
+    if target:
+        command.extend(["--target", target])
+    if yes:
+        result.free_before = _free_bytes(plan.root)
+    matched = False
     for candidate in plan.candidates:
-        if candidate.excluded is not None:
-            result.steps.append(
-                Step(
-                    ticket=candidate.worktree.ticket,
-                    path=candidate.worktree.path,
-                    branch=candidate.worktree.branch,
-                    action="excluded",
-                    reasons=(candidate.excluded,),
-                )
-            )
-    if result.dry_run:
-        for candidate in plan.sweepable:
-            status = candidate.status
-            result.steps.append(
-                Step(
-                    ticket=candidate.worktree.ticket,
-                    path=candidate.worktree.path,
-                    branch=candidate.worktree.branch,
-                    action="planned" if status.clean else "skipped",
-                    reasons=status.blockers,
-                    notes=status.warnings + _prunable_note(candidate.worktree),
-                    fix=_integrity_fix(status),
-                    integrity_kinds=_kinds(status),
-                )
-            )
-        return result
-
-    if plan.target is None:
-        # A removal pass whose containment question was never asked is a
-        # removal pass with one safety property silently missing. The dry
-        # run above still lists and warns; the destructive run refuses
-        # until somebody names what "merged" means here (#390).
-        plan.error = (
-            "no epic/target branch is known, so whether each worktree's commits "
-            "landed anywhere cannot be checked; nothing was removed"
-        )
-        plan.fix = (
-            "re-run with --epic <slug> or --target <ref> "
-            "(e.g. --target origin/main)"
-        )
-        result.exit_code = EXIT_FAILED
-        return result
-
-    if plan.destination is None or not plan.destination.is_dir():
-        plan.error = f"the destination home does not exist at {plan.destination}"
-        plan.fix = (
-            f"the main working tree {plan.root} has no home — bootstrap it, or pass "
-            "--into <home>"
-        )
-        result.exit_code = EXIT_FAILED
-        return result
-    cli, why_not = resolve_gate_cli(plan.destination, plan.root / HOME_DIR)
-    if cli is None:
-        # A gate that cannot run has established nothing, and "nothing
-        # established" must never be spent as "safe".
-        plan.error = f"{why_not}, so the home gate cannot run and nothing was removed"
-        plan.fix = "skt sync skill-manager   # then re-run"
-        result.exit_code = EXIT_FAILED
-        return result
-
-    result.free_before = _free_bytes(plan.root)
-    queue = plan.sweepable
-    for index, candidate in enumerate(queue):
         wt = candidate.worktree
-        step = Step(ticket=wt.ticket, path=wt.path, branch=wt.branch, action="skipped")
-        # RE-MEASURED here, immediately before this worktree is removed.
-        # The plan above is minutes old by now.
-        status = inspect(wt, root=plan.root, target=plan.target)
-        candidate.status = status
-        if status.integrity is not None:
-            # History only: appended, never read back to decide anything.
-            integ.record_receipt(plan.root, status.integrity)
-        step.notes = status.warnings + _prunable_note(wt)
-        step.integrity_kinds = _kinds(status)
-        if not status.clean:
-            step.reasons = status.blockers
-            step.fix = _integrity_fix(status)
-            result.steps.append(step)
-            continue
-        verdict = close_out(cli, wt.home, plan.destination)
-        if verdict.frozen:
-            step.action = "skipped"
-            step.reasons = (verdict.reason,)
-            step.fix = verdict.fix
-            result.steps.append(step)
-            result.abandoned = verdict.reason
-            result.not_reached = len(queue) - index - 1
-            result.exit_code = EXIT_FROZEN_DESTINATION
-            break
-        if not verdict.clean:
-            step.action = "failed" if verdict.fault else "skipped"
-            step.reasons = (verdict.reason, *verdict.blockers)
-            step.fix = verdict.fix
-            result.steps.append(step)
-            continue
-        if not verdict.ran:
-            step.notes += (verdict.reason,)
-        removed = _run(
-            ["git", "worktree", "remove", str(wt.path)],
-            cwd=plan.root,
-            timeout=REMOVE_TIMEOUT_SECONDS,
-        )
-        if removed is None or removed.returncode != 0:
-            step.action = "failed"
-            detail = _tail(removed) if removed is not None else "git did not return"
-            step.reasons = (f"git worktree remove refused: {detail}",)
-            step.fix = (
-                f"git -C {plan.root} worktree remove {wt.path}   # run it yourself to see why "
-                "— --force is NOT the answer here"
-            )
-            result.steps.append(step)
-            continue
-        step.action = "removed"
-        kept = (
-            f"branch {wt.branch} kept — delete it once the change has landed"
-            if wt.branch
-            else "detached HEAD; there was no branch to keep"
-        )
-        step.notes += (kept,)
+        step = Step(ticket=wt.ticket, path=wt.path, branch=wt.branch, action="planned")
         result.steps.append(step)
-
-    # NOT when a worktree has lost its `.git` pointer: prune would delete the
-    # admin entry that is the only way back (#201). Never forced past.
-    pointerless = _pointerless(list_worktrees(plan.root))
-    if pointerless:
-        result.prune_error = (
-            "skipped — " + ", ".join(str(t.path) for t in pointerless[:MAX_REASON_ITEMS])
-            + " lost its .git pointer, and prune would delete the admin entry that "
-            "`git worktree repair` restores it from"
-        )
-    else:
-        pruned = _run(["git", "worktree", "prune"], cwd=plan.root, timeout=READ_TIMEOUT_SECONDS)
-        result.pruned = pruned is not None and pruned.returncode == 0
-        if not result.pruned:
-            result.prune_error = _tail(pruned) if pruned is not None else "git did not return"
-    result.free_after = _free_bytes(plan.root)
-    if result.exit_code == EXIT_OK and result.count("failed"):
+        if candidate.excluded:
+            step.action, step.reasons = "excluded", (candidate.excluded,)
+            continue
+        step.integrity_kinds = _kinds(candidate.status)
+        status = candidate.status
+        if status.integrity and not status.integrity_forced and status._integrity_reasons():
+            step.action = "skipped"
+            step.reasons = tuple(status._integrity_reasons() + status.integrity.fixes())
+            continue
+        reviewed = []
+        code, _, lines = project_checkout.retirement(start, wt.path, command, reviewed=reviewed)
+        step.digest = reviewed[0] if reviewed else None
+        step.reasons = candidate.status.blockers
+        step.notes = candidate.status.warnings + tuple(lines)
+        if code:
+            step.action, step.reasons = "failed", tuple(lines)
+            result.exit_code = EXIT_FAILED
+            continue
+        if yes and not matched and reviewed == [digest]:
+            matched = True
+            home = wt.path / ".skill-manager"
+            if home.is_dir():
+                cli, _ = resolve_gate_cli(plan.destination)
+                if cli:
+                    step.home_cost = home_cost(cli, home)
+            code, removed, lines = project_checkout.retirement(start, wt.path, command, yes=True, plan=digest)
+            step.notes = candidate.status.warnings + tuple(lines)
+            step.digest = None
+            step.action = "failed" if code else "removed" if removed else "home_removed"
+            if code:
+                result.exit_code = EXIT_FAILED
+    if yes:
+        result.free_after = _free_bytes(plan.root)
+    if yes and not matched:
+        plan.error = "No current deletion plan matches. Review the sweep again."
         result.exit_code = EXIT_FAILED
     return result
 
@@ -1716,7 +1656,7 @@ def render_list(plan: Plan) -> str:
         f"blocker, {len(plan.candidates) - len(sweepable)} excluded"
     )
     lines.append("next       skt ticket sweep            # the plan, nothing removed")
-    lines.append("           skt ticket sweep --yes      # retire the unblocked ones")
+    lines.append("           skt ticket sweep --yes --plan DIGEST  # confirm one reviewed action")
     return "\n".join(lines)
 
 
@@ -1734,6 +1674,7 @@ def render_sweep(result: SweepResult) -> str:
     mark = {
         "planned": "would remove",
         "removed": "removed     ",
+        "home_removed": "home removed",
         "skipped": "SKIPPED     ",
         "failed": "FAILED      ",
         "excluded": "excluded    ",
@@ -1749,6 +1690,12 @@ def render_sweep(result: SweepResult) -> str:
             lines.append(f"      fix: {step.fix}")
         for note in step.notes:
             lines.append(f"      note: {note}")
+        cost = step.home_cost
+        if step.action in ("removed", "home_removed") and cost and cost["measured"]:
+            lines.append(
+                f"      home: held {human_bytes(cost['private_bytes'])} of its own "
+                "(skill-manager cache report)"
+            )
     lines.append("")
     if result.dry_run:
         planned = result.count("planned")
@@ -1756,19 +1703,7 @@ def render_sweep(result: SweepResult) -> str:
             f"{planned} would be removed, {result.count('skipped')} skipped for safety, "
             f"{result.count('excluded')} excluded"
         )
-        lines.append(
-            "dry run — NOTHING was removed. Re-run with --yes to retire the "
-            f"{planned} worktree(s) marked `would remove`; every check above is re-run "
-            "immediately before each removal."
-        )
-        # Said out loud, because `would remove` otherwise reads as a
-        # promise the dry run has not actually established. The gate is
-        # the slow half (a full compare of two homes, per worktree) and a
-        # dry run that paid for it would not be one people ran.
-        lines.append(
-            "The `skill-manager home close-out` gate is NOT run by a dry run, so a "
-            "`would remove` row can still be skipped for unpublished skill work in its home."
-        )
+        lines.append("Dry run. Nothing was removed. Confirm one displayed plan with --yes --plan DIGEST.")
         return "\n".join(lines)
     lines.append(
         f"{result.count('removed')} removed, {result.count('skipped')} skipped for safety, "
@@ -1780,14 +1715,19 @@ def render_sweep(result: SweepResult) -> str:
             "pass reached them (integrity findings above) — that is not something this "
             "sweep removed"
         )
-    if not result.pruned:
+    if result.prune_error:
         lines.append(f"git worktree prune did not run cleanly: {result.prune_error}")
     lines.append(
         f"free space {human_bytes(result.free_delta)} "
         f"({human_bytes(result.free_before)} -> {human_bytes(result.free_after)} on {plan.root})"
     )
+    if result.homes_private_bytes is not None:
+        lines.append(
+            f"the removed homes held {human_bytes(result.homes_private_bytes)} of their own, "
+            "measured per home by `skill-manager cache report` before its removal"
+        )
     lines.append(
-        "That delta is the only size reported, deliberately: these homes are cloned "
+        "No size here comes from `du`, deliberately: these homes are cloned "
         "copy-on-write, so `du` bills every shared block to every copy and over-reports "
         "by ~30x (a home `du` called 1.1 GB cost 33.7 MB of real space)."
     )
@@ -1872,6 +1812,7 @@ def sweep_json(result: SweepResult) -> dict:
         "summary": {
             "planned": result.count("planned"),
             "removed": result.count("removed"),
+            "homes_removed": result.count("home_removed"),
             "skipped": result.count("skipped"),
             "failed": result.count("failed"),
             "excluded": result.count("excluded"),
@@ -1881,9 +1822,12 @@ def sweep_json(result: SweepResult) -> dict:
         "free_bytes_before": result.free_before,
         "free_bytes_after": result.free_after,
         "free_bytes_delta": result.free_delta,
+        "homes_private_bytes": result.homes_private_bytes,
         "size_note": (
-            "no per-worktree size is reported: the homes are cloned copy-on-write, so "
-            "`du` over-reports by ~30x. free_bytes_delta is real space."
+            "no size comes from `du`: the homes are cloned copy-on-write, so `du` "
+            "over-reports by ~30x. free_bytes_delta is real space over the whole pass; "
+            "steps[].home is what `skill-manager cache report --json` measured that home "
+            "to hold of its own before it was removed, or null where it was not measured."
         ),
         "steps": [
             {
@@ -1891,10 +1835,16 @@ def sweep_json(result: SweepResult) -> dict:
                 "path": str(s.path),
                 "branch": s.branch,
                 "action": s.action,
+                "plan": s.digest,
                 "reasons": list(s.reasons),
                 "notes": list(s.notes),
                 "fix": s.fix or None,
                 "missing_before_sweep": list(s.integrity_kinds),
+                "home": s.home_cost,
+                "mono_repos": list(s.mono_repos),
+                "release": (
+                    {"command": s.release, "exit_code": s.release_exit} if s.release else None
+                ),
             }
             for s in result.steps
         ],
@@ -1924,8 +1874,9 @@ def run_sweep(
     target: str | None = None,
     into: str | Path | None = None,
     yes: bool = False,
+    digest: str | None = None,
     as_json: bool = False,
 ) -> int:
-    result = sweep(start=start, epic=epic, target=target, into=into, yes=yes)
+    result = sweep(start=start, epic=epic, target=target, into=into, yes=yes, digest=digest)
     print(json.dumps(sweep_json(result), indent=2) if as_json else render_sweep(result))
     return result.exit_code

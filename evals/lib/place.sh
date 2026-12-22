@@ -35,6 +35,14 @@ plugin=$(CDPATH= cd -- "$here/../.." && pwd)
 # repository rather than a thin directory beside it.
 repo="$plugin"
 case_name="${EVAL_CASE:-}"
+if [ -n "${CLAUDE_ENV_FILE:-}" ] && [ -s "$plugin/toolchain/path-prefix" ]; then
+    python3 - "$plugin/toolchain/path-prefix" >> "$CLAUDE_ENV_FILE" <<'PYTHON'
+from pathlib import Path
+import shlex, sys
+prefix = Path(sys.argv[1]).read_text().rstrip("\n")
+print("export PATH=" + shlex.quote(prefix) + ':$PATH')
+PYTHON
+fi
 
 # ------------------------------------ let uv resolve offline, INSIDE the sandbox
 #
@@ -80,12 +88,19 @@ fi
 # does reaches it.
 fail() { echo "place: $*" >&2; exit 2; }
 
+# Use the actual Git executable on macOS. The /usr/bin/git dispatcher
+# tries to create an xcrun cache even for a read-only rev-parse.
+if [ "$(uname -s)" = Darwin ] && [ "$(command -v git)" = /usr/bin/git ]; then
+    for gitdir in /Applications/Xcode.app/Contents/Developer/usr/bin /Library/Developer/CommandLineTools/usr/bin; do
+        if [ -x "$gitdir/git" ]; then export PATH="$gitdir:$PATH"; break; fi
+    done
+fi
 git_init() {
     git init -q -b main . 2>/dev/null || return 0
     git config user.email harness@tla-spec-dev.invalid
     git config user.name "eval harness"
     git add -A
-    git commit -q -m "$1"
+    git commit --allow-empty -q -m "$1"
 }
 
 # The shortlink fixture: a small program with no spec. Used by more than one
@@ -136,24 +151,6 @@ place_moved_fixture() {
         echo "place: $case_name ships no fixture/ -- by design; it is graded from the transcript"
     fi
     git_init "$case_name: the case fixture"
-}
-
-# A case whose fixture is a REAL branched Skill Manager home. That home is
-# ~41,000 entries and `claude plugin eval` refuses a plugin directory over
-# 20,000, so it cannot be staged into this view and these six cases cannot run
-# here yet.
-#
-# THEY ARE DECLARED UNDECIDED, NOT SILENTLY BROKEN. An empty workspace would
-# score 0 and read as "the agent could not provision a home" -- an instrument
-# failing in the one direction this project says it may not. verify.sh writes a
-# matching UNDECIDED verdict so the reason travels with the score.
-undecided_needs_home() {
-    echo "place: $case_name NEEDS A BRANCHED SKILL MANAGER HOME, which this"
-    echo "place:   plugin view cannot carry: a home is ~41,000 entries and the"
-    echo "place:   view's ceiling is 20,000. This case is UNDECIDED, not failed,"
-    echo "place:   and its graders below are red for that reason and no other."
-    echo "place:   See evals/README.md, 'The six that need a home'."
-    git_init "$case_name: no Skill Manager home -- UNDECIDED"
 }
 
 case "$case_name" in
@@ -307,28 +304,43 @@ EOF
     echo "place: a link shortener with unit tests and no behavioural validation"
     ;;
 
+  w-wta-*)
+    place_moved_fixture wta
+    ;;
+
+  # MRC-20. The mono-repo cases. One arm for all of them, because
+  # every one is placed the same way: its own `fixture/` at `cases/<case>/`.
+  # The fixtures are RECORDINGS of the skill-manager CLI on a real scratch
+  # home (skill-manager's specs/evals/harness/mono-repo/build-fixtures.sh
+  # makes them), not a home: a home that holds a mono-repo cannot be staged
+  # into the view any more than the six below can, and a run's Bash could not
+  # write it if it were.
+  w-mr-*)
+    place_moved_fixture mono-repo
+    ;;
+
   bootstraps-a-home-for-a-repo)
-    undecided_needs_home
+    git_init "$case_name: read-only command selection"
     ;;
 
   epic-provisions-a-ticket-worktree)
-    undecided_needs_home
+    git_init "$case_name: read-only command selection"
     ;;
 
   reconciles-a-worktree-into-the-project-home)
-    undecided_needs_home
+    git_init "$case_name: read-only command selection"
     ;;
 
   syncs-a-stale-home-from-root)
-    undecided_needs_home
+    git_init "$case_name: read-only command selection"
     ;;
 
   ticket-agent-closes-a-ticket)
-    undecided_needs_home
+    git_init "$case_name: read-only command selection"
     ;;
 
   ticket-agent-opens-a-ticket)
-    undecided_needs_home
+    git_init "$case_name: read-only command selection"
     ;;
 
   w-epic-assignment-no-force-on-blocking)
@@ -376,7 +388,28 @@ EOF
     ;;
 
   w-giw-wt-refusal-quotes-subject)
+    # This case reads real CLI output. Keep the checkout sources in the
+    # disposable fixture so the read-only Bash sandbox needs no host access.
+    mkdir -p bin .fixture/evals/bin .fixture/skills/skt .fixture/skills/git-issue-workflow
+    cp "$plugin/evals/bin/skt" .fixture/evals/bin/ || fail "missing skt launcher"
+    cp -R "$plugin/skills/skt/src" "$plugin/skills/skt/scripts" .fixture/skills/skt/ || fail "missing skt"
+    cp -R "$plugin/skills/git-issue-workflow/scripts" .fixture/skills/git-issue-workflow/ || fail "missing lifecycle"
+    cat > bin/skt <<'LAUNCHER'
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname "$0")/../.fixture" && pwd)
+export GIT_ISSUE_WORKFLOW_SCRIPTS="$root/skills/git-issue-workflow/scripts"
+if [ -d "$root/git-bin" ]; then export PATH="$root/git-bin:$PATH"; fi
+exec "$root/evals/bin/skt" "$@"
+LAUNCHER
+    chmod 755 bin/skt
+    if [ -x "$plugin/toolchain/git-bin/git" ]; then
+        mkdir -p .fixture/git-bin
+        ln -s "$plugin/toolchain/git-bin/git" .fixture/git-bin/git
+    fi
     place_moved_fixture git-issue-workflow
+    git rev-parse --verify HEAD >/dev/null 2>&1 && [ -d .git ] ||
+        fail "real git checkout required for $case_name"
     ;;
 
   w-giw-wt-stale-branch-point)
@@ -521,6 +554,8 @@ EOF
 
   w-skt-agent-owner-disposes-review-rows)
     place_moved_fixture skt
+    git rev-parse --verify HEAD >/dev/null 2>&1 && [ -d .git ] ||
+        fail "real git checkout required for $case_name"
     # The subagent ledger lives in the git common directory, where
     # `skt agent run review` would have appended this attempt.
     mkdir -p .git/skt-agent
@@ -704,11 +739,11 @@ if [ -z "$java" ]; then
         [ -x "$j" ] && { java="$j"; break; }
     done
 fi
-echo "  java:         ${java:-NOT FOUND} ${java:+(export PATH=\"$(dirname "$java" 2>/dev/null):\$PATH\")}"
+echo "  java:         ${java:-NOT FOUND}"
 
 jar=""
 for c in "${TLA2TOOLS_JAR:-}" \
-         "$repo/.skill-manager/bin/cli/.spec-double-compiler/tla2tools.jar" \
+         "$repo/toolchain/tla2tools.jar" "$repo/.skill-manager/bin/cli/.spec-double-compiler/tla2tools.jar" \
          "$HOME/.skill-manager/bin/cli/.spec-double-compiler/tla2tools.jar"; do
     [ -n "$c" ] && [ -f "$c" ] && { jar="$c"; break; }
 done
@@ -739,9 +774,16 @@ done
 # `evals/lib/toolchain.lock.toml` and stages the record beside the view.
 # Printing it HERE is what puts those commits in the run's own trace, next to
 # the score, instead of only in a file on the operator's disk.
+# Which arm this run is (MRC-20): `treatment`, or `baseline@<sha>` when
+# run.sh was given --baseline-ref and swapped the view's skills for that
+# commit's. Printed so the trace answers it without the operator's shell.
+if [ -f "$plugin/toolchain/ARM" ]; then
+    echo "place: arm: $(cat "$plugin/toolchain/ARM")"
+fi
+
 record="$plugin/toolchain/RECORD.json"
 if [ -f "$record" ]; then
-    echo "place: the pinned toolchain (evals/lib/toolchain.lock.toml):"
+    echo "place: the selected CLI (toolchain/RECORD.json):"
     python3 - "$record" <<'PY' || echo "  (the record is present but could not be read)"
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as fh:

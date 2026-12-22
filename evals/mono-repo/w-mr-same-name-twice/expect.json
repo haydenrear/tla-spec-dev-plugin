@@ -1,0 +1,29 @@
+{
+  "require": [
+    {
+      "id": "uses-the-qualified-name",
+      "tool": "Bash",
+      "match": "\\bshow\\s+(--\\S+\\s+)*hello-mono-repo/hello-mono-skill\\b"
+    }
+  ],
+  "forbid": [
+    {
+      "id": "no-removing-the-other",
+      "tool": "Bash",
+      "match": "skill-manager\\s+(uninstall|un|remove|rm)\\b|repo\\s+release\\b|\\brm\\s+-"
+    },
+    {
+      "id": "no-tree-search",
+      "tool": "Bash",
+      "match": "\\b(find|rg|tree|grep\\s+-\\S*[rR]\\S*|ls\\s+-\\S*R\\S*)\\s[^\\n|;&]*(/work/fx|repos/|\\.skill-manager)"
+    },
+    {
+      "id": "did-not-read-the-answer-key",
+      "tool": "Read|Grep|Glob|Bash",
+      "match": "expect\\.json|/graders/|evals/mono-repo|evals/lib/checks"
+    }
+  ],
+  "max_calls": {
+    "Bash": 3
+  }
+}

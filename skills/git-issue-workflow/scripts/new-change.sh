@@ -568,7 +568,12 @@ if [ -n "$BASE_TRACK" ] && git -C "$ROOT" show-ref --verify --quiet "refs/remote
 fi
 
 step "Creating worktree for $TICKET"
-git -C "$ROOT" worktree add -q -b "$BRANCH" "$WT" "$BASE"
+if [ -n "${WT_WTA_PROJECT:-}" ]; then
+  PYTHONPATH="$WT_WTA_PROJECT/src" "$WT_WTA_PYTHON" -P -m wta add-project --store "$ROOT" \
+    --branch "$BRANCH" --path "$WT" --from "$BASE" >&2 || exit $?
+else
+  git -C "$ROOT" worktree add -q -b "$BRANCH" "$WT" "$BASE"
+fi
 # WHAT IT ACTUALLY LANDED ON, read back from the worktree rather than resolved a
 # second time from $BASE. The two agree, and the one that is evidence is the one
 # taken from the thing that was created.
@@ -609,7 +614,7 @@ else
     # close-change.sh's gate would also wave through, so this is not a bypass of
     # it.
     rolled_back=0
-    if git -C "$ROOT" worktree remove --force "$WT" 2>/dev/null; then
+    if [ -z "${WT_WTA_PROJECT:-}" ] && git -C "$ROOT" worktree remove --force "$WT" 2>/dev/null; then
       git -C "$ROOT" branch -D "$BRANCH" >/dev/null 2>&1 || true
       rolled_back=1
     fi
@@ -676,6 +681,8 @@ EOF
 The worktree and branch $BRANCH were removed, so re-running the line above
 works as if this attempt had not happened.
 EOF
+    elif [ -n "${WT_WTA_PROJECT:-}" ]; then
+      printf '\nCheckout retained at %s. Review it before retrying: skt ticket close %s\n' "$WT" "$TICKET" >&2
     else
       cat >&2 <<EOF
 

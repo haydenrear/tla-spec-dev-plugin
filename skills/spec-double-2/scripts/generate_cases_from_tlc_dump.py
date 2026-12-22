@@ -38,7 +38,10 @@ except ImportError:  # pragma: no cover - direct script execution
 
 
 NODE_RE = re.compile(r'^\s*(-?\d+) \[label="(.*)"(?:,style = filled)?\];?$')
-EDGE_RE = re.compile(r'^\s*(-?\d+) -> (-?\d+) \[label="([^"]+)"')
+# tla2tools 1.8 prints concrete arguments in the DOT label. Metadata and
+# last-action markers use the operator name. Consume escaped quotes in
+# the arguments without truncating the label at the first string.
+EDGE_RE = re.compile(r'^\s*(-?\d+) -> (-?\d+) \[label="((?:[^"\\]|\\.)+)"')
 TRACE_SCHEMA_VERSION = "tla-testgraph.trace.v1"
 VIEW_OUTPUT_DIRS = {"internal": "spec-unit", "external": "testgraph"}
 VIEW_GENERATES = {"internal": "spec_unit", "external": "testgraph"}
@@ -166,6 +169,9 @@ def load_dot(path: Path) -> tuple[dict[str, dict[str, Any]], list[Edge]]:
         edge_match = EDGE_RE.match(line)
         if edge_match:
             source, target, action = edge_match.groups()
+            call = re.fullmatch(r"([A-Za-z_][A-Za-z_0-9!]*)\(.*\)", action)
+            if call:
+                action = call[1]
             edges.append(Edge(source=source, target=target, action=action))
     return states, edges
 

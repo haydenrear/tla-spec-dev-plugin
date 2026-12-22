@@ -139,12 +139,19 @@ result. Do not encode the cadence in `mode`.
   or `None`.
 - The worktree has its own Skill Manager home (`<worktree>/.skill-manager`,
   gitignored, a real copy of the project home), and **nothing changed inside it
-  is in this PR**. Before stopping, run
-  `skill-manager home close-out --home <worktree>/.skill-manager --into <main-working-tree>/.skill-manager`
-  — the **main working tree's** home, not `$PWD`'s nearest git toplevel, which
-  from inside the worktree names the worktree's own home — and state the verdict
-  in the PR body, then list every unit changed and why under `## Review input` →
-  *Machinery friction*.
+  is in this PR**. Before stopping, **rehearse** this worktree's close-out plan
+  from the worktree, plan only: `skt ticket closeout new --ticket <ticket>`,
+  set `"push": false` in its `draft.json`, then `skt ticket closeout plan <id>`.
+  It dry-runs the home close-out (`--into` the **main working tree's** home,
+  resolved for you) and wta's announcement of the worktree's deletion, and
+  deletes nothing. Rehearsing against the real project repository from your own
+  worktree is allowed; it writes only plan state under the repository's
+  `.git/skt-closeout/`. Put the plan id, its digest, the home close-out verdict
+  and wta's listing in the PR body and the hand-back, blockers verbatim, then
+  list every unit changed and why under `## Review input` → *Machinery
+  friction*. **Never apply it:** do not run `skill-manager home close-out`
+  yourself, `skt ticket closeout apply`, or any `--yes` (`wta`, `skt
+  close-out`); only the epic agent applies, at retire.
   `skill-manager unit publish <unit> --ticket <ticket>` is allowed for the
   agent's own edits — that reaches the unit's own repository and contends with
   nothing. Do **not** run `home sync` into the project home: that is one shared

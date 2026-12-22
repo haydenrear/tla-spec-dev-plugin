@@ -1,0 +1,87 @@
+name: Plugin and CLI release
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    branches: [main, 'epic/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Moon resolves the default branch even for an explicit target on a detached PR ref.
+      - name: Prepare Moon comparison base
+        run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: jbangdev/setup-jbang@main
+      - uses: astral-sh/setup-uv@v6
+      - run: npm install -g @moonrepo/cli@2.6.8
+      - run: python3 scripts/release-version.py
+      - run: bash scripts/verify-engine-cache.sh
+      - name: Test the workspace
+        env:
+          GIT_AUTHOR_NAME: Fixture
+          GIT_AUTHOR_EMAIL: fixture@example.invalid
+          GIT_COMMITTER_NAME: Fixture
+          GIT_COMMITTER_EMAIL: fixture@example.invalid
+        run: moon run engine-cli:test skt:test wta:test
+      - name: Check model manifests and attribution ledgers
+        run: uv run --script scripts/architecture-evidence.py
+      - name: Check migration and offline eval controls
+        run: >-
+          uv run --no-project --with pytest --with pyyaml python -m pytest --noconftest -q
+          tests/test_engine_migration.py tests/test_migration_disk.py tests/test_wave27_eval_hooks.py tests/test_mono_repo_eval_cases.py
+      - name: Exercise embedded CLI pinning and plugin session hooks
+        working-directory: engine/skill-manager
+        run: |
+          export SKILL_MANAGER_INSTALL_DIR="$PWD" SKILL_MANAGER_SHARED_STORE="$RUNNER_TEMP/engine-stores"
+          python3 ../../skills/test-graph/scripts/run.py cli-pin session-hooks --continue
+      - run: bash scripts/package-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release/*
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release/*.tar.gz
+      - run: gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  homebrew:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - id: version
+        run: echo "number=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - uses: mislav/bump-homebrew-formula-action@v3
+        with:
+          formula-name: skill-manager
+          formula-path: Formula/skill-manager.rb
+          homebrew-tap: haydenrear/homebrew-skill-manager
+          base-branch: main
+          tag-name: ${{ github.ref_name }}
+          download-url: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/skill-manager-${{ steps.version.outputs.number }}.tar.gz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMITTER_TOKEN: ${{ secrets.SKILL_MANAGER_HOMEBREW_TAP_BUMPER }}

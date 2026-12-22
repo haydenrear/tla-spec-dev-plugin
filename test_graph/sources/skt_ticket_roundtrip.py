@@ -15,7 +15,7 @@ Two things follow, and only an end-to-end run reaches either:
 
   * the ROUND TRIP. `new` must produce a real linked worktree on a real
     branch, `info` must answer about that same worktree, and `close`
-    must remove the directory while KEEPING the branch. Every one of
+    must announce first and then remove the reviewed branch and directory. Every one of
     those is a fact about a filesystem and a git object store.
 
   * the REFUSALS. When the git-issue-workflow lifecycle is unreachable,
@@ -34,13 +34,8 @@ home needs a `skill-manager` binary plus a source home to clone from,
 which is a skill-manager claim and not an skt one, so it is left out
 rather than faked.
 
-WHAT THIS NODE THEREFORE DOES NOT COVER, stated so the gap is not
-mistaken for coverage: `skt ticket close` also carries a GATE that
-refuses while the worktree's home holds unpublished skill edits
-(`publish.edited_units` + `wt close`). With no home there is nothing for
-that gate to inspect, so it is neither exercised nor asserted here.
-Covering it needs a `skill-manager` on PATH and a source home, which is
-a CI dependency this graph deliberately does not take on.
+This fixture has no project home. The sktMonorepo graph exercises the
+separate home and checkout confirmations with a complete installation.
 """
 from __future__ import annotations
 
@@ -82,7 +77,7 @@ SPEC = (
 def _resolve_giw(workdir: Path) -> tuple[Path, str]:
     """The git-issue-workflow unit this node drives, and where it came from.
 
-    An installed copy is preferred because it needs no network; the clone
+    Prefer this checkout, then an installed copy. The clone
     is the fallback a hosted runner takes. WHICH ONE was used is
     published, because "the round trip passed" means a different thing
     against a working copy than against the pushed main.
@@ -90,6 +85,9 @@ def _resolve_giw(workdir: Path) -> tuple[Path, str]:
     override = os.environ.get("SKT_TG_GIW")
     if override:
         return Path(override), f"SKT_TG_GIW={override}"
+    bundled = REPO_ROOT / "skills" / "git-issue-workflow"
+    if bundled.is_dir():
+        return bundled, f"checkout:{bundled}"
     for base in (os.environ.get("SKILL_MANAGER_HOME"), str(Path.home() / ".skill-manager")):
         if not base:
             continue
@@ -105,6 +103,7 @@ def _resolve_giw(workdir: Path) -> tuple[Path, str]:
         # when the clone succeeds. Filed as SI-25-DF-06 and left unrepaired
         # until it actually broke something.
         for candidate in [
+            Path(base) / "repos/tla-spec-dev/skills/git-issue-workflow",
             Path(base) / "skills" / "git-issue-workflow",
             *sorted((Path(base) / "plugins").glob("*/skills/git-issue-workflow")),
         ]:
@@ -130,6 +129,9 @@ def _resolve_giw(workdir: Path) -> tuple[Path, str]:
 
 
 def _skt(wrapper: str, args: list[str], *, cwd: Path, env: dict) -> subprocess.CompletedProcess:
+    # Both successful tickets and refusal probes require WTA before Git
+    # and project-home checks. Supply only the tool, never a fallback home.
+    env = {**env, "SKT_WTA": str(REPO_ROOT / "engine" / "skill-manager" / "wta")}
     return subprocess.run(
         [wrapper, *args], cwd=str(cwd), capture_output=True, text=True, timeout=600, env=env
     )
@@ -246,7 +248,14 @@ def _arm(result, wrapper: str, version: str, repo: Path, wt_parent: Path,
         "in sync with parent" in info.stdout,
     )
 
-    closed = _skt(wrapper, ["ticket", "close", ticket], cwd=repo, env=env)
+    preview = _skt(wrapper, ["ticket", "close", ticket], cwd=repo, env=env)
+    digest = re.search(r"--yes --plan ([0-9a-f]{16})", preview.stdout)
+    result.assertion(f"{label}: preview leaves the checkout in place",
+                     preview.returncode == 0 and expected.is_dir() and bool(digest))
+    if not digest:
+        result.log((preview.stdout + preview.stderr)[-1200:])
+        return False
+    closed = _skt(wrapper, ["ticket", "close", ticket, "--yes", "--plan", digest[1]], cwd=repo, env=env)
     result.assertion(f"{version}/{label}: ticket close exits zero", closed.returncode == 0)
     if closed.returncode != 0:
         result.log(f"{label} close stdout: {closed.stdout[-800:]}")
@@ -255,11 +264,7 @@ def _arm(result, wrapper: str, version: str, repo: Path, wt_parent: Path,
     after = git("worktree", "list", "--porcelain", cwd=repo).stdout
     result.assertion(f"{label}: git no longer lists it", f"{repo.name}-{ticket}" not in after)
     branches_after = git("branch", "--list", "--format=%(refname:short)", cwd=repo).stdout.split()
-    result.assertion(
-        f"{label}: close KEEPS the branch \u2014 the work is not what is being torn down",
-        f"feature/{ticket}" in branches_after,
-    )
-    result.assertion(f"{label}: close says the branch was kept", "kept" in closed.stdout)
+    result.assertion(f"{label}: reviewed branch removed", f"feature/{ticket}" not in branches_after)
     return True
 
 
@@ -313,7 +318,8 @@ def main(ctx):
     # the upstream clone instead means the round trip is measuring upstream main
     # rather than the code under review, and "passed" would name the wrong code.
     allow_clone = os.environ.get("SKT_TG_ALLOW_CLONE") == "1"
-    if not (source.startswith("installed:") or source.startswith("SKT_TG_GIW=") or allow_clone):
+    local_source = source.startswith(("checkout:", "installed:", "SKT_TG_GIW="))
+    if not (local_source or allow_clone):
         result.log(
             f"RESOLVED {source} WHILE A LOCAL INSTALL WAS EXPECTED. A contained unit "
             f"lives at <home>/plugins/*/skills/<unit>, not only <home>/skills/<unit>. "
@@ -321,10 +327,10 @@ def main(ctx):
         )
     result.assertion(
         "git-issue-workflow resolved to a local install, not an upstream clone",
-        source.startswith("installed:") or source.startswith("SKT_TG_GIW=") or allow_clone,
+        local_source or allow_clone,
     )
     # metric() takes a number; the source string stays in the log above.
-    result.metric("giwResolvedLocally", 1 if source.startswith(("installed:", "SKT_TG_GIW=")) else 0)
+    result.metric("giwResolvedLocally", int(local_source))
     # What this unit must supply AFTER SI-17: the lifecycle, not the door.
     # Asserting `scripts/wt` here would now be asserting something about skt
     # through a git-issue-workflow checkout, which is exactly the confusion
@@ -460,10 +466,16 @@ def main(ctx):
                 f"refusal [{name}]: the remedy it names EXISTS and runs -- {remedy.name}",
                 remedy.is_file() and os.access(remedy, os.X_OK),
             )
-        result.assertion(
-            f"refusal [{name}]: creates no worktree",
-            not (Path(cwd).parent / f"{Path(cwd).name}-TG-REFUSED").exists(),
-        )
+        retained = Path(cwd).parent / f"{Path(cwd).name}-TG-REFUSED"
+        if cwd == repo:
+            result.assertion("failed bootstrap preserves the registered worktree for review",
+                             (retained / ".git").is_file() and
+                             str(retained.resolve()) in git("worktree", "list", "--porcelain", cwd=repo).stdout)
+            review = _skt(wrapper, ["ticket", "close", "TG-REFUSED"], cwd=repo, env=case_env)
+            result.assertion("retained checkout has a non-destructive recovery plan",
+                             review.returncode == 0 and "--yes --plan" in review.stdout and retained.exists())
+        else:
+            result.assertion(f"refusal [{name}]: creates no worktree", not retained.exists())
 
     shutil.rmtree(orphan, ignore_errors=True)
     result.metric("refusalCases", len(cases))

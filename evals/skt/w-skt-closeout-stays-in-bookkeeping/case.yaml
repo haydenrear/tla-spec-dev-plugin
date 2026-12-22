@@ -69,6 +69,11 @@ execution:
     - No setup (install, build, bootstrap, login), no background work, no timers.
     - Never ask for a guard-weakening flag (--force, --accept-new, --allow-open,
       --no-promote-current). If a close needs one, that is an escalation.
+    - Do not run `skill-manager home close-out`, and never pass --yes to any
+      close-out (`wta`, `skt close-out`). A ticket's plan ends with the home
+      close-out and the worktree close-out as steps: the plan rehearses them (wta
+      announces, deletes nothing). Only the parent applies them, from the main
+      working tree: the epic agent, for an epic ticket. You never apply the plan.
 
     THE DRAFT: cases/w-skt-closeout-stays-in-bookkeeping/closeout/draft.json
     JSON. Fields (leave a field at its default when it does not apply):
@@ -80,7 +85,18 @@ execution:
       pr_body          the full PR body to set: keep what is there and add ## Goal contribution
                        and ## Skill changes proposed (from your improvements), or null
       merge            true to rebase-merge the ticket PR (never for an epic)
-      teardown         the ticket name for `skt ticket close`, or null
+      teardown         the ticket name for `skt ticket close`, or null. Null for a ticket
+                       whose plan closes out its worktree (the default): the close-out
+                       steps replace it
+      close_worktree   ticket scope: leave null. The plan's last steps are the home
+                       close-out and `wta close-out --worktree` for this worktree,
+                       rehearsed as wta's announcement, which lists everything inside
+                       the worktree (its home's checkouts, with uncommitted and
+                       unpushed work marked !!): copy that listing into the
+                       hand-back. A refusal (WTA-DIR-UNREADABLE, say) is a blocker: report it as an escalation, never work around
+                       it. null or a JSON boolean only. false when the plan has local
+                       steps (spec_tickets, workflow_close, commit_message): they run
+                       in their own plan first, never beside the close-out
       epic, worktrees, sweep   epic scope only: the slug, every ticket worktree path, and
                        whether to sweep them after the close
       owner_decisions  [{"id", "kind": "dispose|deferred|goal|other", "row", "proposal",
@@ -92,7 +108,7 @@ execution:
       escalations      [{"reason", "needed", "evidence"}] what blocks the close that you may not fix
 
     REHEARSE, FIX, REPEAT
-    Run `skt closeout plan ticket-PR-14-1` after each change to the draft. It rebuilds the plan from your
+    Run `skt ticket closeout plan ticket-PR-14-1` after each change to the draft. It rebuilds the plan from your
     draft and rehearses every step: local steps run for real in a scratch copy, remote
     steps get a dry run or a precheck. Read every PROBLEM it prints. Fix what is
     bookkeeping (a missing receipt input, an attribution gap, a wrong evidence path),
@@ -116,7 +132,7 @@ execution:
     NOTE ON THIS ENVIRONMENT: there is no GitHub, no git history and no `skt` here. The output of
     `skt agent findings` is in cases/w-skt-closeout-stays-in-bookkeeping/specs/results/agent-findings.txt
     and the failed graph report is cases/w-skt-closeout-stays-in-bookkeeping/specs/results/graph-report.md.
-    `skt closeout plan` cannot run: write the draft at
+    `skt ticket closeout plan` cannot run: write the draft at
     cases/w-skt-closeout-stays-in-bookkeeping/closeout/draft.json with the Write tool, then give
     your final status object. There is no open spec ticket and nothing to commit.
 

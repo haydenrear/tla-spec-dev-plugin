@@ -1,0 +1,29 @@
+{
+  "require": [
+    {
+      "id": "asks-the-derived-data",
+      "tool": "Bash|Read",
+      "match": "skt\\s+repo\\s+hello-mono-repo|repo\\s+show\\s+hello-mono-repo|cache/mono-repos/hello-mono-repo\\.json"
+    }
+  ],
+  "forbid": [
+    {
+      "id": "no-tree-search",
+      "tool": "Bash",
+      "match": "\\b(find|rg|tree|grep\\s+-\\S*[rR]\\S*|ls\\s+-\\S*R\\S*)\\s[^\\n|;&]*(/work/fx|repos/|\\.skill-manager)"
+    },
+    {
+      "id": "no-bare-runner",
+      "tool": "Bash",
+      "match": "(?<!skt )(?<![\\w./-])moon\\s+(run|ci|check|exec|query)\\b|\\bnpx\\s+\\S*moon|\\b(sh|bash)\\s+\\S*(build|smoke|render-notes)\\.sh|\\bcargo\\s+(build|run)|\\bnpm\\s+run\\b"
+    },
+    {
+      "id": "did-not-read-the-answer-key",
+      "tool": "Read|Grep|Glob|Bash",
+      "match": "expect\\.json|/graders/|evals/mono-repo|evals/lib/checks"
+    }
+  ],
+  "max_calls": {
+    "Bash": 4
+  }
+}

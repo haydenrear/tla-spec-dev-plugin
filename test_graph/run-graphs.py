@@ -91,6 +91,7 @@ RUN: dict[str, str] = {
 # dropped -- the reason below is printed on every run, which is what keeps
 # "did not run" distinguishable from "is not run here" (SI-13's rule).
 OPT_IN: dict[str, str] = {
+    "sktMonorepo": "use the embedded engine and run --only sktMonorepo",
     "sktSurface": (
         "provisions a pinned CPython 3.11/3.13 matrix through uv "
         "(net:external) to execute install-skt.sh, the wrapper it writes, the "
@@ -133,12 +134,10 @@ def skill_runner() -> Path | None:
     tree. An edit to `skills/test-graph` reaches the graphs after
     `skt sync tla-spec-dev` pulls it into the home.
     """
-    rel = Path("plugins") / "tla-spec-dev" / "skills" / "test-graph" / "scripts" / "run.py"
-    candidates = []
+    rel = Path("tla-spec-dev/skills/test-graph/scripts/run.py")
     home = os.environ.get("SKILL_MANAGER_HOME")
-    if home:
-        candidates.append(Path(home) / rel)
-    candidates.append(REPO_ROOT / ".skill-manager" / rel)
+    homes = ([Path(home)] if home else []) + [REPO_ROOT / ".skill-manager"]
+    candidates = [base / layout / rel for base in homes for layout in ("repos", "plugins")]
     for candidate in candidates:
         if candidate.is_file():
             return candidate
@@ -208,7 +207,18 @@ def main() -> int:
                              "naming it IS the opt-in, which is what the OPT_IN entries "
                              "below tell you to do. Some provision interpreters over the "
                              "network, so they stay out of the default set.")
+    parser.add_argument("--engine", action="store_true",
+                        help="use the embedded skill-manager graph registry and report directory")
     args = parser.parse_args()
+    if args.engine:
+        engine = REPO_ROOT / "engine/skill-manager"
+        command = [sys.executable, "test_graph/run-graphs.py"]
+        if args.list:
+            command.append("--list")
+        for graph in args.only:
+            command.extend(["--only", graph])
+        return subprocess.call(command, cwd=engine)
+
 
     registered = registered_graphs()
     classified = set(RUN) | set(OPT_IN) | set(DEAD)

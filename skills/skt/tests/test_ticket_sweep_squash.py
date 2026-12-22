@@ -79,8 +79,22 @@ def step_for(result, path: Path):
     return next(s for s in result.steps if s.path.resolve() == path.resolve())
 
 
-def sweep_yes(repo: dict, **kwargs):
-    return sweep_mod.sweep(start=repo["root"], yes=True, **kwargs)
+def review_landings(repo: dict, **kwargs):
+    """A test operator confirms only the ticket whose landing was verified."""
+    def sweep(**options):
+        return sweep_mod.sweep(start=repo["root"], **kwargs, **options)
+    preview = sweep()
+    for step in preview.steps:
+        if step.action != "planned" or step.reasons or not step.ticket or not step.ticket.startswith("201-"):
+            continue
+        result = sweep(yes=True, digest=step.digest)
+        if step_for(result, step.path).action == "home_removed":
+            assert step.path.is_dir()
+            reviewed = step_for(sweep(), step.path)
+            assert reviewed.digest and reviewed.digest != step.digest
+            result = sweep(yes=True, digest=reviewed.digest)
+        return result
+    return preview
 
 
 # ------------------------------------------------------------ squash landings
@@ -89,7 +103,7 @@ def sweep_yes(repo: dict, **kwargs):
 def test_a_squashed_ticket_is_removed_and_says_how_it_landed(tmp_path):
     repo = planned_repo(tmp_path)
     path = ticket(repo, "201-alpha")
-    result = sweep_yes(repo, epic="demo")
+    result = review_landings(repo, epic="demo")
     step = step_for(result, path)
     assert step.action == "removed", step.reasons
     assert not path.exists()
@@ -121,7 +135,7 @@ def test_a_ticket_squashed_while_another_landed_nearby_is_still_found(tmp_path):
     git("push", "-q", "-u", "origin", "feature/201-alpha", cwd=path)
     commit(repo["epic_wt"], "c.txt", "someone else\n")
     squash_into_epic(repo, "201-alpha")
-    result = sweep_yes(repo, epic="demo")
+    result = review_landings(repo, epic="demo")
     assert step_for(result, path).action == "removed"
 
 
@@ -131,7 +145,7 @@ def test_a_squashed_ticket_whose_remote_branch_was_deleted_is_removed(tmp_path):
     path = ticket(repo, "201-alpha")
     git("push", "-q", "origin", "--delete", "feature/201-alpha", cwd=path)
     git("fetch", "-q", "--prune", "origin", cwd=repo["root"])
-    result = sweep_yes(repo, epic="demo")
+    result = review_landings(repo, epic="demo")
     step = step_for(result, path)
     assert step.action == "removed", step.reasons
 
@@ -141,7 +155,7 @@ def test_a_squashed_ticket_whose_remote_branch_was_deleted_is_removed(tmp_path):
 
 def assert_blocked(result, path: Path, needle: str = "not contained") -> None:
     step = step_for(result, path)
-    assert step.action == "skipped", (step.action, step.reasons)
+    assert step.action == "planned", (step.action, step.reasons)
     assert any(needle in reason for reason in step.reasons), step.reasons
     assert path.exists()
 
@@ -151,16 +165,16 @@ def test_a_commit_added_after_the_squash_stays_blocked(tmp_path):
     path = ticket(repo, "201-alpha")
     commit(path, "extra.txt", "not landed\n", "after the squash")
     git("push", "-q", "origin", "feature/201-alpha", cwd=path)  # pushed, so only landing decides
-    assert_blocked(sweep_yes(repo, epic="demo"), path)
+    assert_blocked(review_landings(repo, epic="demo"), path)
 
 
 def test_an_unpushed_commit_added_after_the_squash_stays_blocked(tmp_path):
     repo = planned_repo(tmp_path)
     path = ticket(repo, "201-alpha")
     commit(path, "extra.txt", "not landed\n", "after the squash")
-    result = sweep_yes(repo, epic="demo")
+    result = review_landings(repo, epic="demo")
     step = step_for(result, path)
-    assert step.action == "skipped"
+    assert step.action == "planned"
     assert any("not pushed" in r for r in step.reasons), step.reasons
     assert any("not contained" in r for r in step.reasons), step.reasons
     assert path.exists()
@@ -172,7 +186,7 @@ def test_an_edit_to_an_already_squashed_file_stays_blocked(tmp_path):
     path = ticket(repo, "201-alpha")
     commit(path, "201-alpha.txt", "work\nand more\n", "after the squash")
     git("push", "-q", "origin", "feature/201-alpha", cwd=path)
-    assert_blocked(sweep_yes(repo, epic="demo"), path)
+    assert_blocked(review_landings(repo, epic="demo"), path)
 
 
 def test_different_content_under_the_same_branch_name_stays_blocked(tmp_path):
@@ -181,7 +195,7 @@ def test_different_content_under_the_same_branch_name_stays_blocked(tmp_path):
     # The epic took something else for the same path, under a matching message.
     commit(repo["epic_wt"], "201-alpha.txt", "somebody else's content\n", "feature/201-alpha (#1)")
     git("push", "-q", "origin", "epic/demo", cwd=repo["epic_wt"])
-    assert_blocked(sweep_yes(repo, epic="demo"), path)
+    assert_blocked(review_landings(repo, epic="demo"), path)
 
 
 def test_a_whitespace_only_difference_is_different_content(tmp_path):
@@ -192,7 +206,7 @@ def test_a_whitespace_only_difference_is_different_content(tmp_path):
     # Moved on afterwards, so the path differs and only the fingerprint could admit it.
     commit(repo["epic_wt"], "201-alpha.txt", "if x:\ny()\nz()\n", "later")
     git("push", "-q", "origin", "epic/demo", cwd=repo["epic_wt"])
-    assert_blocked(sweep_yes(repo, epic="demo"), path)
+    assert_blocked(review_landings(repo, epic="demo"), path)
 
 
 def test_a_binary_change_with_different_bytes_stays_blocked(tmp_path):
@@ -207,7 +221,7 @@ def test_a_binary_change_with_different_bytes_stays_blocked(tmp_path):
     git("commit", "-q", "-m", "binary", cwd=repo["epic_wt"])
     commit(repo["epic_wt"], "other.txt", "moved on\n", "later")
     git("push", "-q", "origin", "epic/demo", cwd=repo["epic_wt"])
-    assert_blocked(sweep_yes(repo, epic="demo"), path)
+    assert_blocked(review_landings(repo, epic="demo"), path)
 
 
 def test_a_net_empty_branch_is_no_evidence_of_landing(tmp_path):
@@ -217,7 +231,7 @@ def test_a_net_empty_branch_is_no_evidence_of_landing(tmp_path):
     git("rm", "-q", "a.txt", cwd=path)
     git("commit", "-q", "-m", "undo", cwd=path)
     git("push", "-q", "-u", "origin", "feature/201-alpha", cwd=path)
-    assert_blocked(sweep_yes(repo, epic="demo"), path)
+    assert_blocked(review_landings(repo, epic="demo"), path)
 
 
 def test_a_squash_only_on_an_unpushed_local_epic_keeps_the_pushed_gate(tmp_path):
@@ -227,14 +241,14 @@ def test_a_squash_only_on_an_unpushed_local_epic_keeps_the_pushed_gate(tmp_path)
     # Never pushed; landed only on a local epic commit no remote has.
     git("merge", "-q", "--squash", "feature/201-alpha", cwd=repo["epic_wt"])
     git("commit", "-q", "-m", "local squash", cwd=repo["epic_wt"])
-    result = sweep_yes(repo, epic="demo")
+    result = review_landings(repo, epic="demo")
     assert_blocked(result, path, "not pushed")
 
 
 def test_an_unmerged_ticket_stays_blocked(tmp_path):
     repo = planned_repo(tmp_path)
     path = ticket(repo, "201-alpha", squash=False)
-    assert_blocked(sweep_yes(repo, epic="demo"), path)
+    assert_blocked(review_landings(repo, epic="demo"), path)
 
 
 # ----------------------------------------------- plan removed, epic deleted
@@ -250,7 +264,7 @@ def test_plan_removed_from_the_tip_still_declares_squashed_tickets(tmp_path):
     declared = sweep_mod.epic_declared_tickets(repo["root"], "epic/demo")
     assert declared is not None and declared.historical
     assert declared.declares("201-alpha")
-    assert step_for(sweep_yes(repo, epic="demo"), path).action == "removed"
+    assert step_for(review_landings(repo, epic="demo"), path).action == "removed"
 
 
 def test_a_historical_plan_does_not_admit_undeclared_worktrees(tmp_path):
@@ -259,7 +273,7 @@ def test_a_historical_plan_does_not_admit_undeclared_worktrees(tmp_path):
     git("rm", "-q", PLAN, cwd=repo["epic_wt"])
     git("commit", "-q", "-m", "finalize", cwd=repo["epic_wt"])
     git("push", "-q", "origin", "epic/demo", cwd=repo["epic_wt"])
-    assert step_for(sweep_yes(repo, epic="demo"), other).action == "excluded"
+    assert step_for(review_landings(repo, epic="demo"), other).action == "excluded"
     assert other.exists()
 
 
@@ -286,7 +300,7 @@ def test_a_deleted_epic_branch_names_the_route_that_works(tmp_path):
     assert path.exists()
 
     # …and the route it names does retire the landed ticket.
-    result = sweep_yes(repo, target="origin/main")
+    result = review_landings(repo, target="origin/main")
     assert step_for(result, path).action == "removed"
 
 
@@ -297,7 +311,7 @@ def test_target_route_keeps_an_unlanded_ticket_when_the_epic_is_gone(tmp_path):
     root = repo["root"]
     git("merge", "-q", "--no-ff", "-m", "merge epic", "epic/demo", cwd=root)
     git("push", "-q", "origin", "main", cwd=root)
-    result = sweep_yes(repo, target="origin/main")
+    result = review_landings(repo, target="origin/main")
     assert step_for(result, landed).action == "removed"
     assert_blocked(result, unlanded)
 

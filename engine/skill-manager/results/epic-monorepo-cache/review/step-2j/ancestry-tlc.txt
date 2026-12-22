@@ -1,0 +1,4 @@
+AS DECLARED      SharedHomeAncestry.cfg declared=pass got=pass distinct_states=212 seconds=1
+AS DECLARED      SharedHomeAncestry_regression_cycle.cfg declared=regression-fails:Acyclic got=violation (Acyclic) distinct_states=92 seconds=1
+AS DECLARED      SharedHomeAncestry_regression_leaf.cfg declared=regression-fails:ParentPresent got=violation (ParentPresent) distinct_states=24 seconds=1
+configurations run: 3

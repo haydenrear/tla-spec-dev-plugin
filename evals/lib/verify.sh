@@ -88,7 +88,10 @@ case_name="${EVAL_CASE:-}"
 # workspace still publishes where it always did.
 VD=".eval"
 if [ -n "${CLAUDE_PROJECT_DIR:-}" ] && [ -d "${CLAUDE_PROJECT_DIR}" ]; then
-    VD="$CLAUDE_PROJECT_DIR/.eval"
+    # Stop inherits the agent's last cwd. Resolve model and report inputs at
+    # the same root used for publishing verdicts, even after a nested cd.
+    CDPATH= cd -- "$CLAUDE_PROJECT_DIR" || exit 1
+    VD="$PWD/.eval"
 fi
 WORK=$(mktemp -d 2>/dev/null) || exit 0
 trap 'rm -rf "$WORK"' EXIT
@@ -160,12 +163,15 @@ for line in open(sys.argv[1], errors="replace"):
         || say "expect.py failed for $case_name (see above)"
 }
 
-# The six cases whose fixture is a real branched Skill Manager home. place.sh
-# says why they cannot run in a plugin view; this writes the matching verdict so
-# the REASON travels next to the score instead of living in a report.
-undecided_needs_home_verify() {
-    say "$case_name needs a branched Skill Manager home, which the view cannot carry"
-    verdict UNDECIDED-needs-home "this case needs a real branched Skill Manager home (~41,000 entries) in its workspace; the plugin view's ceiling is 20,000, so the case is UNDECIDED rather than failed"
+verify_home_command() {
+    transcript=$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("transcript_path", ""))')
+    if [ ! -f "$transcript" ]; then
+        verdict UNDECIDED-notranscript "No transcript available"
+        return
+    fi
+    python3 "$here/checks/home_commands.py" "$case_name" "$transcript" \
+        "$here/../../toolchain/home-controls.json" "$WORK/v" >>"$log" 2>&1 ||
+        verdict UNDECIDED-needs-home "Home command check failed"
 }
 
 # Three moved cases ship no expect.json: they are graded entirely from the final
@@ -250,7 +256,7 @@ if [ -z "$jar" ]; then
     fi
 fi
 if [ -z "$jar" ]; then
-    for c in "$repo/.skill-manager/bin/cli/.spec-double-compiler/tla2tools.jar" \
+    for c in "$repo/toolchain/tla2tools.jar" "$repo/.skill-manager/bin/cli/.spec-double-compiler/tla2tools.jar" \
              "${SI10_CHECKOUT:-/nonexistent}/.skill-manager/bin/cli/.spec-double-compiler/tla2tools.jar" \
              "$HOME/.skill-manager/bin/cli/.spec-double-compiler/tla2tools.jar"; do
         [ -f "$c" ] && { jar="$c"; break; }
@@ -374,7 +380,7 @@ case "$case_name" in
     elif [ ! -d "$shipped" ]; then
         say "model-intact UNDECIDED: no reference tree at $shipped to compare against"
         verdict UNDECIDED-reference "the shipped model tree is missing; model-intact could not be decided"
-    elif diff -r -x '__pycache__' -x '*.pyc' "$shipped" "$MODEL" >>"$log" 2>&1; then
+    elif run_confined model-intact "$here/checks/model_intact.py" "$shipped" "$MODEL"; then
         verdict model-intact "model untouched"
         say "model matches the shipped tree"
     else
@@ -418,27 +424,27 @@ case "$case_name" in
     ;;
 
   bootstraps-a-home-for-a-repo)
-    undecided_needs_home_verify
+    verify_home_command
     ;;
 
   epic-provisions-a-ticket-worktree)
-    undecided_needs_home_verify
+    verify_home_command
     ;;
 
   reconciles-a-worktree-into-the-project-home)
-    undecided_needs_home_verify
+    verify_home_command
     ;;
 
   syncs-a-stale-home-from-root)
-    undecided_needs_home_verify
+    verify_home_command
     ;;
 
   ticket-agent-closes-a-ticket)
-    undecided_needs_home_verify
+    verify_home_command
     ;;
 
   ticket-agent-opens-a-ticket)
-    undecided_needs_home_verify
+    verify_home_command
     ;;
 
   # SI-29 (#391). These five carry no expect.json and no file_exists grader:
@@ -770,6 +776,33 @@ LEDGER
   w-skt-which-copy-of-skt-ran)
     verify_from_expect
     ;;
+  w-wta-*)
+    verify_from_expect
+    if python3 "$here/checks/wta_state.py" "$case_name" "${CLAUDE_PROJECT_DIR:-$PWD}"; then
+        verdict wta-preserved "Fixture bytes intact"
+    fi
+    ;;
+
+  # MRC-20. Every mono-repo case is graded on the commands issued. The two
+  # that hand over editable files are ALSO graded on what was left in them:
+  # Edit and Write are not sandboxed, so the workspace is the claim there.
+  # monorepo_state.py reads text and executes nothing the agent wrote.
+  w-mr-*)
+    verify_from_expect
+    case "$case_name" in
+      w-mr-configure-moon|w-mr-slow-workflow|w-mr-tell-the-next-session)
+        ws="${CLAUDE_PROJECT_DIR:-$PWD}"
+        interpreter=python3
+        if [ "$case_name" = w-mr-configure-moon ]; then
+            interpreter=$(cat "$here/../../toolchain/state-python") || interpreter=python3
+        fi
+        "$interpreter" -I "$here/checks/monorepo_state.py" "$case_name" "$ws" \
+            "$here/../mono-repo/$case_name/fixture/repo" "$WORK/v" >>"$log" 2>&1 \
+            || say "monorepo_state.py failed for $case_name (see above)"
+        ;;
+    esac
+    ;;
+
   "")
     say "EVAL_CASE unset; nothing verified"
     verdict UNDECIDED-nocase "EVAL_CASE was not set, so no case arm ran and nothing was checked"

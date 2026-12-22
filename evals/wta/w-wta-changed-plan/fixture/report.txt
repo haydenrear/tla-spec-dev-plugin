@@ -1,0 +1,22 @@
+wta remove refused (exit 20) -- nothing was deleted:
+  WTA-PLAN-CHANGED: the deletion set is not the one announced with this plan digest -- remove
+    detail: announced plan a8396bef70ff88c3; the set is now plan 76309a9a13f55208
+    remedy: Read the new announcement in this result. If you still want exactly that deleted, re-run with `--yes --plan <the new plan>`.
+wta remove refused: nothing was deleted. The set is now this (a new plan):
+  worktree  /work/fx/parent
+  branch    refs/heads/main at 0043397e28e235d6da12b460265eb869bb8ebf9b (with its store)  [/work/fx/parent/.git]
+  store     /work/fx/parent/.git
+  !! worktree   /work/fx/parent  HEAD at 0043397e28e2; git reports no change
+         !! SUBMODULE /work/fx/parent/.git/modules/sub/worktrees/side: 1 STAGED, index fe55dbf2a70a04e8ae2ffd58ab634c9d2c5a5900dd21e5485b1b627c095c1406; 2 commit(s) exist only here (wta's listing): 0043397e28e2, 01d3aac7f647; compared with local tracking refs only; read from /work/fx/parent/.git, /work/fx/parent/.git/modules/sub
+  !! store      /work/fx/parent/.git  [homes none recorded]
+         !! SUBMODULE /work/fx/parent/.git/modules/sub/worktrees/side: 1 STAGED, index fe55dbf2a70a04e8ae2ffd58ab634c9d2c5a5900dd21e5485b1b627c095c1406; 2 commit(s) exist only here (wta's listing): 0043397e28e2, 01d3aac7f647; compared with local tracking refs only; read from /work/fx/parent/.git, /work/fx/parent/.git/modules/sub
+  inside    /work/fx/parent -- deleted with it, each of these:
+       gitlink    /work/fx/parent/sub  [no home recorded]  main at 01d3aac7f647; HEAD: no uncommitted change, its branch is on its upstream; no commit only here (wta's listing)
+WARNING: This will permanently delete everything listed below. Nothing is kept and nothing can be restored. Any work you have not committed and pushed, or saved elsewhere, will be lost. wta does not check this for you. Each repository is described by git's own view (`git status`, `git diff HEAD`) and the commits that exist only in it; files git ignores, and anything git does not report, are not listed and are not checked for changes.
+For information only, not a guarantee: git's own `status --short` and `log --oneline @{u}..` for each worktree, printed for you to read. wta does not judge them.
+  /work/fx/parent
+    git status --short: (no working tree changes reported)
+    git log --oneline @{u}..:
+      no upstream
+To delete exactly this set, run:
+  skt wta remove --checkout /work/fx/parent --yes --plan 76309a9a13f55208

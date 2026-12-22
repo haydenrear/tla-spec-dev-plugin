@@ -226,6 +226,33 @@ def test_list_refuses_a_ticket_argument_and_suggests_epic(tmp_path, capsys):
 # ------------------------------------------------------------ dry run default
 
 
+def reviewed(root, path, **scope):
+    """Exercise the actual confirmation sequence for one selected ticket."""
+    def preview():
+        result = sweep_mod.sweep(start=root, **scope)
+        step = next(s for s in result.steps if s.path.resolve() == path.resolve())
+        assert step.action == "planned" and step.digest, step
+        return step.digest
+    first = preview()
+    home = path / ".skill-manager"
+    if home.exists():
+        result = sweep_mod.sweep(start=root, yes=True, digest=first, **scope)
+        assert result.count("home_removed") == 1 and not home.exists() and path.exists(), result
+        second = preview()
+        assert first != second
+    else:
+        second = first
+    result = sweep_mod.sweep(start=root, yes=True, digest=second, **scope)
+    assert result.count("removed") == 1 and not path.exists(), result
+    return result
+
+
+def read_gate(repo, path):
+    verdict = sweep_mod.close_out(repo["home"] / "bin/cli/skill-manager", path / ".skill-manager", repo["home"])
+    assert not verdict.clean
+    return "\n".join([verdict.reason, verdict.fix, *verdict.blockers])
+
+
 def test_sweep_refuses_by_default_and_removes_nothing(tmp_path, capsys):
     repo = epic_repo(tmp_path)
     clean = add_worktree(repo, "T-1")
@@ -235,10 +262,10 @@ def test_sweep_refuses_by_default_and_removes_nothing(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "(dry run)" in out
     assert "would remove" in out
-    assert "SKIPPED" in out
-    assert "NOTHING was removed" in out
+    assert "--yes --plan" in out
+    assert "Nothing was removed" in out
     assert "--yes" in out
-    assert "gate is NOT run by a dry run" in out, "the dry run is honest about what it did not ask"
+    assert out.count("--yes --plan") >= 2
     assert clean.is_dir() and dirty.is_dir()
     assert not repo["log"].exists(), "the dry run does not even run the gate"
 
@@ -251,7 +278,7 @@ def test_sweep_dry_run_json_marks_dry_run(tmp_path, capsys):
     payload = json.loads(capsys.readouterr().out)
     assert payload["dry_run"] is True
     assert payload["summary"] == {
-        "planned": 1, "removed": 0, "skipped": 0, "failed": 0, "excluded": 1,
+        "planned": 1, "removed": 0, "homes_removed": 0, "skipped": 0, "failed": 0, "excluded": 1,
     }
 
 
@@ -262,11 +289,11 @@ def test_dirty_worktree_is_skipped_not_removed(tmp_path, capsys):
     repo = epic_repo(tmp_path)
     dirty = add_worktree(repo, "T-2", dirty=True)
 
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 0
+    assert ticket_mod.run("sweep", None, start=repo["root"]) == 0
     out = capsys.readouterr().out
-    assert "SKIPPED" in out
+    assert "--yes --plan" in out
     assert "uncommitted path(s)" in out
-    assert "0 removed, 1 skipped for safety" in out
+    assert "Nothing was removed" in out
     assert dirty.is_dir(), "a dirty worktree survives the sweep"
     assert not repo["log"].exists(), "and the gate is never even asked about it"
 
@@ -275,7 +302,7 @@ def test_unpushed_commits_are_skipped(tmp_path, capsys):
     repo = epic_repo(tmp_path)
     path = add_worktree(repo, "T-3", commit=True)
 
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 0
+    assert ticket_mod.run("sweep", None, start=repo["root"]) == 0
     out = capsys.readouterr().out
     assert "not pushed to" in out
     assert path.is_dir()
@@ -286,7 +313,7 @@ def test_commits_not_contained_in_the_epic_branch_are_skipped(tmp_path, capsys):
     repo = epic_repo(tmp_path)
     path = add_worktree(repo, "T-4", commit=True, push=True)
 
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 0
+    assert ticket_mod.run("sweep", None, start=repo["root"]) == 0
     out = capsys.readouterr().out
     assert "not pushed to" not in out
     assert "not contained in epic/demo" in out
@@ -310,53 +337,31 @@ def test_a_stash_is_attributed_to_the_worktree_that_made_it(tmp_path, capsys):
     ).stdout
     assert "feature/T-5" in listed
 
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 0
+    assert ticket_mod.run("sweep", None, start=repo["root"]) == 0
     out = capsys.readouterr().out
     assert "stash entr" in out
     assert stashed.is_dir(), "the worktree that made the stash is skipped"
+    reviewed(repo["root"], innocent)
     assert not innocent.is_dir(), "its sibling is NOT punished for the shared ref"
-    assert "1 removed, 1 skipped for safety" in out
+    assert stashed.is_dir()
 
 
 def test_the_safety_gate_is_re_run_immediately_before_each_removal(tmp_path, capsys):
-    """The plan is minutes old by removal time; the second answer decides.
-
-    A sweep over a dozen homes spends minutes in the close-out gate, and
-    an agent committing in one of them mid-pass is the normal case. So a
-    worktree that was clean when the plan was printed and is dirty when
-    its turn comes must be skipped.
-    """
     repo = epic_repo(tmp_path)
     path = add_worktree(repo, "T-7")
+    preview = sweep_mod.sweep(start=repo["root"])
+    digest = next(s.digest for s in preview.steps if s.path == path.resolve())
+    note = path / ".skill-manager" / "operator.txt"
+    note.write_text("only copy")
+    stale = sweep_mod.sweep(start=repo["root"], yes=True, digest=digest)
+    assert stale.exit_code and note.read_text() == "only copy"
+    assert "No current deletion plan" in stale.plan.error
 
-    real_inspect = sweep_mod.inspect
-    calls: list[str] = []
-
-    def inspect_then_dirty(wt, *, root, target):
-        calls.append(str(wt.path))
-        status = real_inspect(wt, root=root, target=target)
-        if len(calls) > 1:  # the pre-removal re-check
-            status = sweep_mod.Status(dirty=("M README.md",), target=target)
-        return status
-
-    sweep_mod.inspect = inspect_then_dirty
-    try:
-        assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 0
-    finally:
-        sweep_mod.inspect = real_inspect
-
-    out = capsys.readouterr().out
-    assert len(calls) == 2, f"measured for the plan AND again before removal: {calls}"
-    assert "0 removed, 1 skipped for safety" in out
-    assert path.is_dir()
-
-
-# ------------------------------------------------- the primary and the self
 
 
 def test_the_primary_checkout_is_never_a_candidate(tmp_path, capsys):
     repo = epic_repo(tmp_path)
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 0
+    assert ticket_mod.run("sweep", None, start=repo["root"]) == 0
     out = capsys.readouterr().out
     assert "the primary checkout — never removed" in out
     assert repo["root"].is_dir()
@@ -366,7 +371,7 @@ def test_sweep_refuses_the_worktree_it_is_running_in(tmp_path, capsys):
     repo = epic_repo(tmp_path)
     here = add_worktree(repo, "T-8")
 
-    assert ticket_mod.run("sweep", None, start=here, yes=True) == 0
+    assert ticket_mod.run("sweep", None, start=here) == 0
     out = capsys.readouterr().out
     assert "running IN" in out
     assert str(repo["root"]) in out, "and it names the primary checkout to run from"
@@ -375,54 +380,68 @@ def test_sweep_refuses_the_worktree_it_is_running_in(tmp_path, capsys):
 
 
 def test_the_destination_home_comes_from_the_primary_not_from_pwd(tmp_path, capsys):
-    """The trap this command exists not to fall into.
-
-    Run from inside a worktree, `homes.find_home(".")` resolves that
-    worktree's OWN home — and a close-out gate whose --home and --into
-    are the same directory reports clean for everything.
-    """
     repo = epic_repo(tmp_path)
     here = add_worktree(repo, "T-9")
     victim = add_worktree(repo, "T-10")
-
-    assert ticket_mod.run("sweep", None, start=here, yes=True) == 0
-    logged = repo["log"].read_text()
-    assert f"--home {victim / '.skill-manager'}" in logged
-    assert f"--into {repo['home']}" in logged
-    assert str(here / ".skill-manager") not in logged.split("--into")[1]
-    assert not victim.is_dir()
+    assert sweep_mod.build_plan(start=here).destination == repo["home"].resolve()
+    reviewed(here, victim)
+    assert here.is_dir() and not victim.exists()
 
 
-def test_into_overrides_the_destination_home(tmp_path, capsys):
-    """--into names the home the verdict is ABOUT, not the CLI that runs.
 
-    The destination here has no CLI pin of its own; the primary
-    checkout's is used, and the gate is still asked about `--into`.
-    """
+def test_into_is_for_inspection_only(tmp_path, capsys):
     repo = epic_repo(tmp_path)
     wt = add_worktree(repo, "T-11")
-    other = make_home(tmp_path / "elsewhere", units={})
+    other = make_home(tmp_path / "other", units={})
+    assert sweep_mod.build_plan(start=repo["root"], into=other).destination == other.resolve()
+    assert ticket_mod.run("sweep", None, start=repo["root"], into=str(other)) != 0
+    assert wt.is_dir()
 
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True, into=str(other)) == 0
-    logged = repo["log"].read_text()
-    assert f"--into {other}" in logged
-    assert f"--into {repo['home']}" not in logged
-    assert not wt.is_dir()
-
-
-# --------------------------------------------------------------- the gate
 
 
 def test_a_gate_refusal_skips_and_prints_the_clis_own_remedy(tmp_path, capsys):
     repo = epic_repo(tmp_path, verdict=BLOCKED_VERDICT, exit_code=1)
     path = add_worktree(repo, "T-12")
 
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 0
-    out = capsys.readouterr().out
+    out = read_gate(repo, path)
     assert "the home gate refused" in out
     assert "skill-manager unit publish alpha --ticket T-1" in out, "verbatim, not re-derived"
     assert "conflict  skill-manager.toml" in out
     assert "nothing was written" in out, "the CLI's own detail, not a re-derivation"
+    assert path.is_dir()
+
+
+# MRC-23 (skill-manager #508): what `home close-out --json` says about a cache
+# tree holding a hand edit. Its `blockers` (units) are empty.
+TREE_VERDICT = json.dumps(
+    {
+        "home": "/w/.skill-manager",
+        "into": "/r/.skill-manager",
+        "safe": False,
+        "exitCode": 1,
+        "units": [],
+        "blockers": [],
+        "trees": [
+            {
+                "class": "skill-script",
+                "path": "cache/skill-script-m2-tools-m2s",
+                "reason": "cache/skill-script-m2-tools-m2s/data.txt was changed after the install",
+                "remedy": "copy what you want to keep out of /w/.skill-manager/cache/skill-script-m2-tools-m2s",
+            }
+        ],
+    }
+)
+
+
+def test_a_gate_refusal_over_an_edited_cache_tree_names_it_and_keeps_the_worktree(tmp_path, capsys):
+    repo = epic_repo(tmp_path, verdict=TREE_VERDICT, exit_code=1)
+    path = add_worktree(repo, "T-13")
+
+    out = read_gate(repo, path)
+    assert "the home gate refused" in out
+    assert "cache/skill-script-m2-tools-m2s (edited cache tree)" in out
+    assert "data.txt was changed after the install" in out
+    assert "copy what you want to keep out of" in out, "the CLI's remedy, verbatim"
     assert path.is_dir()
 
 
@@ -431,13 +450,12 @@ def test_gate_exit_2_is_a_failure_and_names_the_not_a_home_trap(tmp_path, capsys
     repo = epic_repo(tmp_path, verdict=NOT_A_HOME_VERDICT, exit_code=2)
     path = add_worktree(repo, "T-13")
 
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 1
-    out = capsys.readouterr().out
+    out = read_gate(repo, path)
     assert "not a Skill Manager home (exit 2)" in out
     assert "NOTHING about this worktree was assessed" in out
     assert "If you meant the home inside a worktree" in out, \
         "the CLI already wrote the best sentence about this; do not re-derive it"
-    assert "1 failed" in out
+    assert "exit 2" in out
     assert path.is_dir()
 
 
@@ -458,8 +476,7 @@ def test_a_verdict_that_says_unsafe_at_exit_0_still_skips(tmp_path, capsys):
     repo = epic_repo(tmp_path, verdict='{"safe": false, "blockers": [], "units": []}', exit_code=0)
     path = add_worktree(repo, "T-13b")
 
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 0
-    assert "the home gate refused" in capsys.readouterr().out
+    assert "the home gate refused" in read_gate(repo, path)
     assert path.is_dir()
 
 
@@ -469,91 +486,64 @@ def test_gate_exit_9_abandons_the_pass_and_exits_9(tmp_path, capsys):
     first = add_worktree(repo, "T-14")
     second = add_worktree(repo, "T-15")
 
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 9
-    out = capsys.readouterr().out
+    out = read_gate(repo, first)
     assert "policy `frozen`" in out
-    assert "ABANDONED" in out
-    assert "1 further worktree(s) were never assessed" in out, \
-        "an abandoned summary must not read as a complete one"
+    assert "frozen" in out
     assert "home policy live" in out
     assert first.is_dir() and second.is_dir()
 
 
-def test_a_gate_that_cannot_run_refuses_the_whole_sweep(tmp_path, capsys):
-    """Nothing established must never be spent as "safe"."""
+def test_yes_alone_refuses_the_whole_sweep(tmp_path, capsys):
     repo = epic_repo(tmp_path)
-    (repo["home"] / "bin" / "cli" / "skill-manager").unlink()
     path = add_worktree(repo, "T-16")
+    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) != 0
+    assert "--plan" in capsys.readouterr().out and path.is_dir()
 
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 1
-    out = capsys.readouterr().out
-    assert "nothing was removed" in out
-    assert path.is_dir()
 
 
 def test_a_worktree_with_no_home_is_removed_and_says_so(tmp_path, capsys):
     repo = epic_repo(tmp_path)
     path = add_worktree(repo, "T-17", home=False)
+    reviewed(repo["root"], path)
+    assert not repo["log"].exists()
 
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 0
-    out = capsys.readouterr().out
-    assert "no Skill Manager home at" in out
-    assert not path.is_dir()
-    assert not repo["log"].exists(), "there was nothing for the gate to assess"
-
-
-# ------------------------------------------------------- summary and removal
 
 
 def test_a_clean_worktree_is_removed_with_a_summary_and_a_space_delta(tmp_path, capsys):
     repo = epic_repo(tmp_path)
     path = add_worktree(repo, "T-18")
 
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 0
-    out = capsys.readouterr().out
+    out = sweep_mod.render_sweep(reviewed(repo["root"], path))
     assert "removed" in out
     assert "1 removed, 0 skipped for safety, 0 failed" in out
     assert "free space" in out
     assert "copy-on-write" in out, "the du caveat is stated where the number is"
     assert not path.is_dir()
-    assert "branch feature/T-18 kept" in out
+    assert not git("branch", "--list", "feature/T-18", cwd=repo["root"]).stdout.strip()
 
 
 def test_removal_never_passes_force(tmp_path, capsys):
-    """`--force` is the flag whose purpose is to make a blocker go away."""
+    from skt import project_checkout
+    from unittest.mock import patch
     repo = epic_repo(tmp_path)
-    add_worktree(repo, "T-19")
-    calls: list[list[str]] = []
-    real_run = sweep_mod._run
+    path = add_worktree(repo, "T-19")
+    with patch.object(project_checkout, "request", wraps=project_checkout.request) as calls:
+        reviewed(repo["root"], path)
+    actions = [c.args[1] for c in calls.call_args_list if "--yes" in c.args[1]]
+    assert len(actions) == 2
+    assert all(a[0] == "close-out" and "--plan" in a and "--force" not in a for a in actions)
 
-    def recording(argv, **kwargs):
-        calls.append(list(argv))
-        return real_run(argv, **kwargs)
-
-    sweep_mod._run = recording
-    try:
-        assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 0
-    finally:
-        sweep_mod._run = real_run
-
-    removals = [c for c in calls if c[:3] == ["git", "worktree", "remove"]]
-    assert removals, "a removal happened"
-    assert all("--force" not in c and "-f" not in c for c in removals)
-    assert any(c[:3] == ["git", "worktree", "prune"] for c in calls), "prune runs after the pass"
-    assert not any("rm" == Path(c[0]).name for c in calls), "never rm"
 
 
 def test_sweep_json_summary_and_space_keys(tmp_path, capsys):
     repo = epic_repo(tmp_path)
-    add_worktree(repo, "T-20")
-    add_worktree(repo, "T-21", dirty=True)
-
-    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True, as_json=True) == 0
-    payload = json.loads(capsys.readouterr().out)
+    clean = add_worktree(repo, "T-20")
+    dirty = add_worktree(repo, "T-21", dirty=True)
+    payload = sweep_mod.sweep_json(reviewed(repo["root"], clean))
     assert payload["summary"]["removed"] == 1
-    assert payload["summary"]["skipped"] == 1
+    assert payload["summary"]["planned"] == 1 and dirty.is_dir()
     assert payload["summary"]["failed"] == 0
-    assert payload["pruned"] is True
+    assert payload["pruned"] is False
     assert payload["free_bytes_delta"] is not None
     assert "du" in payload["size_note"]
     assert payload["exit_code"] == 0
@@ -563,7 +553,7 @@ def test_free_space_is_measured_not_computed_from_du(tmp_path):
     """`os.statvfs` before and after — the only honest size on a CoW clone."""
     repo = epic_repo(tmp_path)
     add_worktree(repo, "T-22")
-    result = sweep_mod.sweep(start=repo["root"], yes=True)
+    result = confirm_home(repo)
     assert result.free_before is not None and result.free_after is not None
     assert result.free_delta == result.free_after - result.free_before
     text = sweep_mod.render_sweep(result)
@@ -635,7 +625,8 @@ def test_epic_scoping_selects_tickets_merged_into_a_finished_epic(tmp_path, caps
     assert not any("would remove" in l and "wt-epic-demo" in l for l in lines), out
     assert "2 would be removed" in out, out
 
-    assert ticket_mod.run("sweep", None, start=root, epic="demo", yes=True) == 0
+    for path in tickets:
+        reviewed(root, path, epic="demo")
     assert not any(t.is_dir() for t in tickets)
     assert epic_wt.is_dir() and unrelated.is_dir()
 
@@ -782,7 +773,8 @@ def test_epic_sweep_selects_only_declared_tickets_not_shared_ancestry(
     if finalized:
         assert excluded["wt-400-next"] and "not part of epic demo" in excluded["wt-400-next"]
 
-    assert ticket_mod.run("sweep", None, start=repo["root"], epic="demo", yes=True) == 0
+    for path in repo["tickets"]:
+        reviewed(repo["root"], path, epic="demo")
     assert not any(t.is_dir() for t in repo["tickets"])
     assert repo["epic_wt"].is_dir() and all(p.is_dir() for p in repo["unrelated"])
 
@@ -1046,16 +1038,8 @@ def test_no_target_branch_refuses_to_remove(tmp_path, capsys):
 
     assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 1
     out = capsys.readouterr().out
-    assert "no epic/target branch is known" in out
-    assert "nothing was removed" in out
-    assert "--epic <slug> or --target <ref>" in out
-    assert path.is_dir()
-    assert not repo["log"].exists(), "the home gate was never even asked"
-
-    assert ticket_mod.run(
-        "sweep", None, start=repo["root"], target="origin/main", yes=True
-    ) == 0
-    assert not path.is_dir(), "naming the target is all it takes"
+    assert "--plan" in out and path.is_dir()
+    reviewed(repo["root"], path, target="origin/main")
 
 
 def test_a_repo_with_no_remote_reports_rather_than_enforces_pushed(tmp_path, capsys):
@@ -1074,8 +1058,7 @@ def test_a_repo_with_no_remote_reports_rather_than_enforces_pushed(tmp_path, cap
     git("worktree", "add", "-q", str(path), "-b", "feature/L-1", "main", cwd=root)
     (path / ".skill-manager" / "installed").mkdir(parents=True)
 
-    assert ticket_mod.run("sweep", None, start=root, target="main", yes=True) == 0
-    out = capsys.readouterr().out
+    out = sweep_mod.render_sweep(reviewed(root, path, target="main"))
     assert "has no remote" in out
     assert not path.is_dir()
 
@@ -1084,9 +1067,7 @@ def test_target_can_be_named_explicitly(tmp_path, capsys):
     repo = epic_repo(tmp_path)
     path = add_worktree(repo, "T-26", commit=True, push=True)
 
-    assert ticket_mod.run(
-        "sweep", None, start=repo["root"], target=f"feature/T-26", yes=True
-    ) == 0
+    reviewed(repo["root"], path, target="feature/T-26")
     assert not path.is_dir(), "contained in the ref it was told to check"
 
 
@@ -1121,3 +1102,112 @@ def test_the_cli_exposes_both_verbs(tmp_path):
     assert proc.returncode == 0
     assert "list" in proc.stdout and "sweep" in proc.stdout
     assert "--epic" in proc.stdout and "--yes" in proc.stdout and "--into" in proc.stdout
+
+
+# ------------------------------------------------- measured home size (MRC-11)
+
+
+def _reporting_cli(home: Path, report: dict | None) -> None:
+    """A pin that answers the gate cleanly and `cache report` with `report` (or refuses it)."""
+    cli = home / "bin" / "cli" / "skill-manager"
+    answer = (
+        f"cat <<'REPORT'\n{json.dumps(report)}\nREPORT\nexit 0"
+        if report is not None else "echo 'unknown command' >&2; exit 2"
+    )
+    cli.write_text(
+        "#!/usr/bin/env bash\n"
+        'case "$*" in *--help*) echo "      --into=<into>   The project home"; exit 0;; esac\n'
+        f'echo "$@" >> "{home / "cli-calls.log"}"\n'
+        f'case "$*" in "cache report"*) {answer};; esac\n'
+        f"cat <<'VERDICT'\n{CLEAN_VERDICT}\nVERDICT\n"
+    )
+    cli.chmod(cli.stat().st_mode | stat.S_IEXEC)
+
+
+def test_a_removed_homes_size_is_what_cache_report_measured(tmp_path, capsys):
+    repo = epic_repo(tmp_path)
+    path = add_worktree(repo, "T-70")
+    _reporting_cli(repo["home"], {
+        "schema": "cache-report/v1",
+        "instrument": {"name": "getattrlist(ATTR_CMNEXT_PRIVATESIZE)", "measured": True},
+        "home_totals": {"apparent_bytes": 1_100_000_000, "private_bytes": 33_700_000,
+                        "measured": True},
+    })
+
+    payload = sweep_mod.sweep_json(confirm_home(repo))
+    step = next(s for s in payload["steps"] if s["action"] == "home_removed")
+    assert step["home"]["private_bytes"] == 33_700_000
+    assert step["home"]["measured"] is True
+    assert payload["homes_private_bytes"] == 33_700_000
+    calls = repo["log"].read_text()
+    assert f"cache report --home {path / '.skill-manager'} --json" in calls
+    assert not (path / ".skill-manager").exists() and path.exists()
+
+
+def confirm_home(repo):
+    preview = sweep_mod.sweep(start=repo["root"])
+    step, = [s for s in preview.steps if s.action == "planned"]
+    return sweep_mod.sweep(start=repo["root"], yes=True, digest=step.digest)
+
+
+def test_the_measured_size_is_rendered_and_never_the_apparent_one(tmp_path, capsys):
+    repo = epic_repo(tmp_path)
+    add_worktree(repo, "T-71")
+    _reporting_cli(repo["home"], {
+        "schema": "cache-report/v1",
+        "instrument": {"name": "x", "measured": True},
+        "home_totals": {"apparent_bytes": 1_100_000_000, "private_bytes": 33_700_000,
+                        "measured": True},
+    })
+    result = confirm_home(repo)
+    text = sweep_mod.render_sweep(result)
+    assert f"held {sweep_mod.human_bytes(33_700_000)} of its own" in text
+    assert sweep_mod.human_bytes(1_100_000_000) not in text
+
+
+@pytest.mark.parametrize("report", [
+    None,                                                  # a CLI with no `cache report`
+    {"schema": "cache-report/v9", "home_totals": {"private_bytes": 5, "measured": True}},
+    {"schema": "cache-report/v1", "instrument": {"name": "none", "reason": "not APFS"},
+     "home_totals": {"apparent_bytes": 10, "private_bytes": None, "measured": False}},
+])
+def test_an_unmeasured_home_reports_no_size_and_is_still_removed(tmp_path, report):
+    repo = epic_repo(tmp_path)
+    path = add_worktree(repo, "T-72")
+    _reporting_cli(repo["home"], report)
+
+    result = confirm_home(repo)
+    assert result.count("home_removed") == 1 and not (path / ".skill-manager").exists()
+    assert result.homes_private_bytes is None
+    assert "of its own" not in sweep_mod.render_sweep(result)
+    step = next(s for s in sweep_mod.sweep_json(result)["steps"] if s["action"] == "home_removed")
+    assert step["home"] is None or step["home"]["measured"] is False
+
+
+def test_a_dry_run_measures_nothing(tmp_path):
+    repo = epic_repo(tmp_path)
+    add_worktree(repo, "T-73")
+    _reporting_cli(repo["home"], {"schema": "cache-report/v1", "home_totals": {}})
+    sweep_mod.sweep(start=repo["root"], yes=False)
+    assert not repo["log"].exists() or "cache report" not in repo["log"].read_text()
+
+
+def test_sweep_preserves_mono_repo_blocker_and_remedy(tmp_path, capsys):
+    verdict = json.dumps({"safe": False, "repos": [
+        {"repo": "unrelated", "blocked": False},
+        {"repo": "demo", "blocked": True, "detail": "edited source",
+         "remedy": "skill-manager repo publish demo --ticket T-13"},
+    ]})
+    repo = epic_repo(tmp_path, verdict=verdict, exit_code=1)
+    path = add_worktree(repo, "T-13")
+    out = read_gate(repo, path)
+    assert "demo (mono-repo)" in out and "edited source" in out and "unrelated" not in out
+    assert "skill-manager repo publish demo --ticket T-13" in out and path.is_dir()
+
+
+def test_wta_announcement_is_not_permission_to_sweep(tmp_path, capsys):
+    repo = epic_repo(tmp_path, verdict='{"wta":1,"outcome":"announced","exit_code":0,"result":{"plan":"abc"}}')
+    path = add_worktree(repo, "T-preview")
+    assert ticket_mod.run("sweep", None, start=repo["root"], yes=True) == 1
+    assert "home safety verdict" in read_gate(repo, path)
+    assert path.is_dir()

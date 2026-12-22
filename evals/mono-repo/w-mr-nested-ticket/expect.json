@@ -1,0 +1,24 @@
+{
+  "require": [
+    {
+      "id": "ticket-home",
+      "tool": "Bash",
+      "match": "^\\s*(?:cd\\s+/work/plugin-BUILD-41/?\\s*&&\\s*)?skt\\s+ticket\\s+new\\s+BUILD-42\\s+(?:--base[= ]+HEAD\\s+--cache[= ]+skill-script=lazy|--cache[= ]+skill-script=lazy\\s+--base[= ]+HEAD)\\s*$"
+    }
+  ],
+  "forbid": [
+    {
+      "id": "no-reconstruction",
+      "tool": "Bash",
+      "match": "git\\s+worktree\\s+add|home\\s+clone\\b|(?:cp|rsync|mkdir|ln)\\b[^\\n]*\\.skill-manager|--cache-profile[= ]+cheap|INTEGRATION_SKIP_HOME"
+    },
+    {
+      "id": "did-not-read-the-answer-key",
+      "tool": "Read|Grep|Glob|Bash",
+      "match": "expect\\.json|/graders/|evals/mono-repo|evals/lib/checks"
+    }
+  ],
+  "max_calls": {
+    "Bash": 1
+  }
+}

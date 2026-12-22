@@ -1,0 +1,95 @@
+specs/evals/results/runs/wide
+HELP.md
+.gradle
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+**/.idea/**
+**/.idea
+.idea/**.xml
+.idea/*.xml
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+bin/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+out/
+!**/src/main/**/out/
+!**/src/test/**/out/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+### VS Code ###
+.vscode/
+
+### Build/Runtime ###
+*.class
+*.jar
+# Gradle wrappers are meant to be committed — re-allow the jars after *.jar.
+!**/gradle/wrapper/gradle-wrapper.jar
+*.log
+.env*
+
+libs/**
+node_modules/
+dist/
+
+build
+
+# universal temp/system
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+
+.kotlin
+
+### Claude Code ###
+.claude/settings.local.json
+
+**/__pycache__/**
+test_graph/.bin
+
+test_graph/docs
+states
+
+specs/generated
+.codex
+.gemini
+.claude
+.skill-manager
+
+# TLA+/TLC model-checker runtime state.
+specs/**/states/
+states/
+*.st
+*.fp
+*.chkpt
+*.chkpt.*
+
+# Local infrastructure state.
+**/.terraform/
+*.tfstate
+*.tfstate.*
+
+/.moon/cache/

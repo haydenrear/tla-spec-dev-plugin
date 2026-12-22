@@ -1,0 +1,3 @@
+$ skill-manager repo release hello-mono-repo --home /work/fx/acme-MRC-7/.skill-manager
+✗ mono-repo 'hello-mono-repo' cannot leave /work/fx/acme-MRC-7/.skill-manager: its checkout holds 1 path(s) git ignores that are not known generated output, so no commit or remote holds them (scratch/). Run: move them out of /work/fx/acme-MRC-7/.skill-manager/repos/hello-mono-repo (or delete them), or `skill-manager repo release hello-mono-repo --force --home /work/fx/acme-MRC-7/.skill-manager`, which deletes them. Nothing was changed.
+exit 1

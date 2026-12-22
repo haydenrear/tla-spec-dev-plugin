@@ -533,6 +533,23 @@ else
     # prose. Rendered once and reused, never rendered twice: the remedy string
     # belongs to HomeCloseOut and a second render is a second chance to differ
     # from it.
+    # Exit zero also describes a WTA preview. Only the legacy home verdict
+    # authorizes removal here. A protocol mismatch cannot be forced through.
+    if [ "$rc" = 0 ] && ! printf '%s' "$VERDICT" | "$PY" -c '
+import json, sys
+v = json.load(sys.stdin)
+ok = (isinstance(v, dict) and "wta" not in v and "outcome" not in v
+      and not v.get("error") and v.get("exitCode", 0) == 0
+      and any(k in v for k in ("safe", "clean", "blockers"))
+      and all(v.get(k, True) is True for k in ("safe", "clean"))
+      and v.get("blockers", []) == [] and v.get("trees", []) == []
+      and isinstance(v.get("repos", []), list)
+      and all(isinstance(r, dict) and r.get("blocked") is False for r in v.get("repos", [])))
+sys.exit(0 if ok else 1)
+'; then
+      contract_fail "$CLI home close-out --home $STORE --into $INTO" "Expected a home safety verdict despite exit 0."
+      exit 1
+    fi
     RENDERED="$(printf '%s' "$VERDICT" | "$PY" -c '
 import json, sys
 
@@ -552,12 +569,22 @@ for b in v.get("blockers", []):
     for c in b.get("conflicts", []):
         print("      conflict  %s" % c)
     print("      run: %s" % b["remedy"])
+for repo in v.get("repos", []):
+    if repo.get("blocked"):
+        print("")
+        print("  BLOCKED  %s (mono-repo) - %s" % (repo["repo"], repo.get("detail", "")))
+        if repo.get("remedy"):
+            print("      run: %s" % repo["remedy"])
+for t in v.get("trees", []):
+    print("")
+    print("  BLOCKED  %s (edited cache tree) - %s" % (t.get("path", "?"), t.get("reason", "")))
+    print("      run: %s" % t.get("remedy", ""))
 ')"
     printf '%s\n' "$RENDERED" >&2
 
     if [ "$rc" != 0 ]; then
       FIRST_REMEDY="$(printf '%s\n' "$RENDERED" | command sed -n 's/^      run: //p' | command sed -n 1p)"
-      REFUSE_FIX="${FIRST_REMEDY:-$0 $TARGET --force}"
+      REFUSE_FIX="${FIRST_REMEDY:-$CLI home close-out --home $STORE --into $INTO}"
       # Only reachable with --force; refuse() exits otherwise. Do NOT fall
       # through to the "clean" line below — saying "clean" one line after
       # "DISCARDED" is how a forced teardown gets remembered as a safe one.

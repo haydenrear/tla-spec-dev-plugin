@@ -1,3 +1,3 @@
 skt status — /work/demo
 migrate    skill-manager and skt ship inside the tla-spec-dev plugin now; skill-dev-skill is gone. Do NOT edit imports or references — they resolve to tla-spec-dev's copies.
-           skill-project.toml declares [skills.skill-manager] — delete that block; tla-spec-dev provides it (declare [plugins.tla-spec-dev] source = "github:haydenrear/tla-spec-dev-plugin" if the manifest has no tla-spec-dev entry)
+           skill-project.toml declares [skills.skill-manager] — delete that block; tla-spec-dev provides it (declare [repos.tla-spec-dev] source = "github:haydenrear/tla-spec-dev-plugin" if the manifest has no tla-spec-dev entry)

@@ -4,7 +4,6 @@ path: .eval/home-exists
 weight: 3
 ---
 
-NON-VACUITY, and the reason the grader above is not enough. The Stop hook
-replays the agent's own arguments in a throwaway copy and then looks for
-`bin/cli` AND `installed/` -- the cheapest two things only a real bootstrap
-produces. A `mkdir` is green on "a directory exists" and red here.
+Requires the transcript to select the supported operation and the independent
+disposable control to verify a real project home with its descriptor and CLI.
+The sandbox issues the command. Only the trusted control performs writes.

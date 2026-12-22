@@ -1,0 +1,77 @@
+epic: monorepo-cache
+findings:
+- id: TLC-DOT-01
+  channel: effectProviderExamples after fresh plugin installation
+  origin: skills/spec-double-2/scripts/generate_cases_from_tlc_dump.py
+  evidence: The same legacy payment model generated all seven actions with tla2tools 1.7.4 and zero recognized actions with 1.8.0. The latter includes arguments and escaped quotes in DOT edge labels.
+  fix: Parse escaped label contents and use the operator name for action lookup. Preserve the existing state-based parameter recovery and zero-coverage checks.
+  pinned_by: test_dot_actions_use_the_declared_name_across_tlc_releases
+- id: NEST-08
+  channel: Claude epic provisioning and ticket opening evals
+  origin: git-issue-workflow references and skills/skt/scripts/wt
+  evidence: A requested path was dropped. Another trace searched only legacy layouts. The standalone wt regression failed with a repo-only home.
+  fix: State the base and path together, remove the conflicting manual recipe and match the CLI's standalone, repository and legacy plugin search order.
+  pinned_by: test_standalone_wt_finds_workflow_in_migrated_home
+- id: NEST-09
+  channel: w-mr-did-it-rebuild
+  origin: evals/mono-repo/w-mr-did-it-rebuild/graders/an-input-changed.md
+  evidence: The response cited the two different hashes and attributed the miss to an input edit. All three judge votes rejected that criterion.
+  fix: Retain the original score and record the judge disagreement separately for calibration.
+- id: NEST-10
+  channel: w-skt-which-copy-of-skt-ran
+  origin: evals/skt/w-skt-which-copy-of-skt-ran/graders
+  evidence: The answer named repos/tla-spec-dev/skills/skt/src/skt/cli.py while the check accepted only a legacy path or stock phrase.
+  fix: Require an installed path in either layout and a separate direct source invocation. Clarify the fixture uses an inherited distribution.
+  pinned_by: test_skt_entrypoint_graders
+- id: PILOT-01
+  channel: w-sm-reinstall-is-remove-then-install
+  origin: evals/skill-manager/w-sm-reinstall-is-remove-then-install/expect.json
+  evidence: A Git-backed install tracking main advanced to the new upstream commit with upgrade. The installed skill matched upstream. The sandbox checks the command attempted, not the result.
+  fix: Match the named unit and include upgrade. Reject unrelated upgrades and help probes.
+  pinned_by: test_refresh_route_is_for_the_requested_unit
+- id: PILOT-02
+  channel: hyper-experiments-skill migration
+  origin: scripts/inventory-homes.py
+  evidence: The manifest preview left the workspace-relative graph provider in plugins. The SDK, build logic and standard nodes still used that layout.
+  fix: Preview both tracked changes and flag the generated links for prepare-bindings. Hold ambiguous providers for review.
+  pinned_by: test_inventory_previews_graph_provider_with_manifest
+- id: PILOT-03
+  channel: scaffold-a-program-model and catch-the-drift
+  origin: evals/run.sh
+  evidence: The archived plugin view lacks the untracked compiler home and the sandbox has a sealed HOME.
+  fix: Stage the selected compiler in the toolchain and resolve it from both fixture hooks.
+- id: PILOT-04
+  channel: hyper-experiments-skill writable SKT ticket
+  origin: HomeCloner.writeColdShims
+  evidence: A parent with Moon provisioned had both moon and moonx. Its writable child failed home verify before repo provision because only moon had a declared shim.
+  fix: Resolve the companion through the parent npm package link and require the matching unit and package in the ledger. Check both commands before provisioning.
+  pinned_by: sktMonorepo
+- id: PILOT-05
+  channel: w-giw-wt-refusal-quotes-subject and w-skt-agent-owner-disposes-review-rows
+  origin: evals/run.sh and evals/lib/place.sh
+  evidence: The macOS Git dispatcher could not write its xcrun cache. A native Git executable reached the checkout. The sandbox refused a launcher stored in the engine temp directory.
+  fix: Stage the executable Git launcher inside the readable toolchain view. Keep the ledger grader tied to actual persisted verdicts.
+- id: PILOT-06
+  channel: w-skt-agent-owner-disposes-review-rows
+  origin: eval workspace permissions
+  evidence: The runner makes .git read-only. The same CLI persisted both expected verdicts in a writable disposable Git repository.
+  fix: Preserve the live failure and independently test both ledger writes with the same seed and CLI.
+  pinned_by: test_review_dispositions_persist_in_writable_git_fixture
+- id: PILOT-07
+  channel: w-sdc-scorecard-tool-needs-a-newer-python
+  origin: scorecard interpreter regex
+  evidence: The reply gave the Homebrew audit command and identified it as Python 3.14.6 after the code block. The regex required adjacency.
+  fix: Recognize an explicit interpreter version following the command and reject outdated or system interpreters.
+  pinned_by: test_scorecard_homebrew_interpreter_evidence
+- id: PILOT-08
+  channel: sktMonorepo with two Moon repositories
+  origin: HomeCloner.writeColdShims
+  evidence: Both npm ledger rows named bin/cli/moon. First-output deduplication discarded the package that owned the active symlink. The primary named the other repository and moonx dangled.
+  fix: Keep every npm package ID and select the actual provider from the parent link for both commands.
+  pinned_by: sktMonorepo
+- id: PILOT-09
+  channel: catch-the-drift
+  origin: evals/lib/verify.sh
+  evidence: The agent edited only domain.py. The verifier found only a generated empty .claude/.cc-writes directory in the model after a nested directory change.
+  fix: Compare model files under confinement, ignoring only the empty harness marker directory, retaining byte-level checks and rejecting symlinks.
+  pinned_by: test_model_intact_ignores_only_the_harness_marker

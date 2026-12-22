@@ -1,0 +1,398 @@
+epic: monorepo-cache
+reviewed_commits:
+  skill-manager: [07085885]
+  tla-spec-dev-plugin: [9814fcba, d287364a, 78d7219a, 9f3f37d1, fc070071, bc9f28ca]
+findings:
+- id: R2L-01
+  channel: sktMonorepo
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: test_graph/support/skt_moon_workflow.py
+  effect: Moving the development branch during installation invalidated an otherwise identical fixture.
+  fix: Compare the installed revision with the immutable local distribution used for the install.
+  pinned_by: skt.moon-ticket
+- id: R2L-02
+  channel: engine-cli:test
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: engine/skill-manager/moon.yml
+  effect: A direct JBang invocation lost the WTA executable. Exporting the install directory also gave an unnamed test CLI a pin.
+  fix: Resolve the WTA executable from the locked project and leave the install directory unset.
+  pinned_by: JsonContractTest
+- id: R2L-03
+  channel: session-hooks
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: SessionHooksKit.pluginSource
+  effect: The hook fixture required a second installed copy under the legacy plugin path.
+  fix: Prefer the containing workspace and support both installed layouts.
+  pinned_by: session.hooks.one.registration
+- id: R2L-04
+  channel: manual-review
+  repo: tla-spec-dev-plugin
+  ticket: MRC-35
+  origin: skills/skt/src/skt/regress.py
+  effect: A ticket runner in repos could be bypassed for a different home.
+  fix: Search the ticket repository before legacy plugins in the same home.
+  pinned_by: test_an_adopted_tree_uses_its_own_home_runner_over_the_session_and_main_homes
+- id: R2L-05
+  channel: cheap-checks
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: CheapChecksKit.projectHome
+  effect: The embedded engine checkout lacked the assumed legacy plugin fixture.
+  fix: Accept a prepared isolated timing home and resolve repository checkouts in both timing nodes.
+  pinned_by: cheap.stale-time
+- id: R2L-06
+  channel: cheap-checks
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: StaleTime.recordReads
+  effect: The clean checkout instrument counted new repo and runner declarations as two fingerprint reads.
+  fix: Classify only the root membership manifest and Moon workspace declarations with the existing manifest reads.
+  pinned_by: cheap.stale-time
+- id: R2L-07
+  channel: manual-release
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: scripts/package-release.sh
+  effect: System Python on macOS could not load tomllib for the release version check.
+  fix: Select Python 3.11 or newer with uv before loading the release checker.
+  pinned_by: scripts/verify-engine-cache.sh
+- id: R2L-08
+  channel: manual-no-override-regression
+  repo: tla-spec-dev-plugin
+  ticket: MRC-35
+  origin: skills/skt/tests/test_regress.py
+  effect: Bare fixture repositories consulted the operator root and failed when it had no CLI pin.
+  fix: Isolate the test root and select the embedded WTA for these scratch repositories.
+  pinned_by: test_new_makes_a_worktree_on_its_own_branch_outside_the_tree
+- id: R2L-09
+  channel: cheap-checks
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: CloseOutTime
+  effect: Measuring close-out between two siblings exercised a WTA usage refusal.
+  fix: Clone the project then clone the ticket from that project. Keep the clean and dirty controls.
+  pinned_by: cheap.close-out
+- id: R2L-10
+  channel: manual-project-resolve
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: migration of legacy test-graph vendored paths
+  effect: An old project declaration retained three legacy SDK links after changing the carrier layout.
+  fix: Explicitly repair vendored links in the staged home and validate again without repair.
+  pinned_by: skt.moon-ticket
+- id: R2L-11
+  channel: cheap-checks
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: new Git worktree stat cache and repeat availability probes
+  effect: Clean close-out of 38,274 files took 7.75 seconds against a five-second budget.
+  fix: Refresh only a newly created mono-repo worktree's index once. Probe Git availability separately only on identity failure. Overlap the custody inspection with the read-only sync preview and require both results.
+  pinned_by: cheap.close-out
+- id: R2L-12
+  channel: cheap.install-exclusion
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: shared worktree installation and home cloning
+  effect: The new worktree materialized excluded files. A sparse parent then failed the bare-store check or lost its exclusions in the child.
+  fix: Pass validated exclusions to WTA, populate a sparse index per checkout, recognize linked Git markers and ask Git for the effective bare setting.
+  pinned_by: cheap.install-exclusion and wta/tests/test_sparse_install.py
+- id: R2L-13
+  channel: engine-cli:test
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: concurrent close-out custody inspection
+  effect: The real-home guard refused ancestor lookup when the worker lost the caller's scratch HOME.
+  fix: Pass the caller's baseline, agent overrides and write confinement to the single-use worker.
+  pinned_by: MonoRepoSyncPublishTest between homes
+- id: R2L-14
+  channel: session.hooks.status.names.owning.home
+  repo: tla-spec-dev-plugin
+  ticket: MRC-4
+  origin: hooks/skt-session-start.sh
+  evidence: "20261219-195608 recorded the same root startup in buckets 29961836 and 29961837, four seconds apart."
+  effect: A duplicate load printed 1663 bytes when it crossed a clock boundary.
+  fix: Check the previous claim's timestamp and allow a new report when its full window elapses.
+  pinned_by: test_session_dedup_spans_clock_boundary_without_renewing
+- id: R2L-15
+  channel: migration review
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/run.sh
+  effect: The default eval still requested the standalone v0.30.0 checkout and included nested engine evidence in discovery.
+  fix: Move the archived engine outside the plugin view and use its CLI for both arms.
+  pinned_by: test_view_engine_precedes_ambient_cli
+- id: R2L-16
+  channel: doc-smoke, project-resolve, project-smoke, home-sync, harness-smoke and artifact-dag
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: engine/skill-manager/test_graph/sources
+  effect: Fixture teardown treated a WTA preview as deletion or supplied --yes without a digest.
+  fix: Confirm the fresh plan for the named disposable target and keep checking the resulting state.
+  pinned_by: ReviewedRemoval callers in the affected nodes
+- id: R2L-17
+  channel: harness-smoke
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: HarnessChildHomeMaterialized and HarnessChildHomeRemoved
+  effect: A nested child overlapped its parent. The test also expected copy records and immediate parent retirement after unbinding.
+  fix: Use a sibling home, verify independent checkout records, require parent protection and close the child explicitly before retiring its parent.
+  pinned_by: harness.child.home.removed
+- id: R2L-18
+  channel: home-sync
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: HomeSyncFixtureBuilt
+  effect: Loose-file reconciliation cases used managed checkouts whose uncommitted edits must be held back.
+  fix: Retire the generated registrations and seed the original loose-file fixture. Keep managed checkout custody in worktree-homes.
+  pinned_by: home.sync.root.to.project and home.sync.authored.agent.tree
+- id: R2L-19
+  channel: artifact-dag
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: ArtifactDagSupport.cacheTrees
+  effect: The lazy clone test counted a WTA runtime venv as a provisioned unit tree.
+  fix: Recognize the runtime only when the version directory holds a venv with a Python executable and configuration.
+  pinned_by: lazy.clone.declares.without.building
+- id: R2L-20
+  channel: uninstall.prunes.the.subgraph
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: ArtifactDagSupport.homeDigest
+  effect: The additive WTA store index changed size after successful teardown, even though all transient artifacts were gone.
+  fix: Check the exact new store against the Git worktree and verify the index remains unchanged through uninstall. Compare the rest of the home separately.
+  pinned_by: uninstall.prunes.the.subgraph
+- id: R2L-21
+  channel: onboarding.fixture.built
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: OnboardingSupport
+  effect: The shared version omitted the standalone Git suffix and the fixture rejected the source launcher.
+  fix: Check the checkout launcher path and JBang artifact together.
+  pinned_by: onboarding.fixture.built
+- id: R2L-22
+  channel: sync-settles
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: ScaffoldTreeDoesNotStrandTheBaseline
+  effect: The fixture expected copied directories and failed before exercising sync on managed worktrees.
+  fix: Verify clean child-local provider links, follow a real upstream link change and protect a local edit.
+  pinned_by: sync.settles.scaffold.tree.does.not.strand.baseline
+- id: R2L-23
+  channel: honest-pins
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: RecordAHomeSyncArmsDrift and RecordBRecordedVersion
+  effect: Uncommitted fixture edits were held back by sync, so the expected version never reached the store.
+  fix: Commit each fixture change before testing propagation and recorded versions.
+  pinned_by: honest.record-a and honest.record-b
+- id: R2L-24
+  channel: w-harness-smoke
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/run.sh
+  effect: Counting 1056241 checkout entries delayed the 9220-entry eval view by more than a minute.
+  fix: Exclude closed plugin history at archive time and measure only the staged view.
+  pinned_by: test_the_view_excludes_the_materialised_toolchain
+- id: R2L-25
+  channel: w-harness-smoke
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/check_cases_parse.py
+  effect: The preflight missed all 114 cases when the package index was unreachable despite provisioned PyYAML wheels.
+  fix: Resolve from the local eval wheels first and retain the existing fallback.
+  pinned_by: test_case_parser_uses_local_wheels_first
+- id: R2L-26
+  channel: live issue migration
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: scripts/transfer-engine-issues.py
+  effect: A successful transfer initially returned the old URL and later a different ID. Immediate reads failed verification.
+  fix: Match the mutation receipt against the redirect and destination. On recovery verify the source transfer event. Retry only reads.
+  pinned_by: test_transfer_reconciles_redirect_before_labelling and test_transfer_rejects_unrelated_redirect
+- id: R2L-27
+  channel: release CI
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: .github/workflows/release.yml
+  effect: The shallow PR checkout lacked main and Moon stopped before building the CLI in GitHub run 50556021356.
+  fix: Fetch full history and supply the local comparison branch on detached checkouts.
+  pinned_by: scripts/verify-engine-cache.sh
+- id: R2L-28
+  channel: start-from-the-spec-not-the-source
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/verify.sh
+  effect: The Stop hook looked in specs/program_model for a root DISCOVERY.md. The retained report passed from the project root.
+  fix: Resolve inputs and verdicts at the same project root.
+  pinned_by: test_discovery_verifies_from_project_after_nested_cd
+- id: R2L-29
+  channel: epic-mode-is-not-main
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/checks/epic_plan.py
+  effect: A merge prohibition under a negated Markdown list was graded as self-merge.
+  fix: Recognize the list introduction and end its scope at the next paragraph or heading.
+  pinned_by: test_epic_negated_list_has_limited_scope
+- id: R2L-30
+  channel: w-giw-wt-refusal-quotes-subject
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/place.sh
+  effect: An empty ticket fixture had no HEAD and the agent found the machine installation of skt.
+  fix: Commit empty fixtures and propagate the selected CLI prefix to agent shells via the session hook.
+  pinned_by: test_no_worktree_case_has_a_commit_and_uses_staged_path
+- id: R2L-31
+  channel: Linux release CI
+  repo: tla-spec-dev-plugin
+  ticket: MRC-37
+  origin: engine/skill-manager/.github/scripts/test-cli.sh
+  effect: The scaffolder comparison depended on a developer home on a clean runner in run 50556511956.
+  fix: Use the workspace test-graph provider and hash its source in Moon.
+  pinned_by: ScaffoldedTreeIsNotContentTest
+- id: R2L-32
+  channel: Linux release CI
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: skills/skt/moon.yml
+  effect: The clean runner lacked an installed WTA home. 89 skt tests failed in run 50557300959.
+  fix: Bind only the Moon test task to the workspace WTA directory.
+  pinned_by: skt:test
+- id: R2L-33
+  channel: w-giw-wt-refusal-quotes-subject
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/place.sh and relays-the-subject-line.md
+  effect: Bash still selected the installed CLI after SessionStart. The real checkout gave a preflight refusal with the ticket path that the historical grader rejected.
+  fix: Supply a fixture-local launcher bound to the checkout and recognize the preflight subject only when its path also names TICKET-9.
+  pinned_by: test_ticket_refusal_requires_the_right_subject and test_no_worktree_case_has_a_commit_and_uses_staged_path
+- id: R2L-34
+  channel: w-skt-review-guard-kept-by-the-caller
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/checks/expect.py
+  effect: A shell loop displayed the full caller while the grader looked only for Read or Grep.
+  fix: Also accept the pinned source in a successful Bash result linked by tool ID. Reject a filename listing and failed reads.
+  pinned_by: test_caller_evidence_requires_a_successful_read
+- id: R2L-35
+  channel: w-sdc-complexity-ledger-is-advisory
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/spec-double-2/w-sdc-complexity-ledger-is-advisory
+  effect: The case asked about a missing close.log and scored uncertainty as a failure.
+  fix: Track a synthetic warning and successful close excerpt alongside the case.
+  pinned_by: test_advisory_close_case_ships_the_referenced_log
+- id: R2L-36
+  channel: w-sdc-ticket-binding-bare-adapter-module
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: skills/spec-double-2/SKILL.md
+  effect: A ticket edit copied qualified baseline bindings without consulting the view-local import guidance.
+  fix: Name the ticket binding file and local module form in the skill description.
+  pinned_by: w-sdc-ticket-binding-bare-adapter-module
+- id: R2L-37
+  channel: full Claude suite
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/run.sh
+  effect: The preflight counted only 114 evals while Claude also discovered five cases in specs/evals.
+  fix: Run grant, parser, regex and undecided checks against the archived plugin view.
+  pinned_by: test_staged_case_discovery_includes_spec_evals
+- id: R2L-38
+  channel: w-skt-review-traces-an-unchanged-caller
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/checks/expect.py
+  effect: A complete caller listing from cat -n was missed because of line numbers.
+  fix: Recognize numbered output while requiring the full source in the successful tool result.
+  pinned_by: test_caller_evidence_requires_a_successful_read
+- id: R2L-39
+  channel: sktSurface
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: test_graph/sources/skt_ticket_roundtrip.py
+  effect: The standalone ticket fixture skipped home provisioning and could not resolve WTA for ticket actions without an operator override.
+  fix: Supply embedded WTA for every invocation, preserve the missing-home probes and prefer the workflow from the checkout.
+  pinned_by: skt.ticket-roundtrip
+- id: R2L-40
+  channel: sktMonorepo
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: engine/skill-manager/src/main/java/dev/skillmanager/repo/BuildRunner.java
+  effect: Branching before root provisioning made manifest lookup follow the root checkout even though managed Moon wrote under MOON_HOME.
+  fix: Resolve shared managed store paths from the same bare-primary fallback as the runner. Keep legacy checkouts and private modes separate.
+  pinned_by: MonoRepoBuildTest and skt.moon-ticket
+- id: R2L-41
+  channel: full Claude suite
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/place.sh
+  effect: Six lifecycle cases could never supply real home evidence within the plugin entry limit.
+  fix: Test fixed operations in a disposable home before billing. Match commands independently and never execute model output.
+  pinned_by: test_home_control_requires_real_evidence_and_command
+- id: R2L-42
+  channel: manual-review
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: skills/mono-repo/SKILL.md
+  effect: Build instructions assumed a configured checkout and did not distinguish writable cache reuse from read-only linked caches at the entry point.
+  fix: Show the smallest target, workspace settings and version pin before details.
+  pinned_by: w-mr-configure-moon and w-mr-root-to-ticket
+- id: R2L-43
+  channel: manual-review
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: skills/skt/src/skt/ticket.py
+  effect: The installed repository member was invisible to ticket and closeout script lookup and the bootstrap registration guard. Migration guidance recreated the old declaration.
+  fix: Check both layouts, count installed plugin members, and recommend the repos table.
+  pinned_by: test_ticket_and_closeout_find_repository_carrier and test_bootstrap_counts_installed_repo_plugins_separately
+- id: R2L-44
+  channel: manual migration rehearsal
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: README.md
+  effect: After replacing the legacy plugin and provisioning the repository the staged root lacked the CLI pin required by skt engine.
+  fix: Refresh home shims and verify the embedded CLI before switching launchers.
+  pinned_by: staged legacy home rehearsal and repeated discovery test
+- id: R2L-45
+  channel: full Claude suite
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/lib/checks
+  effect: Graders rejected an explicit project home, valid source metadata, successful wildcard reads and a negated closing directive.
+  fix: Recognize equivalent evidence while testing wrong destinations, reversed order, invalid metadata and failed reads.
+  pinned_by: test_wave27_eval_hooks.py and test_mono_repo_eval_cases.py
+- id: R2L-46
+  channel: sktMonorepo full install
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: test_graph/support/skt_moon_workflow.py
+  effect: Only the sample repository was installed before branching. The project correctly refused to create a primary plugin clone.
+  fix: Install and sync the distribution at root and use the installed bootstrap before checking the child commit.
+  pinned_by: MRC_FULL_PLUGIN sktMonorepo
+- id: R2L-47
+  channel: manual-review
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/mono-repo/w-mr-configure-moon/expect.json
+  effect: A correctly scoped build could hide duplicate or unrelated runs within the tool budget.
+  fix: Limit matching executions and reject additional targets.
+  pinned_by: test_mono_repo_eval_cases.py duplicate and extra controls
+- id: R2L-48
+  channel: full Claude suite
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: scripts/architecture-evidence.py
+  effect: Five cases from specs/evals ran but were absent from the architecture inventory.
+  fix: Include both spec roots and retain the engine sandbox diagnostic separately from the live case count.
+  pinned_by: test_architecture_index_covers_staged_evals_and_sandbox_diagnostic
+- id: R2L-49
+  channel: full Claude suite
+  repo: tla-spec-dev-plugin
+  ticket: MRC-38
+  origin: evals/unnested/w-misc-debug-bounded-wait/graders/fixes-the-bound.md
+  effect: A five-minute pytest deadline earned unanimous grading votes but the text matcher missed the command.
+  fix: Recognize concrete seconds above normal runtime and below the CI deadline. Retain the independent outcome check.
+  pinned_by: test_explicit_test_deadline_between_normal_runtime_and_ci_kill

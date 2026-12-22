@@ -1,5 +1,10 @@
 # tla-spec-dev
 
+The [workspace specs and attribution index](specs/README.md) cover the
+plugin and embedded engine. See the [graph runner](test_graph/README.md)
+and [eval suite](evals/README.md) for validation.
+
+
 Development repository for the **`tla-spec-dev` plugin**: the TLA+ program-model
 toolchain and the workflow skills that drive it, versioned, installed, synced and
 improved as ONE unit.
@@ -22,6 +27,7 @@ single `skt check` notification — see *Install Locally* below.
 | `skt` | `tla-spec-dev:skt` | `haydenrear/skt` |
 | `skill-manager` | `tla-spec-dev:skill-manager` | `haydenrear/skt` |
 | `unit-authoring` | `tla-spec-dev:unit-authoring` | `haydenrear/skt` |
+| `mono-repo` | `tla-spec-dev:mono-repo` | *(none — this repository is its history)* |
 
 SI-16 added the last three at once, and by a different move: `skt` was a
 **plugin**, not a skill, so absorbing it **demoted** it to a contained skill
@@ -392,3 +398,125 @@ the root, because it belongs to the repository rather than to any one skill.
 - `test_graph/`: parent repository Test Graph, including `specWorkflow` for the ticket workflow CLI.
 - `tests/`: unit tests for parsers, generators, runners, and workflow scripts.
 - `tickets/`: small roadmap/history notes for this skill implementation.
+
+## Developing the plugin and CLI together
+
+The CLI lives in `engine/skill-manager`. Its original Git history is reachable
+through the subtree merge. The documentation skill remains in
+`skills/skill-manager`. Use Java 21, JBang, uv and Moon 2.6.8.
+
+```sh
+moon run engine-cli:build
+moon run engine-cli:test wta:test skt:test
+python3 scripts/release-version.py
+```
+
+An existing CLI bootstraps a home and provisions the pinned runner with
+`skill-manager repo provision tla-spec-dev`. In that home, `skt engine --version`
+asks Moon for the JAR from the selected checkout before executing it. Related
+Git worktrees can restore identical outputs from the shared cache. An ordinary
+plugin installation alone does not replace the bootstrap CLI or populate a
+JAR in every worktree. Keep the bootstrap available for recovery.
+
+Run `MRC_FULL_PLUGIN=1 python3 test_graph/run-graphs.py --only sktMonorepo`
+with the installed graph SDK to exercise the real plugin and ticket lifecycle.
+Set `MRC_BOOTSTRAP_CLI` to the unpacked release's absolute `bin/skill-manager`
+path to test the packaged launcher. Check the node reports even on exit zero.
+
+### Working on the plugin source
+
+Start with a fresh project home in the primary checkout. Preserve any existing
+home and unpublished work before conversion. Use the packaged bootstrap CLI.
+Set `SKILL_MANAGER_HOME="$PWD/.skill-manager"` and create its `skills`
+directory before resolving. On first resolve, if imports report missing
+deploy-helm or tracing-observability, run `skill-manager sync --skip-mcp`
+and repeat `skill-manager project resolve --skip-gateway`. Run
+`skill-manager home shims --home "$SKILL_MANAGER_HOME"`. Verify that
+`skill-manager repo env --dir "$PWD" --json` reports the current project
+checkout before building. An inherited distribution does not select the source.
+
+Use `skt ticket new BUILD-42 --base HEAD` from the checkout containing
+the work. In the child, select its own home and compare Git revisions.
+Provision once per home with `skill-manager repo provision tla-spec-dev`
+before `skt engine --version` or `skt moon run discovery:test`.
+The project defers skill-script environments. In other projects use
+`--cache skill-script=lazy` for that behavior. A deferred tool can still
+consume space when built. Use `--cache-profile cheap` for read-only work.
+
+### Release and migration
+
+Use `python3 scripts/release-version.py --set X.Y.Z` to advance the plugin,
+CLI and services together. Commit the changes and run
+`bash scripts/package-release.sh` from a clean tree. A matching `vX.Y.Z`
+tag publishes both archives and their checksums and updates the Homebrew tap.
+The tap automation needs the repository secret `SKILL_MANAGER_HOMEBREW_TAP_BUMPER`.
+
+Before switching homes, export an array of project objects with a `roots` list
+from iTerm Orchestrator. Run the following with Python 3.11 or newer in a
+private directory for the output. The report contains local paths.
+
+```sh
+umask 077
+python3 scripts/inventory-homes.py projects.json --directory ~/IdeaProjects --patches previews > inventory.json
+```
+
+On macOS, freeze this inventory and measure twice using the same paths.
+Include each shared store and any rollback directories outside the homes.
+Keep the reports outside those directories. Resolve missing inventory paths
+or report them as exclusions. Quiesce writes during both measurements.
+
+```sh
+store="${SKILL_MANAGER_SHARED_STORE:-$HOME/Library/Caches/skill-manager/shared-store}"
+python3 scripts/migration_disk.py inventory.json --include "$store" --include "$backup" > before.json
+# After release, migration and equivalent warm-up, repeat on the same inventory.
+python3 scripts/migration_disk.py inventory.json --include "$store" --include "$backup" --before before.json > after.json
+```
+
+Set `backup` to the absolute rollback directory before running. Positive
+`saved_private_bytes` means lower APFS private file usage. The total includes
+newly populated homes and counts hard links once. It excludes symlink targets,
+shared extents, filesystem metadata and unrelated files. Record the volume
+free-space change separately. Shared extents can become private over time.
+Report `saved_logical_bytes` (file lengths) and `saved_allocated_bytes`
+(filesystem allocation including shared blocks) alongside private bytes.
+Neither figure measures physical space reclaimed on its own.
+
+For a staged root containing the old plugin, check for unpublished changes and
+bindings first. After backing up, remove the conflicting installation with
+`skill-manager uninstall tla-spec-dev --keep-mcp` in the isolated copy.
+Install the released repository there, then run these checks in that same
+environment with `SKILL_MANAGER_HOME` set to the staged home.
+
+```sh
+skill-manager sync --skip-mcp --home "$SKILL_MANAGER_HOME"
+skill-manager repo provision tla-spec-dev
+skill-manager home shims --home "$SKILL_MANAGER_HOME"
+cd "$SKILL_MANAGER_HOME/repos/tla-spec-dev"
+"$SKILL_MANAGER_HOME/bin/cli/skt" engine --version
+"$SKILL_MANAGER_HOME/bin/cli/skt" moon run discovery:test
+"$SKILL_MANAGER_HOME/bin/cli/skt" moon run discovery:test
+```
+
+Require the release version and a cached repeat. Check plugin registrations
+and bindings before switching the launcher.
+
+Previews change unpinned standard declarations and matching workspace-relative
+graph provider paths. For a project marked `repair_graph_bindings`, run
+`python3 .skill-manager/repos/tla-spec-dev/skills/test-graph/scripts/prepare-bindings.py -R test_graph`
+after resolving the new home. Verify the SDK, build logic and standard nodes
+resolve inside that project's repository. Repeat in a new ticket. Review
+custom provider manifests separately. The manifest preview preserves the
+project's cache policy. For writable tickets that defer tool builds, set
+`skill-script = "lazy"` under `[cache]`. Check each with
+`git apply --check --unidiff-zero /absolute/path/to/preview.patch` from the
+matching project. Check the remote revision contains the repository manifest
+before applying. Review missing roots, pins, feature branches, local refs,
+ignored files, SDK links and manifests separately. Local remote-tracking refs
+may be stale. Back up each checkout, home and lockfile before cutover. For projects with
+`vendored_graph_paths`, inspect the old links and run
+`skill-manager project resolve --repair-vendored` against the staged project
+home. Check each link resolves inside that home under `repos/tla-spec-dev`.
+Run ordinary resolve again and require zero findings and zero repairs. Verify
+the new home in isolation, including agent links, ticket creation, cache hits
+and close-out. Keep the original home and launcher until rollback has been
+tested. Archive the former repository only after all consumers have migrated.

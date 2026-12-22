@@ -1,0 +1,24 @@
+language: 'java'
+tasks:
+  build:
+    command: 'bash .github/scripts/build-cli.sh'
+    inputs:
+      - 'SkillManager.java'
+      - 'src/main/**/*'
+      - '.github/scripts/build-cli.sh'
+      - 'version.txt'
+    outputs:
+      - 'dist/skill-manager.jar'
+  test:
+    command: 'bash .github/scripts/test-cli.sh'
+    inputs:
+      - '.github/scripts/test-cli.sh'
+      - '/skills/test-graph/scripts/_common.py'
+      - 'RunTests.java'
+      - 'wta/uv.lock'
+      - 'SkillManager.java'
+      - 'src/**/*'
+      - 'wta/src/**/*'
+      - 'wta/pyproject.toml'
+      - 'virtual-mcp-gateway/gateway/**/*'
+      - 'version.txt'

@@ -168,6 +168,8 @@ def test_the_view_excludes_the_materialised_toolchain() -> None:
     the view is built from the commit rather than from the tree.
     """
     text = RUNNER.read_text(encoding="utf-8")
+    assert 'find "$repo"' not in text
+    assert 'find "$view"' in text and "':!specs/.history'" in text
     assert "git archive" in text and "$view_commit" in text, (
         "the view is no longer built from a commit; if it went back to copying "
         "the working tree, the toolchain cache needs an explicit exclude again"

@@ -12,13 +12,17 @@ age attached so a reader can see how old they are.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import time
+import tomllib
 from pathlib import Path
 
 from . import context as ctx_mod
 from . import homes
+from . import monorepo
+from . import wta as wta_mod
 
 # 2: the report gained `artifacts`, read back from the check record.
 # 3: the report gained `cli`, read back the same way. The version of
@@ -27,7 +31,20 @@ from . import homes
 # binary am I" is a question an agent has to answer before any of the
 # other lines mean anything. `skt check` is what escalates a stale one to
 # a notification.
-SCHEMA_VERSION = 3
+# 4: the report gained `cache` (MRC-11), read from two files in the home.
+# 5: the report gained `mono_repos` (MRC-14), one row per mono-repo the home
+# holds, read from the derived file skill-manager writes for each
+# (`<home>/cache/mono-repos/<repo>.json`). An empty list for a home with none.
+# 6: the report gained `worktrees` (MRC-33): what the home's wta names in the
+# session's home, as skt.wta reports it. MRC-46 widened what it holds (every
+# case the catalog does not rate harmless, and typed SKM-WTA-* client cases in
+# `error_cases`) without changing its keys, so the version stays 6.
+# 7: MRC-50. wta judges no work since MRC-49: `worktrees` gained `information`
+# (git's own status lines from wta's announcements, never "at risk"),
+# `announces` and `not_checked` (SKT_STATUS_WTA=off, or a wta older than
+# announce-then-confirm), and lost `advisories` and `fast` (MRC-47's
+# `close-out --check --fast`, now a usage error).
+SCHEMA_VERSION = 7
 MAX_TEXT_UNITS = 15
 # `MAX_TEXT_UNITS`' rule applied to the new dimension: the startup report is
 # injected into every session, so the artifact line names a few and counts
@@ -75,6 +92,121 @@ def read_cli_version(home: Path) -> dict | None:
     block = dict(block)
     block["age_seconds"] = max(0, int(time.time() - (raw.get("checked_at") or 0)))
     return block
+
+
+#: The classes `skill-manager cache apply` reshapes, in its order. `units`
+#: is always the home's own and `repos` is moved by the repository verbs.
+CACHE_CLASSES = ("skill-script", "uv-tools", "npm", "tools", "pm")
+
+#: Every class `cache/applied-shape.json` can hold, in `cache describe`'s
+#: order. The cache line reads all of them: five agreeing classes are not
+#: "every class" while `units` and `repos` say otherwise (MAN2-8).
+RECORD_CLASSES = CACHE_CLASSES + ("units", "repos")
+
+
+def _cache_layer(table: object, profiles: dict) -> tuple[str | None, dict[str, str]]:
+    """One `[cache]`-shaped table: (the profile it selects, class -> mode)."""
+    if not isinstance(table, dict):
+        return None, {}
+    use = table.get("use") if isinstance(table.get("use"), str) else None
+    modes: dict[str, str] = {}
+    if use == "cheap":
+        modes = {cls: "link" for cls in CACHE_CLASSES}
+    elif use == "full":
+        modes = {cls: "private" for cls in CACHE_CLASSES}
+    elif use and isinstance(profiles.get(use), dict):
+        modes = {c: m for c, m in profiles[use].items() if isinstance(m, str)}
+    for cls in RECORD_CLASSES:
+        if isinstance(table.get(cls), str):
+            modes[cls] = table[cls]
+    return use, {c: m for c, m in modes.items() if c in RECORD_CLASSES}
+
+
+def read_cache(home: Path) -> dict | None:
+    """What this home says about its cache classes, and what was applied.
+
+    Two files and no subprocess. `declared` is what `home.policy.toml`
+    says in the two tables the shaping commands write: `[cache]` (`cache
+    set`, `cache profile`) and `[cache.creation]` (`home clone`), the
+    creation-time choice winning where both name a class. `applied` is
+    `cache/applied-shape.json`, which `home clone` and `cache apply`
+    write. `differs` lists the classes both name with different modes:
+    that is the gap `skill-manager cache apply` closes.
+
+    NOT the whole description. The project, mono-repo and unit layers
+    are resolved by `skill-manager cache describe`, which is the full
+    answer; this is the part a session can read at startup for free, and
+    it is the part that changes when somebody runs `cache set`.
+
+    None when the home says nothing either way.
+    """
+    try:
+        policy = tomllib.loads((home / "home.policy.toml").read_text())
+    except (OSError, tomllib.TOMLDecodeError):
+        policy = {}
+    table = policy.get("cache") if isinstance(policy.get("cache"), dict) else {}
+    profiles = table.get("profile") if isinstance(table.get("profile"), dict) else {}
+    own_use, declared = _cache_layer(table, profiles)
+    creation_use, creation = _cache_layer(table.get("creation"), profiles)
+    declared.update(creation)
+    try:
+        raw = json.loads((home / "cache" / "applied-shape.json").read_text())
+    except (OSError, ValueError):
+        raw = {}
+    rows = raw.get("classes") if isinstance(raw, dict) else None
+    applied: dict[str, str] = {}
+    applied_by: set[str] = set()
+    for cls in RECORD_CLASSES:
+        row = rows.get(cls) if isinstance(rows, dict) else None
+        if isinstance(row, dict) and isinstance(row.get("mode"), str):
+            applied[cls] = row["mode"]
+            if isinstance(row.get("by"), str):
+                applied_by.add(row["by"])
+    if not declared and not applied:
+        return None
+    differs = sorted(c for c in declared if c in applied and declared[c] != applied[c])
+    return {
+        "profile": own_use or creation_use,
+        "declared": declared,
+        "applied": applied,
+        "applied_by": sorted(applied_by),
+        "differs": differs,
+        "apply_command": f"skill-manager cache apply --home {home}" if differs else None,
+    }
+
+
+def _modes(modes: dict[str, str]) -> str:
+    """`link (every class)` only when all seven classes are named and agree;
+    otherwise `link (npm, pm), private (units)`, naming every class read."""
+    by_mode: dict[str, list[str]] = {}
+    for cls in RECORD_CLASSES:
+        if cls in modes:
+            by_mode.setdefault(modes[cls], []).append(cls)
+    if len(by_mode) == 1:
+        mode, classes = next(iter(by_mode.items()))
+        if len(classes) == len(RECORD_CLASSES):
+            return f"{mode} (every class)"
+    return ", ".join(f"{mode} ({', '.join(classes)})" for mode, classes in by_mode.items())
+
+
+def _cache_lines(block: dict | None) -> list[str]:
+    """One line. Nothing for a home that says nothing about its cache."""
+    if not block:
+        return []
+    parts: list[str] = []
+    if block.get("profile"):
+        parts.append(f"profile {block['profile']}")
+    if block.get("applied"):
+        parts.append(f"applied {_modes(block['applied'])}")
+    elif block.get("declared"):
+        parts.append(f"declared {_modes(block['declared'])}, nothing recorded as applied")
+    line = "cache      " + "; ".join(parts) + " — private and reclaimable bytes: `skill-manager cache report`"
+    if block.get("differs"):
+        line += (
+            f" — description and applied shape DIFFER for {', '.join(block['differs'])}: "
+            f"run `{block['apply_command']}`"
+        )
+    return [line]
 
 
 def _cli_lines(block: dict | None) -> list[str]:
@@ -146,7 +278,10 @@ def _promotion(home: Path, start: str | Path) -> dict:
     except Exception as exc:  # a status line must never be the thing that fails
         parent, error = None, f"could not resolve the tier above ({exc})"
     if parent is not None or error is None:
-        return {"parent": str(parent) if parent else None, "error": error, "from": "tier"}
+        recorded_parent = _descent_parent(home, cloned_only=True)
+        source = ("descent record" if parent is not None and recorded_parent
+                  and Path(recorded_parent) == Path(parent) else "tier")
+        return {"parent": str(parent) if parent else None, "error": error, "from": source}
     # THE CONVENTION FAILED AND THE ANSWER IS ON DISK. `_parent_home` derives the
     # tier above from PATH SHAPE -- the main working tree for a worktree, the
     # operator root for a project. When a home has been copied, mounted or is
@@ -165,15 +300,19 @@ def _promotion(home: Path, start: str | Path) -> dict:
     return {"parent": None, "error": error, "from": "tier"}
 
 
-def _descent_parent(home: Path) -> str | None:
+def _descent_parent(home: Path, cloned_only: bool = False) -> str | None:
     """`clonedFrom` from this home's descent record, else its first parent store."""
     try:
         record = json.loads((home / "home.provenance.json").read_text())
     except Exception:
         return None
+    if not isinstance(record, dict):
+        return None
     cloned = record.get("clonedFrom")
     if isinstance(cloned, str) and cloned:
         return cloned
+    if cloned_only:
+        return None
     stores = record.get("parentStores")
     if isinstance(stores, list) and stores and isinstance(stores[0], str):
         return stores[0]
@@ -294,19 +433,19 @@ def _migration_lines(block: dict | None) -> list[str]:
     if block["declared"]:
         blocks = ", ".join(f"[skills.{n}]" for n in block["declared"])
         lines.append(f"           skill-project.toml declares {blocks} — delete that block; "
-                     f"{CARRIER} provides it (declare [plugins.{CARRIER}] source = "
+                     f"{CARRIER} provides it (declare [repos.{CARRIER}] source = "
                      f"\"{CARRIER_COORD}\" if the manifest has no {CARRIER} entry)")
     if block.get("carrier_as_plugin"):
         # The most common unmigrated shape, and the one that had no detector.
         name = block["carrier_as_plugin"]
         lines.append(f"           skill-project.toml declares [plugins.{name}] — that coordinate "
                      f"STILL RESOLVES (skt 0.8.2), so resolving installs a standalone {name} beside "
-                     f"{CARRIER} and nothing warns. Replace it with [plugins.{CARRIER}] source = "
+                     f"{CARRIER} and nothing warns. Replace it with [repos.{CARRIER}] source = "
                      f"\"{CARRIER_COORD}\"")
     if block.get("carrier_as_skill"):
         name = block["carrier_as_skill"]
         lines.append(f"           skill-project.toml declares the carrier as a skill "
-                     f"([skills.{name}]) — replace that block with [plugins.{CARRIER}] "
+                     f"([skills.{name}]) — replace that block with [repos.{CARRIER}] "
                      f"source = \"{CARRIER_COORD}\"; resolve refuses a plugin declared as a skill")
     if block.get("vendored_old_rung"):
         # The second edit, which nothing used to mention. A half-migrated
@@ -337,6 +476,9 @@ def collect(start: str | Path = ".") -> dict:
         "tier": tctx.tier,
         "artifacts": read_artifact_counts(home),
         "cli": read_cli_version(home),
+        "cache": read_cache(home),
+        "mono_repos": monorepo.read_all(home),
+        "worktrees": _worktrees(home),
         "policy": homes.read_policy(home),
         "drift_pending": homes.drift_pending(home),
         "checkout": {
@@ -380,6 +522,26 @@ def collect(start: str | Path = ".") -> dict:
         "plugins": homes.read_plugins(home),
         "migration": _migration(home, start),
     }
+
+
+def _worktrees(home: Path) -> dict | None:
+    """What the home's wta names in the home, and git's lines from its announcements (MRC-33, MRC-46, MRC-50).
+
+    Unlike the rest of this report it spawns wta: the checks are the engine's
+    and skt does not re-implement them. ``SKT_STATUS_WTA=off`` skips it (the
+    report then carries ``worktrees: {"not_checked": ...}`` and says so); every wta call shares one time
+    budget (``SKT_STATUS_WTA_BUDGET``), and nothing it raises reaches the
+    rest of the report (step-2 review C1).
+    """
+    if os.environ.get("SKT_STATUS_WTA", "").lower() in ("off", "0", "no", "false"):
+        # Said, not dropped (step-2d): the line reads "not checked", never silence.
+        return {"wta": None, "not_checked": f"SKT_STATUS_WTA={os.environ['SKT_STATUS_WTA']}", "items": [],
+                "error_cases": []}
+    try:
+        return wta_mod.risky_worktrees(home)
+    except Exception as exc:  # noqa: BLE001 -- status renders whatever the wta block does (C1)
+        return {"wta": "(unknown)", "error": f"skt could not read wta's answer: {type(exc).__name__}: {exc}",
+                "items": [], "error_cases": []}
 
 
 def _artifact_lines(block: dict | None) -> list[str]:
@@ -530,7 +692,10 @@ def render_text(report: dict) -> str:
         )
     if len(units) > MAX_TEXT_UNITS:
         lines.append(f"  … +{len(units) - MAX_TEXT_UNITS} more (skt status --json for all)")
+    lines += monorepo.status_lines(report.get("mono_repos"))
+    lines += wta_mod.status_lines(report.get("worktrees"))
     lines += _artifact_lines(report.get("artifacts"))
+    lines += _cache_lines(report.get("cache"))
     lines += _cli_lines(report.get("cli"))
     plugins = report["plugins"]
     lines.append(f"plugins    {', '.join(plugins) if plugins else 'none'}")
@@ -541,4 +706,6 @@ def render_text(report: dict) -> str:
 def run(as_json: bool, start: str | Path = ".") -> int:
     report = collect(start)
     print(json.dumps(report, indent=2) if as_json else render_text(report))
+    if (report.get("worktrees") or {}).get("usage_error"):
+        return wta_mod.USAGE_EXIT  # an override skt cannot use (SKT_STATUS_WTA_BUDGET, R2C-C4)
     return 0 if report.get("home") else 1

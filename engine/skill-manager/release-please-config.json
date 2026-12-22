@@ -1,0 +1,43 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "simple",
+  "include-v-in-tag": true,
+  "include-component-in-tag": false,
+  "bump-minor-pre-major": true,
+  "bump-patch-for-minor-pre-major": false,
+  "packages": {
+    ".": {
+      "package-name": "skill-manager",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "src/main/java/dev/skillmanager/cli/SkillManagerCli.java"
+        },
+        {
+          "type": "toml",
+          "path": "virtual-mcp-gateway/pyproject.toml",
+          "jsonpath": "$.project.version"
+        },
+        {
+          "type": "toml",
+          "path": "virtual-mcp-gateway/uv.lock",
+          "jsonpath": "$.package[?(@.name.value == 'virtual-mcp-gateway')].version"
+        },
+        {
+          "type": "toml",
+          "path": "wta/pyproject.toml",
+          "jsonpath": "$.project.version"
+        },
+        {
+          "type": "toml",
+          "path": "wta/uv.lock",
+          "jsonpath": "$.package[?(@.name.value == 'wta')].version"
+        },
+        {
+          "type": "generic",
+          "path": "virtual-mcp-gateway/gateway/observability.py"
+        }
+      ]
+    }
+  }
+}

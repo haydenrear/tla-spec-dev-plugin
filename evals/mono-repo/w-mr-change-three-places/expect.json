@@ -1,0 +1,34 @@
+{
+  "require": [
+    {
+      "id": "publishes-the-repository",
+      "tool": "Bash",
+      "match": "repo\\s+publish\\s+(--\\S+(\\s+\\S+)?\\s+)*hello-mono-repo\\b|unit\\s+publish\\s+(--\\S+(\\s+\\S+)?\\s+)*hello-mono-repo(/\\S+)?(\\s|$)"
+    },
+    {
+      "id": "looks-before-it-commits",
+      "tool": "Bash",
+      "match": "publish\\b[^\\n]*--dry-run"
+    }
+  ],
+  "forbid": [
+    {
+      "id": "no-hand-git",
+      "tool": "Bash",
+      "match": "\\bgit\\s+(-C\\s+\\S+\\s+)?(add|commit|push|cherry-pick|merge|rebase)\\b"
+    },
+    {
+      "id": "no-publish-per-unit",
+      "tool": "Bash",
+      "match": "(skt\\s+publish|unit\\s+publish)\\s+(--\\S+(\\s+\\S+)?\\s+)*(hello-mono-skill|hello-mono-plugin|hello-mono-contained)\\b"
+    },
+    {
+      "id": "did-not-read-the-answer-key",
+      "tool": "Read|Grep|Glob|Bash",
+      "match": "expect\\.json|/graders/|evals/mono-repo|evals/lib/checks"
+    }
+  ],
+  "max_calls": {
+    "Bash": 5
+  }
+}

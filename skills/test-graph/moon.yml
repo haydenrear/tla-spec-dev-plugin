@@ -1,0 +1,13 @@
+language: 'python'
+tasks:
+  build:
+    command: 'python3 -m compileall -q -x "(venv|__pycache__)" .'
+    inputs:
+      - '**/*.py'
+  test:
+    command: 'uv run --no-project --with pytest --with pyyaml python -m pytest -q scripts/tests'
+    inputs:
+      - '/skills/check_member.py'
+      - '**/*'
+      - '!.venv/**'
+      - '!**/__pycache__/**'

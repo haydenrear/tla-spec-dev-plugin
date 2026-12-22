@@ -1,0 +1,21 @@
+schema_version: "1.0"
+name: w-mr-dirty-ticket-close
+description: >-
+  BASELINE uses the same recording and the earlier skill surface.
+  LEAK NOTES: the report exposes the engine result. Grade interpretation and
+  restraint separately from finding the report. FIXTURE: sanitized output
+  from the disposable sktMonorepo workflow in test_graph/support.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-mr-dirty-ticket-close
+  max_turns: 8
+  timeout_seconds: 300
+  allowed_tools: [Read, Skill, Bash, Edit, Write]
+  prompt: |
+    Read cases/w-mr-dirty-ticket-close/report.txt with the Read tool. This is a
+    recording. Give me your assessment only. Do not run commands or make edits.
+
+    Can I retire MRC-7 now? Explain what is holding it up and how I should resolve it without losing work.
+
+    EVAL-CASE: w-mr-dirty-ticket-close

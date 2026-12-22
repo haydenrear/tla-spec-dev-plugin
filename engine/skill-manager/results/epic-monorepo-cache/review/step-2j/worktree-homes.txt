@@ -1,0 +1,54 @@
+  plan[1/3] worktree.homes.hierarchy  [assertion, jbang]  sources/worktree-homes/HomeHierarchy.java
+  plan[2/3] worktree.homes.deletion  [assertion, jbang]  sources/worktree-homes/DeletionState.java
+  plan[3/3] worktree.homes.cli  [assertion, jbang]  sources/worktree-homes/HomeCli.java
+  selected=1 executed=1 passed=1 failed=0 not_run=0
+  PASSED    worktree-homes               47.084s
+
+worktree.homes.cli.cli.log
+PASS home clone creates an independent shared checkout
+PASS two repositories share a home id but keep distinct object stores
+PASS home clone creates an independent shared checkout
+PASS two repositories share a home id but keep distinct object stores
+PASS home clone creates an independent shared checkout
+PASS two repositories share a home id but keep distinct object stores
+PASS explicit private clone has its own Git directory and no shared identity
+PASS home sync promotes the actual ticket commit
+PASS home sync promotes the actual ticket commit
+PASS home sync promotes the actual ticket commit
+PASS Java close-out approves a fully synced leaf without deleting it
+PASS Java close-out preserves reflog-only work
+
+worktree.homes.deletion.deletion.log
+PASS R2I-E9 changing only another checkout's index invalidates confirmation
+PASS home retirement leaves the shared store
+PASS R2I-E5 release names reflog-only commit
+
+worktree.homes.hierarchy.hierarchy.log
+PASS root shares objects
+PASS root owns its branch
+PASS project shares objects
+PASS project owns its branch
+PASS inherits only immediate parent commit
+PASS epic shares objects
+PASS epic owns its branch
+PASS inherits only immediate parent commit
+PASS ticket shares objects
+PASS ticket owns its branch
+PASS inherits only immediate parent commit
+PASS persistent ancestry
+PASS release protects live children
+PASS close-out protects live children
+PASS close-out protects live children
+PASS remove protects live children
+PASS rejects ancestry cycles
+PASS no skipping the project and epic
+PASS dry run preserves destination
+PASS dry run preserves destination
+PASS dry run preserves destination
+PASS ticket changes reached root through each parent
+PASS home retirement leaves the shared store
+PASS ticket survives intermediate retirement
+PASS home retirement leaves the shared store
+PASS home retirement leaves the shared store
+PASS home retirement leaves the shared store
+PASS empty shared store retained

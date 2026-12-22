@@ -898,7 +898,7 @@ def test_the_llm_grader_does_not_claim_to_read_files_it_cannot_see() -> None:
         text = grader.read_text(encoding="utf-8")
         if "type: llm" not in text:
             continue
-        assert "CANNOT SEE THE WORKSPACE" in text, (
+        assert "cannot see the workspace" in " ".join(text.lower().split()), (
             f"{grader.name}: an llm grader that does not say what it can see "
             "will drift back into being written as though it reads the tree"
         )
@@ -1135,11 +1135,15 @@ def test_the_hooks_handle_every_case_that_exists() -> None:
     never placed and whose work is never verified -- and both failures look
     exactly like an agent who did nothing.
     """
-    place = PLACE.read_text(encoding="utf-8")
-    verify = VERIFY.read_text(encoding="utf-8")
-    for case in EVAL_CASES:
-        assert f"{case.name})" in place, f"lib/place.sh has no arm for {case.name}"
-        assert f"{case.name})" in verify, f"lib/verify.sh has no arm for {case.name}"
+    # Only a named arm or a family prefix counts. The default *) explicitly
+    # reports an unknown case, and a name in a comment proves nothing.
+    import re
+
+    for hook in (PLACE, VERIFY):
+        arms = re.findall(r"^  ([a-z0-9-]+[*]?)\)", hook.read_text(), re.M)
+        for case in EVAL_CASES:
+            assert any(case.name.startswith(arm[:-1]) if arm.endswith("*") else case.name == arm
+                       for arm in arms), f"{hook.name} has no arm for {case.name}"
 
 
 def test_the_run_executes_this_checkout_and_not_an_installed_copy() -> None:

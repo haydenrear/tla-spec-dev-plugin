@@ -31,8 +31,13 @@
 
 [project]
 name = "tla-spec-dev"
-version = "0.1.0"
+version = "0.31.0"
 description = "Generate and maintain Python spec doubles from constrained, annotated TLA+ specifications, validated by a Test Graph project and the specs/program_model adapters."
+
+# Writable development tickets defer large tool environments until requested.
+# Override with --cache skill-script=private for a prewarmed ticket.
+[cache]
+skill-script = "lazy"
 
 # --- validation: the test_graph project at test_graph/ is composed from the
 #     test-graph Gradle SDK and build-logic, vendored below. Its three graphs

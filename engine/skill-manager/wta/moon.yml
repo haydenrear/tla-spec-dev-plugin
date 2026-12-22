@@ -1,0 +1,17 @@
+language: 'python'
+tasks:
+  build:
+    command: 'uv build --out-dir dist'
+    inputs:
+      - 'src/**/*'
+      - 'pyproject.toml'
+      - 'README.md'
+    outputs:
+      - 'dist'
+  test:
+    command: 'uv run --frozen --group dev python -m pytest -q tests'
+    inputs:
+      - 'src/**/*'
+      - 'tests/**/*'
+      - 'pyproject.toml'
+      - 'uv.lock'

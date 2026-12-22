@@ -36,6 +36,12 @@ validationGraph {
      * those artifacts live at THIS plugin's root, so they now measure the
      * carrier layout rather than skt's former standalone one.
      */
+    testGraph("sktMonorepo") {
+        node("sources/skt_wrapper_installed.py")
+        node("sources/skt_wta.py")
+        node("sources/skt_monorepo.py")
+    }
+
     testGraph("sktSurface") {
         node("sources/skt_wrapper_installed.py")
         node("sources/skt_status_tiers.py")

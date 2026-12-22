@@ -106,7 +106,11 @@ means the pass completed (skips included — a skip is the gate working),
 and the pass was abandoned.
 
 The summary reports a **free-space delta**, measured with `statvfs`
-before and after, and no per-worktree size. These homes are cloned
-copy-on-write, so `du` bills every shared block to every copy and
-over-reports by roughly 30x — a home `du` called 1.1 GB cost 33.7 MB of
-real space.
+before and after. Per removed worktree it reports what `skill-manager
+cache report --json` measured that home to hold of its own, read just
+before the removal (`steps[].home` and `homes_private_bytes` in the
+JSON). Where the CLI has no instrument for it (`measured: false`), or
+predates the command, no per-worktree size is given. A dry run measures
+nothing. No size comes from `du`: these homes are cloned copy-on-write,
+so `du` bills every shared block to every copy and over-reports by
+roughly 30x — a home `du` called 1.1 GB cost 33.7 MB of real space.

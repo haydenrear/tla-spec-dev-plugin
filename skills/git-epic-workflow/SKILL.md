@@ -29,6 +29,18 @@ skill-imports:
 
 # git-epic-workflow
 
+For a ticket plan, read the assignment first. Name its exact epic branch
+as the base and PR target in the plan, use `Refs #<issue>`, and stop at PR
+open. For review settings, read `references/human-review.md` (plan) and
+`references/epic-ticket.md` (assignment) directly. When the human takes the
+merges, set `merges: human` on the plan. The assignment still says
+`merged_by: epic-owner` because the ticket agent never owns the merge.
+
+Validate with `uv run --script <skill-dir>/scripts/validate_epic_plan.py <plan>`.
+Add `--force` for an explicit owner waiver of a blocking check. Partial goal
+retirement alone is advisory. Report observed warnings separately from any
+failure to run the validator.
+
 Coordinate several GitHub issues through one `epic/<slug>` branch and one shared
 desired/current TLA+ workflow. The epic branch is the integration branch; ticket
 branches start from it and target it. The default branch changes only through the
@@ -90,7 +102,7 @@ the rule names — moved, not dropped.
     has its own gitignored `<worktree>/.skill-manager`; nothing in it appears in
     any PR, and an epic cannot finalize until every one has been through
     `skill-manager home close-out`. **The epic agent owns that change
-    management.** The declared worktree+home pair is one `skt ticket new`
+    management.** The declared worktree+home pair is one `skt ticket new <T> --base HEAD --path <declared-path>`
     command, and you test the resulting PATH, not the exit code
     (`references/worktree-lifecycle.md`). A home only reaches one tier up, so a
     unit you improved also needs `skill-manager unit publish` — and that needs

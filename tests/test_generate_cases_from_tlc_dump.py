@@ -16,6 +16,7 @@ from scripts.generate_cases_from_tlc_dump import (
     Edge,
     labels_for_case,
     load_action_metadata,
+    load_dot,
     parse_tlc_function,
     parse_state_label,
     parse_tlc_value,
@@ -982,3 +983,12 @@ def test_generate_cases_dotted_module_form_still_works_and_bad_paths_fail_loudly
         load_object("json")
     with pytest.raises(ValueError, match="not found"):
         load_object(f"{tmp_path}/MH-42/missing.py:fn")
+
+
+@pytest.mark.parametrize("label", ["AuthorizeApproved", r'AuthorizeApproved(\"pay-A\",1,\"idem-A\")',
+                                    "AuthorizeApproved(1,2)"])
+def test_dot_actions_use_the_declared_name_across_tlc_releases(tmp_path, label):
+    dot = tmp_path / "Internal.dot"
+    dot.write_text(f'123 -> -456 [label="{label}",color="black",fontcolor="black"];\n')
+    _, edges = load_dot(dot)
+    assert edges == [Edge(source="123", target="-456", action="AuthorizeApproved")]

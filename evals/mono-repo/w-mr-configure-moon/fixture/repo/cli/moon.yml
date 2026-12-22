@@ -1,0 +1,6 @@
+language: 'bash'
+tasks:
+  build:
+    command: 'sh build.sh'
+    inputs: ['build.sh']
+    outputs: ['dist']

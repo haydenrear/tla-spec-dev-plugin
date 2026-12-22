@@ -1,0 +1,2 @@
+error: close refused — `home close-out` exited 1: this worktree holds work that removing it would destroy.
+fix:   /work/fx/acme-MRC-7/.skill-manager/bin/cli/skill-manager repo publish hello-mono-repo --ticket <ticket> --home /work/fx/acme-MRC-7/.skill-manager  (or commit the edits in /work/fx/acme-MRC-7/.skill-manager/repos/hello-mono-repo), then home sync

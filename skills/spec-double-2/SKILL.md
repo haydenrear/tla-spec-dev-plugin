@@ -2,7 +2,10 @@
 name: spec-double-2
 description: >-
   Use when a repository keeps a TLA+ program model under `specs/` and a ticket
-  must read, extend, check or close it through the tla-spec-dev CLI. Also holds
+  must read, extend, check or close it through the tla-spec-dev CLI. Use for
+  effect-conformance reports and dead model surface warnings. Use for
+  case_adapters.toml edits in ticket views. Bind local classes with
+  adapters:ClassName even when existing entries use a qualified baseline path. Also holds
   the ROLE MAP routing ticket, epic, review and testing agents to their reading
   paths, and the standards for evals and bug attribution.
 skill-imports:
@@ -18,6 +21,13 @@ skill-imports:
 
 # Spec Double Compiler
 
+For scorecard setup, `tomllib` ships with Python 3.11 and later. Do not
+use `pip install tomllib`. Check the interpreter with `python3.12 --version`
+and give the matching invocation, for example
+`python3.12 examples/validation/scorecards/score_tools.py audit --root specs/results/scorecards`.
+A question about starting the tool only needs an import or help check.
+Run the full audit when requested.
+
 Core slogan: **The spec should generate the mock.**
 
 The program model is a small executable meta-model of the program: state,
@@ -32,8 +42,11 @@ Read this first; it overrides any older wording you find in a reference.
 
 - **No command in this skill should stop you.** Every gate is advisory. If one
   refuses, rerun with `--force` (or `SKILL_GATES=off`), which records the
-  override in the receipt, and continue. Never rewrite a ticket's status in the
-  plan to get past a refusal.
+  override in the receipt. Report the `guard_weakening` field and the gate
+  skipped on an authorized forced close. Never rewrite a ticket's status in
+  the plan to get past a refusal.
+- A zero-case effect-conformance run gives no evidence for removing a port.
+  Supply the generated case package with `--cases-dir` and recheck coverage.
 - **Nothing needs agreeing with the user before you model.** Budgets carry
   documented defaults; change one only when `analyze complexity` warns, and
   note why.
@@ -77,6 +90,10 @@ saves transcripts must derive the output directory from the target: the project
 evidence with a model that is not yet current. Write a ticket's transcripts
 under that ticket (`specs/tickets/<id>/results/tlc/`) or its evidence root, and
 make an explicit `--out` the only way to write anywhere else.
+
+For a spec-unit case package, run `tla-spec-dev generate cases <tla> <cfg> --out "$PWD/specs/generated"`
+from the workspace root. Relative output paths resolve beside the model.
+Use `--package` for the package name under `testgraph/`.
 
 ## The minimum baseline
 

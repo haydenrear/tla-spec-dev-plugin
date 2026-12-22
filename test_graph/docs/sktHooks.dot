@@ -1,0 +1,9 @@
+digraph "sktHooks" {
+  rankdir=LR;
+  node [shape=box,fontname="Courier"];
+  "skt.wrapper-installed" [label="skt.wrapper-installed\n(testbed, uv)"];
+  "skt.check-cached-costs-one-read" [label="skt.check-cached-costs-one-read\n(assertion, uv)"];
+  "skt.hook-contract" [label="skt.hook-contract\n(assertion, uv)"];
+  "skt.wrapper-installed" -> "skt.check-cached-costs-one-read";
+  "skt.wrapper-installed" -> "skt.hook-contract";
+}

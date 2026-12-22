@@ -224,7 +224,10 @@ def new(ref: str, run_id: str | None = None, path: str | None = None,
     if worktree.exists():
         raise RegressError(f"{worktree} already exists", fix="pass --path <dir> or another --id")
     branch = f"regress/{run_id}"
-    _git(["worktree", "add", "-b", branch, str(worktree), sha], start)
+    try:
+        _sibling("project_checkout").create(start, worktree, branch, sha)
+    except _sibling("wt").WtError as exc:
+        raise RegressError(exc.reason) from exc
     if home:
         try:
             _bootstrap_home(worktree, start)
@@ -233,9 +236,7 @@ def new(ref: str, run_id: str | None = None, path: str | None = None,
                 raise RegressError(f"the home was created but cannot run graphs: {gap}",
                                    fix="run in the development checkout instead: skt regress adopt")
         except RegressError:
-            subprocess.run(["git", "worktree", "remove", "--force", str(worktree)],
-                           cwd=str(start), capture_output=True, text=True)
-            subprocess.run(["git", "branch", "-D", branch], cwd=str(start), capture_output=True, text=True)
+            print(f"checkout retained: skt close-out --worktree {worktree}", file=sys.stderr)
             raise
     state.mkdir(parents=True, exist_ok=True)
     run = {
@@ -360,6 +361,7 @@ def find_runner(run: dict, explicit: str | None = None, start: str | Path = ".",
         homes.append(Path(os.environ["SKILL_MANAGER_HOME"]))
     homes += [_main_worktree(start) / ".skill-manager", Path.home() / ".skill-manager"]
     for home in homes:
+        candidates.append(home / "repos" / "tla-spec-dev" / "skills" / "test-graph" / "scripts" / "run.py")
         candidates.append(home / "plugins" / "tla-spec-dev" / "skills" / "test-graph" / "scripts" / "run.py")
         candidates.append(home / "skills" / "test-graph" / "scripts" / "run.py")
     for candidate in candidates:
@@ -1501,6 +1503,7 @@ def _orphan_changes(record: dict, worktree: Path, start: str | Path) -> list[str
 
 
 def close(run_id: str, keep_state: bool = False, start: str | Path = ".", *,
+          yes: bool = False, plan: str | None = None,
           accept: str | None = None, reject: str | None = None) -> int:
     record = load_run(run_id, start)
     worktree = Path(record["worktree"])
@@ -1533,24 +1536,10 @@ def close(run_id: str, keep_state: bool = False, start: str | Path = ".", *,
         if registered:
             if _git(["rev-parse", "--abbrev-ref", "HEAD"], worktree) != branch or common_dir(worktree) != common_dir(start):
                 raise RegressError("candidate worktree identity changed; preserving checkout")
-            left = tree_changes(record)
-            if left["uncommitted"]:
-                what = ", ".join(left["untracked"][:5]) or "modified tracked files"
-                raise RegressError(
-                    f"{worktree} holds uncommitted work ({what})",
-                    fix=f"commit or delete it in {worktree}, then close again",
-                )
         else:
-            # An orphan from an earlier call: git no longer lists it, so the
-            # checks above cannot run inside it. Compare its files with the
-            # run's branch through a scratch index before deleting anything.
-            leftover = _orphan_changes(record, worktree, start)
-            if leftover:
-                raise RegressError(
-                    f"{worktree} is no longer a git worktree, and it holds work that is not on "
-                    f"{branch or record['sha'][:10]} ({', '.join(leftover[:5])})",
-                    fix=f"copy what you need out of {worktree}, delete the directory, then close again",
-                )
+            changes = _orphan_changes(record, worktree, start)
+            raise RegressError("unregistered checkout preserved; inspect the path before retrying: "
+                               + ", ".join(changes))
     if _sibling("regress_batch").decide(record, start, accept, reject):
         if not (accept or reject):
             return 0
@@ -1564,39 +1553,15 @@ def close(run_id: str, keep_state: bool = False, start: str | Path = ".", *,
             shutil.rmtree(record["state"], ignore_errors=True)
             print(f"released {worktree} (adopted; the worktree and its branch are left as they are)")
         return 0
-    if registered:
-        try:
-            # --force: build output under test_graph/build is untracked, and expected.
-            _git(["worktree", "remove", "--force", str(worktree)], start)
-        except RegressError:
-            # git can drop the registration and then fail to delete the
-            # directory ("Directory not empty") when something wrote into it
-            # meanwhile. Seen live: the files stayed, and every later close
-            # died on "not a git repository". The sweep below finishes it.
-            if _is_registered_worktree(worktree, start):
-                raise
-    _git(["worktree", "prune"], start)
-    if worktree.is_dir():
-        if _is_registered_worktree(worktree, start):
-            raise RegressError(f"git still lists {worktree} as a worktree and did not remove it",
-                               fix=f"git worktree remove --force {worktree}, then close again")
-        # Not a worktree any more, and checked for uncommitted work above
-        # (inside it while git still listed it, through a scratch index if not).
-        shutil.rmtree(worktree, ignore_errors=True)
-        if worktree.is_dir():
-            raise RegressError(
-                f"could not delete {worktree}: something is still writing into it",
-                fix="stop what is writing there (a Gradle daemon from the lap?), then close again",
-            )
+    if not registered:
+        raise RegressError("checkout is missing; inspect the registration before retrying")
+    command = ["skt", "regress", "close", run_id]
+    if keep_state:
+        command.append("--keep-state")
+    code, removed = _sibling("project_checkout").close(start, worktree, command, yes=yes, plan=plan)
+    if not removed:
+        return code
     kept = ""
-    if branch:
-        ahead = subprocess.run(["git", "rev-list", "--count", f"{record['sha']}..{branch}"],
-                               cwd=str(start), capture_output=True, text=True)
-        if ahead.returncode == 0 and ahead.stdout.strip() == "0":
-            _git(["branch", "-D", branch], start)
-        elif ahead.returncode == 0:
-            # The agent's fixes. Deleting the only ref to them is not this command's call.
-            kept = f"; branch {branch} kept ({ahead.stdout.strip()} fix commit(s))"
     if keep_state:
         record["released"] = True
         _save_run(record)
@@ -1661,7 +1626,8 @@ def main(args) -> int:
                 except BlockingIOError:
                     raise RegressError(f"regress {args.target} is already running") from None
                 if verb == "close":
-                    return close(args.target, keep_state=args.keep_state, accept=args.accept, reject=args.reject)
+                    return close(args.target, keep_state=args.keep_state, accept=args.accept, reject=args.reject,
+                                 yes=args.yes, plan=args.plan)
                 return run_cli(args)
         if verb == "info":
             return info(args.target)

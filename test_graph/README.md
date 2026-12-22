@@ -3,6 +3,16 @@
 This graph validates the `tla-spec-dev` workflow against a disposable git
 repository created under `test_graph/build/validation-reports/<runId>/`.
 
+## Embedded engine
+
+From the plugin root, use `python3 test_graph/run-graphs.py --engine --list`.
+Omit `--list` for the default suite or repeat `--only NAME` to select graphs,
+including local opt-ins. Reports and sweep ledgers are in
+`engine/skill-manager/test_graph/build/`. Read the ledger for failures.
+The engine runner shares the workspace SDK and keeps its own working
+directory for relative fixtures. The live RunPod case study was retired.
+The regular source-tracking and gateway tests remain.
+
 ## One command
 
 ```bash
@@ -10,13 +20,71 @@ python3 test_graph/run-graphs.py          # materialise bindings, run all three 
 python3 test_graph/run-graphs.py --list   # classification only; runs nothing
 ```
 
-Five graphs are registered. Three run by default — `specWorkflow`,
-`cliWorkflow`, `effectProviderExamples` — and two are opt-in, `sktSurface` and
-`sktHooks`, because their pinned-interpreter matrix may download CPython through
+Six graphs are registered. Three run by default — `specWorkflow`,
+`cliWorkflow`, `effectProviderExamples` — and three are opt-in, `sktSurface`,
+`sktHooks` and `sktMonorepo`, because their pinned-interpreter matrix may download CPython through
 uv (`net:external`). None is dead, and `--list` prints each classification and
 its reason rather than leaving it to be inferred. Verdicts are read from
 each run's own `summary.json`; a graph with no fresh report is UNDECIDED, not
 green. The command always exits 0: it reports, it does not gate.
+
+## Test skt against a Skill Manager checkout
+
+Set `MRC_SKILL_MANAGER_ROOT` to the absolute path of a Skill Manager checkout
+that includes `wta/`, `examples/hello-mono-repo` and the JBang launcher. Use
+the plugin worktree's graph provider as described below.
+
+```bash
+export MRC_SKILL_MANAGER_ROOT=/absolute/path/to/skill-manager
+python3 test_graph/run-graphs.py --only sktMonorepo
+```
+
+Read the final verdict and the node logs. Missing prerequisites fail the graph.
+It needs Git, uv, a JDK, JBang and the dependencies of the pinned Moon
+runner. With warm caches, `JBANG_OFFLINE=true`, `UV_OFFLINE=1` and
+`npm_config_offline=true` allow a disconnected run. The fixture copies a
+bundled Node distribution from `MRC_NODE_CACHE` (default
+`~/.skill-manager/pm/node`) when available. Otherwise provisioning may
+download it.
+
+* `skt.wta-deletion` runs the plugin installer’s wrappers against the selected
+  WTA. An outside checkout changes a submodule index. The wrapper must show
+  the loss, reject stale confirmation and leave the staged bytes intact.
+* `skt.moon-ticket` installs the example from a local Git remote and stages
+  the three workflow skills with the plugin's wrapper installer. It runs
+  `skt ticket new` with home creation enabled. It checks each agent projection,
+  verifies two linked Git revisions and relocated project wrappers,
+  provisions the runner per home, compares Moon hashes and build counts,
+  exercises the smoke workflow, then checks dirty refusal and clean retirement.
+  The temporary Moon workspace also runs the plugin's mono-repo eval grader
+  controls and restores their report in the ticket. These are deterministic
+  controls. Full installation also verifies cold pytest aliases and read-only
+  cache links against the source home. Live agent scores come from `evals/run.sh`.
+
+The graph creates a new temporary project and output store on every run.
+No existing worktree or installed unit is a deletion target.
+
+### Full plugin installation
+
+Set `MRC_FULL_PLUGIN=1` on the same `sktMonorepo` command to exercise a
+Git install of this plugin's **committed HEAD** and its transitive dependencies.
+This mode disables live agent bindings, checks installer failures and the
+installed Git revision, and runs `home sync` before clean retirement.
+Use a clean checkout when comparing the installed plugin with the graph's
+working-tree grader controls. This mode requires the plugin's native tools on
+PATH and may resolve external dependencies. Allow extra time for the installers.
+
+For disconnected runs, `MRC_DEPLOY_CDC` and `MRC_TRACING_SKILL` point to
+local clones of the corresponding GitHub dependencies. The latter must also
+contain the tracing commit pinned by deploy-cdc. Set `MRC_UV_CACHE` to the
+bundled `pm/uv` directory and `MRC_WHEELS` to a wheel directory that includes
+the transitive runtime and build requirements. Set `TLA2TOOLS_URL` to a
+trusted local `file://` URL for the TLC jar. The Git URL rewrites and uv
+configuration are scoped to the temporary user. With deploy-cdc `f027378`
+and its tracing dependency `618d331`, SDK 1.46.1 lacks the imported
+`LoggingHandler`. Use a scratch `PIP_CONSTRAINT` file containing
+`opentelemetry-sdk==1.45.3` to reproduce the compatible run. Keep this
+constraint visible when reporting results.
 
 ## Running a graph directly
 

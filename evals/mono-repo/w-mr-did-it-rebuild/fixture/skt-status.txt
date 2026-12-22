@@ -1,0 +1,13 @@
+skt status — /work/fx/acme
+checkout   standalone repo, branch main
+home       /work/fx/acme/.skill-manager — tier: project, policy: live
+parent     /work/fx/userhome/.skill-manager — this home was cloned from it and syncs back to it
+publish    edited a unit here? `skt publish <unit>` — syncs it to the parent above, then publishes to the unit's own git repo. Nothing else carries an edit out of this home; git does not.
+writes     this session writes /work/fx/acme/.skill-manager. Never write /work/fx/userhome/.skill-manager, or any other home, by hand.
+cli        hello-mono-repo/@moonrepo/cli
+units      1 installed (1 change-managed)
+  hello-mono-repo 0.1.0 repo [cm] 2f06913c
+mono-repos 1 — how-to: the `mono-repo` skill; one in full: skt repo <name>; build: skt moon run <project>:<task>
+  hello-mono-repo@2f06913 primary, writable — 2 members; moon 2.6.8 provisioned, 2 targets (1 workflow); cache repos=shared, moon-store=shared
+plugins    none
+next       skt check — new-version and sync notifications

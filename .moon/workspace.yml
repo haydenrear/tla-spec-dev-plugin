@@ -1,0 +1,19 @@
+projects:
+  engine-cli: 'engine/skill-manager'
+  wta: 'engine/skill-manager/wta'
+  discovery: 'skills/discovery'
+  git-epic-workflow: 'skills/git-epic-workflow'
+  git-integration-repo: 'skills/git-integration-repo'
+  git-issue: 'skills/git-issue'
+  git-issue-workflow: 'skills/git-issue-workflow'
+  mono-repo: 'skills/mono-repo'
+  plugin-repository: 'skills/plugin-repository'
+  skill-manager: 'skills/skill-manager'
+  skt: 'skills/skt'
+  spec-double-2: 'skills/spec-double-2'
+  test-graph: 'skills/test-graph'
+  unit-authoring: 'skills/unit-authoring'
+experiments:
+  casOutputsCache: true
+cache:
+  unstable_sharedWorktreeCache: true

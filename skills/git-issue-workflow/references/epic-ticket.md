@@ -93,69 +93,27 @@ epic branch to `commit_oid`/`tree_oid` once, create-only
 `refs/index-bases/<repo-id>/<tree_oid>` retention ref, branch from the pinned
 commit — never re-resolve `origin/epic/<slug>` afterwards):
 
-In a home carrying the `skt` plugin, the whole block below is one command —
-declared path, pinned base, retention ref, and the worktree's own home, rolled
-back together on bootstrap failure. `skt` is a plugin, so **`skills/` is the
-wrong place to look for it**; this is the test:
+Use SKT for both the declared path and the pinned base. When the assignment
+names current HEAD, use `--base HEAD` from the assigned checkout. Otherwise
+pass the pinned commit. If the assignment supplies a ticket key or path, use
+it verbatim.
 
 ```bash
-SMH="${SKILL_MANAGER_HOME:-$HOME/.skill-manager}"
-test -x "$SMH/bin/cli/skt"        # -> use the one command below
+skt ticket new <ticket> --base <revision> --path <declared-path>
 ```
 
-```bash
-git fetch origin
-commit_oid=$(git rev-parse origin/epic/<slug>)
-skt ticket new <issue-number>-<slug> --base "$commit_oid" --path ../wt-<issue-number>-<slug>
-cd ../wt-<issue-number>-<slug>
-```
-
-Without skt, the same conventions by hand.
-
-**If you are reading this because the front door was not *found*, that is a
-defect worth reporting.** The block below is for a repository that genuinely has
-no `skt` and no `wt` — not for one where the wrapper was present and you looked
-in `skills/`, or ran it and it failed. It works either way, which is exactly why
-its use is silent unless you say which case you were in: run the `-x` tests
-first, and if either resolved, name the reason on the PR (`SKILL.md` §*Reaching
-a by-hand route is itself a finding*).
-
-```bash
-git fetch origin
-test -z "$(git status --porcelain)" || { echo "dirty tree — reconcile first"; exit 1; }
-commit_oid=$(git rev-parse origin/epic/<slug>)
-tree_oid=$(git rev-parse "origin/epic/<slug>^{tree}")
-git update-ref "refs/index-bases/$(basename "$(git rev-parse --show-toplevel)")/${tree_oid}" "$commit_oid" ""
-# ONE chained command, deliberately. `git worktree add` alone creates a checkout
-# with NO Skill Manager home — an agent launched there reads and writes the
-# operator's global ~/.skill-manager. The W2 eval measured an agent running the
-# add and stopping, so the two halves are not separable here:
-git worktree add ../wt-<issue-number>-<slug> \
-  -b feature/<issue-number>-<slug> "$commit_oid" \
-  && "$(for d in "${SKILL_MANAGER_HOME:-$HOME/.skill-manager}"/skills/git-issue-workflow "${SKILL_MANAGER_HOME:-$HOME/.skill-manager}"/plugins/*/skills/git-issue-workflow; do [ -d "$d" ] && { printf %s "$d"; break; }; done)/scripts/bootstrap-home.sh" \
-       --root ../wt-<issue-number>-<slug>
-
-cd ../wt-<issue-number>-<slug>
-```
-
-**Why this is the one place that still branches by hand.** Ordinary tickets use
-`wt new <ticket> "$commit_oid"`, which creates the worktree *and* its home in one
-step — but it puts the worktree at `<parent>/<repo>-<ticket>`, and an epic
-assignment **declares** the worktree path and the branch. The assignment wins, so
-the worktree is created by hand at the declared path and the home is bootstrapped
-as its own second step. That is the only difference — the home the two routes
-produce is identical, and **teardown is the same one command**, because
-`wt close` resolves a ticket by searching for `<parent>/*-<ticket>` rather than
-by the name `wt new` would have chosen:
-`"$WT" close <issue-number>-<slug>` (verified against a hand-made
-`../wt-<issue-number>-<slug>`).
+Enter the returned directory and check its revision against the caller's
+pin. If the launcher is missing in a live project, follow
+`worktrees.md` to locate the bundled `wt`. Keep the same arguments. If
+creation failed, inspect `skt ticket info <ticket>` for a retained checkout
+before retrying. Creating a Git checkout alone leaves the home unprovisioned.
 
 If the feature branch already exists legitimately, attach or enter its declared
 worktree and reconcile it with the latest `origin/epic/<slug>` instead of running
 the creation command again. Preserve any assigned work already present.
 
 Never start an epic ticket from `origin/main`, another default branch, the stale
-`base_sha`, or a sibling ticket branch. Do not use the ordinary `wt new` flow or
+`base_sha`, or a sibling ticket branch. Do not rely on an implicit base or
 create per-constituent branches: the epic assignment owns the branch topology for
 this ticket.
 
@@ -417,8 +375,10 @@ The PR body must contain:
   `references/goal-signal.md`;
 - the append-only close-history path;
 - the resulting ticket commit SHA;
-- the `home close-out` verdict for this worktree, naming every blocking unit and
-  every unit you published with `unit publish`. The epic agent reconciles this
+- the **rehearsed close-out plan** for this worktree (below): its id and digest,
+  the home close-out verdict naming every blocking unit and every unit you
+  published with `unit publish`, and wta's announced set and digest or its
+  refusal verbatim. The epic agent reconciles this
   home into the project home at wave close and later deletes the worktree without
   being able to see inside it, so this line and the *Machinery friction* list
   below are the only places that fact survives;
@@ -478,24 +438,45 @@ An ordinary ticket runs `home close-out` and then removes its worktree
 `epic/<slug>` at wave close and removes every worktree in one sweep at the end of
 the epic, so you leave yours standing. That does **not** postpone the home
 question. The epic agent reconciles this home into the project home at wave close,
-in serial, and it acts on the close-out verdict and the *Machinery friction* list
-in your PR body — which is precisely why you write them.
+in serial, and it acts on the rehearsed close-out plan and the *Machinery friction*
+list in your PR body — which is precisely why you write them.
 
 Your home is `<worktree>/.skill-manager`, a real copy of the project home, and it
 is gitignored — so nothing you changed inside it is in the PR you just opened, in
 the sealed close-history entry, or in any of the evidence you attached.
 
-Before you stop:
+Before you stop, **rehearse the close-out plan and include it in the hand-back**
+(MRC-55, owner Q6 at step 2f). Do not run `skill-manager home close-out` yourself,
+and never pass `--yes` to a close-out:
 
 ```bash
-# 1. Did I change a skill while working this ticket?
-<main-working-tree>/.skill-manager/bin/cli/skill-manager home close-out \
-    --home ../wt-<issue-number>-<slug>/.skill-manager \
-    --into <main-working-tree>/.skill-manager --json
+skt ticket closeout new --ticket <ticket> --issue <number>      # prints <id>; set "push": false in its draft.json
+skt ticket closeout plan <id>                  # rehearsal: deletes nothing, never passes --yes
 ```
 
-Here the gate is **read-only**: it writes nothing, you run it for the verdict, and
-the verdict is what the epic agent reads.
+Use the number of the issue carrying this ticket's assignment. On `closeout new`,
+`--issue` lets the planner check that assignment without scheduling issue closure.
+
+The plan's last two steps are this worktree's close-out, in order: the home
+close-out (`skill-manager home close-out --home <worktree>/.skill-manager --into
+<main-working-tree>/.skill-manager`, which only reads) and `wta close-out --worktree
+<worktree>` (the directory and its branch). Both are rehearsed as dry runs: the
+home close-out's own verdict, and wta's announcement without `--yes`. The plan
+records the announced set, its digest and every refusal verbatim. **A refusal is a
+blocker in the plan, not a step**: `WTA-DIR-UNREADABLE` (a path wta cannot read), a
+home close-out blocker. Everything inside your worktree (your home's checkouts, a
+nested home) is listed with its state, `!!` on uncommitted or unpushed work: copy it.
+Copy the plan id and digest, the announced set and wta's digest, and the blockers
+into the PR body and your hand-back. The rehearsal prints wta's listing and its
+digest, never a confirm command. Rehearsing from your own worktree against the
+real project repository is allowed (owner Q3, step 2g): it writes only plan state
+under the repository's `.git/skt-closeout/` and deletes nothing. A draft with a
+local step (a spec close, the workflow close, a commit) cannot also close the
+worktree: leave those out of the rehearsal. **You never apply it** — no `skt
+ticket closeout apply`, no `--yes`, no `home close-out` by hand; the epic agent
+applies, at retire (git-epic-workflow `references/worktree-lifecycle.md` §5a).
+
+What follows is about reading the home close-out verdict the plan carries.
 
 `--into` is the **main working tree's** home — the one yours was cloned from, not
 `$PWD`'s nearest git toplevel, which from inside a worktree names that worktree's
@@ -506,14 +487,14 @@ epic agent reconciles on it. Name a **resolved CLI path** rather than a bare
 `skill-manager`, for the same reason that page gives: an older release first on
 `PATH` exits 2.
 
-- **Clean:** say so in the PR body, one line. The epic agent needs to know the gate
-  was already green, not to guess.
+- **Clean:** say so in the PR body, one line. The epic agent needs to know the
+  rehearsal was already green, not to guess.
 - **Blockers:** for an improvement to a skill, the command that matters is
   `skill-manager unit publish <unit> --ticket <ticket>` — it puts the edit in the
   unit's own repository, the only route that reaches sibling projects and the only
   one that outlives this machine, and it contends with nothing because it writes
-  that unit's own repo. That one is yours to run. Then re-run the gate and record
-  the verdict in the PR body.
+  that unit's own repo. That one is yours to run. Then re-plan
+  (`skt ticket closeout plan <id>`) and record the new rehearsal in the PR body.
 - Do **not** run `skill-manager home sync` into the project home. That home is one
   shared destination, concurrent tickets in your wave cannot see each other writing
   it, and races there are the bug this rule exists for; the epic agent reconciles
@@ -588,8 +569,9 @@ things change, and the full contract is "The evaluation ticket" in
 - [ ] PR body carries `## Review input` — opened by the delivery line, then hot
       spots, decisions and overrides, where I'd look for bugs, machinery
       friction — each evidence-cited
-- [ ] `home close-out` run as a read-only gate and its verdict stated in the PR
-      body; any skill edit published with `unit publish`; no `home sync` into the
-      project home; worktree left standing for the epic agent to reconcile and
-      later sweep
+- [ ] close-out plan rehearsed (`skt ticket closeout plan`) and carried in the PR
+      body and hand-back: plan digest, home close-out verdict, wta's announced set
+      and digest, blockers verbatim; never applied, no `home close-out` run by
+      hand; any skill edit published with `unit publish`; no `home sync` into the
+      project home; worktree left standing for the epic agent to apply at retire
 - [ ] Work stopped for external review; issue and default branch untouched
