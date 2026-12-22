@@ -1,5 +1,5 @@
 {
   "name": "tla-spec-dev",
-  "version": "0.31.0",
+  "version": "0.31.1",
   "description": "The TLA+ program-model toolchain: the spec-double-2 skill, the tla-spec-dev CLI, and the workflow skills that drive them, versioned and improved as one unit."
 }

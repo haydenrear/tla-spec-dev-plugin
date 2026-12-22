@@ -1,6 +1,6 @@
 [repo]
 name = "tla-spec-dev"
-version = "0.31.0"
+version = "0.31.1"
 description = "TLA+ program models, workflow skills and their CLIs"
 members = [".", "skills/*"]
 

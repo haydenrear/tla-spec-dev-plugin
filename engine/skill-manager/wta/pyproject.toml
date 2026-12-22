@@ -1,6 +1,6 @@
 [project]
 name = "wta"
-version = "0.31.0"
+version = "0.31.1"
 description = "The worktree engine: the one code that adds, removes, moves, prunes and releases a git checkout or worktree in a skill-manager home; destructive verbs announce what they delete."
 readme = "README.md"
 requires-python = ">=3.11"

@@ -17,3 +17,5 @@ experiments:
   casOutputsCache: true
 cache:
   unstable_sharedWorktreeCache: true
+vcs:
+  defaultBranch: main

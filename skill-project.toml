@@ -31,7 +31,7 @@
 
 [project]
 name = "tla-spec-dev"
-version = "0.31.0"
+version = "0.31.1"
 description = "Generate and maintain Python spec doubles from constrained, annotated TLA+ specifications, validated by a Test Graph project and the specs/program_model adapters."
 
 # Writable development tickets defer large tool environments until requested.

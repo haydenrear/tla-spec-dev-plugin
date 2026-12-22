@@ -95,7 +95,7 @@ public final class SkillManagerCli implements Runnable {
      * line of {@code --version} exactly as the annotation used to.
      */
     // x-release-please-start-version
-    public static final String RELEASE = "skill-manager 0.31.0";
+    public static final String RELEASE = "skill-manager 0.31.1";
     // x-release-please-end
 
     @Option(names = {"-h", "--help"}, usageHelp = true,
