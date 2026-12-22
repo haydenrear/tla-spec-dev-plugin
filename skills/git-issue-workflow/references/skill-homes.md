@@ -688,9 +688,22 @@ owns worktree-lifetime state may install one executable in the project home:
 
 ```text
 <project-home>/plugins/<plugin>/lifecycle/worktree-pre-remove
+<mono-repo checkout>/<member>/lifecycle/worktree-pre-remove
 ```
 
-`close-change.sh` discovers those executables from the **project home**, in
+The second is a plugin that is a mono-repo member. Its checkout is
+`<project-home>/repos/<repo>`, or the project itself when the project is the
+mono-repo; the records under `<project-home>/installed/` say which. A member
+record that cannot be read, or names a plugin that is not there, refuses the
+removal: not knowing who holds state is not the same as nobody holding it.
+
+Every way this bundle removes a worktree runs them: `close-change.sh`,
+`skt ticket close`, `skt ticket sweep`, `skt regress close`, a close-out plan's
+apply, `skt close-out --worktree` and `skt wta close-out --worktree`. One module
+finds them for all of these, `skt`'s `lifecycle.py`. The engine run directly
+(`wta`, without `skt`) does not know about plugins and does not call them.
+
+They are discovered from the **project home**, in
 stable bytewise plugin-name order. That location is intentional: it survives
 the worktree removal, covers a `--no-home` worktree, and is the destination the
 home gate has already reconciled. It invokes the executable as:
@@ -705,9 +718,14 @@ worktree-pre-remove check \
 worktree-pre-remove release <same flags>
 ```
 
-`check` is read-only and runs on `--dry-run`. `release` runs only after the
+`check` is read-only and runs on `--dry-run`, and on every `skt` preview.
+`release` runs only after the
 home gate and every local removal precondition have passed, immediately before
-`git worktree remove`. The callback locates its own config beneath
+the worktree is removed. `skt ticket close` deletes the home and the worktree in
+two reviewed steps: `check` runs in both, `release` only in the second, when
+`--worktree-home` may already be gone, and only while the deletion set is still
+the reviewed plan. `release` must be repeatable: if the removal is then refused,
+the next close runs it again. The callback locates its own config beneath
 `--project-home`; this generic lifecycle does not interpret plugin data.
 
 Each callback is bounded to 30 seconds and its diagnostic streams to 16 KiB.

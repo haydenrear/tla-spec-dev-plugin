@@ -38,7 +38,7 @@ def retirement(start, path, command, *, yes=False, plan=None, reviewed=None):
     """Close a nested home and the worktree in separate, individually reviewed steps."""
     target = Path(path).absolute()
     home = target / ".skill-manager"
-    from . import ticket_integrity
+    from . import lifecycle, ticket_integrity
     from .sweep import gates_off
     pointer = target / ".git"
     if not pointer.exists():
@@ -63,13 +63,33 @@ def retirement(start, path, command, *, yes=False, plan=None, reviewed=None):
         if check.retained:
             lines.append("Move retained evidence outside the ticket before retirement.")
         return 20, False, lines
+    # A plugin's external state refuses before the home goes, so a refusal keeps both.
+    gate = lifecycle.Gate(target)
+    refused = gate.run("check")
+    if refused:
+        return lifecycle.REFUSED_EXIT, False, refused
     nested = home.is_dir()
     args = ["close-out", "--home", str(home)] if nested else ["close-out", "--worktree", str(target)]
+    released = []
+    if yes and gate and not nested:
+        # Release only for the reviewed set: wta would refuse a changed one after the release.
+        now = request(start, args)
+        if "skt_error" in now:
+            return now.get("exit_code") or 21, False, [now.get("client_case", ""), now["skt_error"]]
+        ann = wta.announcement_of(now["result"], required=True)
+        if ann["plan"] != plan:
+            return 20, False, ["The deletion set is no longer the reviewed plan. Nothing was released or deleted.",
+                               *wta.announcement_lines("close-out", ann,
+                                                       shlex.join([*command, "--yes", "--plan", ann["plan"]]))]
+        refused = gate.run("release")
+        if refused:
+            return lifecycle.REFUSED_EXIT, False, refused
+        released = [f"Plugin state for {target} is already released. Closing again repeats the release."]
     if yes:
         args.extend(["--yes", "--plan", plan])
     doc = request(start, args)
     if "skt_error" in doc:
-        return doc.get("exit_code") or 21, False, [doc.get("client_case", ""), doc["skt_error"]]
+        return doc.get("exit_code") or 21, False, [doc.get("client_case", ""), doc["skt_error"], *released]
     if doc["outcome"] == "announced":
         ann = wta.announcement_of(doc["result"], required=True)
         if reviewed is not None:
@@ -77,7 +97,7 @@ def retirement(start, path, command, *, yes=False, plan=None, reviewed=None):
         confirm = shlex.join([*command, "--yes", "--plan", ann["plan"]])
         return 0, False, wta.announcement_lines("close-out", ann, confirm)
     if not yes or doc["outcome"] != "ok" or (home if nested else target).exists():
-        return 21, False, ["WTA did not confirm removal of the selected path."]
+        return 21, False, ["WTA did not confirm removal of the selected path.", *released]
     if nested:
         if check.manifest:
             ticket_integrity.declare(start, target, home_closed=True)
