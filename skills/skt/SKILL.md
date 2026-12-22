@@ -145,10 +145,9 @@ derived data is stale names its fix (`skill-manager repo derive <repo>`).
 
 **How to work in one is the `mono-repo` skill** (`../mono-repo/SKILL.md`):
 the manifest, qualified names, `skt moon`, the cache questions, publishing as
-one commit, and how to tune builds and workflows. `skt ticket close` and
-`skt ticket sweep` give a home's mono-repo checkouts back (`skill-manager repo
-release --all --home <home>`) after the close-out gate accepts and before the
-worktree is removed; a dry run shows the command.
+one commit, and how to tune builds and workflows. Preview a ticket with
+`skt ticket close <T> --dry-run`. The ticket home and checkout may need
+separate reviewed plans. See the [project migration and Moon smoke test](../skill-manager/references/migrate-to-moon.md).
 
 ## Which SKT did I run?
 

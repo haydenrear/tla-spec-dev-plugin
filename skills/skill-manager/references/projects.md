@@ -12,6 +12,8 @@ Use this reference when a repository contains `skill-project.toml` or
 `skill-manager-project.toml`, or when the user asks for a project-specific
 agent harness.
 
+For a legacy TLA Spec Dev plugin installation, follow the [root and project migration guide](migrate-to-moon.md).
+
 ## Mental Model
 
 A skill project manifest is portable intent for one repository. It can

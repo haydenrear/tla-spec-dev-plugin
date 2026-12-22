@@ -250,10 +250,10 @@ skill-manager repo publish <repo> --ticket <id>             # commit, push, open
   to save them, verify a backup outside the entire ticket worktree and home
   before retrying release. Moving them out of the checkout into the ticket
   still leaves them in the deletion path. Never infer permission to discard.
-- **Before a home's directory is deleted**, its checkouts are given back:
-  `skill-manager repo release --all --home <home>`. `skt ticket close` and
-  `skt ticket sweep` run this for you after the gate accepts; never `rm -rf`
-  a home that holds a mono-repo.
+- **Before deleting a project home**, review each managed repository with
+  `skill-manager repo release <name> --home <home> --dry-run`. Confirm only
+  the reviewed plan for that name. For tickets, use `skt ticket close`.
+  See the [migration and Moon smoke test](../skill-manager/references/migrate-to-moon.md).
 
 ## Tune the environment
 

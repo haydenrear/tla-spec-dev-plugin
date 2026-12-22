@@ -445,6 +445,8 @@ consume space when built. Use `--cache-profile cheap` for read-only work.
 
 ### Release and migration
 
+[Migrate existing homes and verify Moon in a ticket](skills/skill-manager/references/migrate-to-moon.md)
+
 Use `python3 scripts/release-version.py --set X.Y.Z` to advance the plugin,
 CLI and services together. Commit the changes and run
 `bash scripts/package-release.sh` from a clean tree. A matching `vX.Y.Z`

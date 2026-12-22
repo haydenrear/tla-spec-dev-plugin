@@ -13,6 +13,8 @@ description: >-
 
 # skill-manager
 
+**Migrating a legacy plugin home?** [Upgrade the root, rebuild a project and check Moon reuse in a ticket](references/migrate-to-moon.md).
+
 **Branching from root?** In the main checkout, run the installed
 git-issue-workflow script `bootstrap-home.sh --root .` once. It clones the
 operator root before any project writes. For a particular root add
