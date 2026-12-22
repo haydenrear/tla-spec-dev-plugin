@@ -1557,6 +1557,10 @@ def passthrough(argv: list[str], start: str | Path = ".", prefix: tuple[str, ...
     if older:
         _say_client_case("SKM-WTA-UNAVAILABLE", older, clients)
         return CLIENT_EXIT
+    refused = _lifecycle_refusal(wta, argv, deadline, catalog)
+    if refused:
+        print("\n".join(refused), file=sys.stderr)
+        return 4
     cmd, env = wta.command(argv)
     try:
         proc = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -1606,6 +1610,41 @@ def passthrough(argv: list[str], start: str | Path = ".", prefix: tuple[str, ...
         for line in announcement_lines(doc["verb"], ann, confirm, doc["outcome"]):
             print(line, file=sys.stderr)
     return exit_code_for(doc, catalog)
+
+
+def _lifecycle_refusal(wta: Wta, argv: list[str], deadline: float, catalog: dict) -> list[str]:
+    """Why a project plugin stops ``wta close-out --worktree <path>``, or [] (:mod:`skt.lifecycle`).
+
+    ``check`` runs for the announcement and the confirm. ``release`` runs only when wta still
+    announces the plan being confirmed; otherwise nothing is released and wta is not asked to delete.
+    """
+    if destructive_verb(argv) != "close-out":
+        return []
+    given: dict[str, str] = {}
+    for i, (_verb, token, option) in enumerate(_resolved(argv)):
+        if option in ("--worktree", "--plan"):
+            given[option] = token.split("=", 1)[1] if "=" in token else argv[i + 1] if i + 1 < len(argv) else ""
+        elif option:
+            given[option] = ""
+    if not given.get("--worktree") or "--help" in given:
+        return []
+    from . import lifecycle
+
+    gate = lifecycle.Gate(given["--worktree"])
+    if not gate:
+        return []
+    refused = gate.run("check")
+    if refused or "--yes" not in given or not given.get("--plan") or "--check" in given:
+        return refused
+    doc = run_json(wta, ["close-out", "--worktree", given["--worktree"]], timeout=deadline, catalog=catalog)
+    if "skt_error" in doc:
+        return [f"{doc['client_case']}: {doc['skt_error']}", "Nothing was released or deleted."]
+    if doc["outcome"] != "announced":
+        return [*refusal_lines(doc, catalog), "Nothing was released or deleted."]
+    if doc["result"]["plan"] != given["--plan"]:
+        return [f"The deletion set is now plan {doc['result']['plan']}, not {given['--plan']}. Nothing was released "
+                "or deleted. Run the command without --yes and --plan to review it."]
+    return gate.run("release")
 
 
 def close_out(argv: list[str], start: str | Path = ".") -> int:

@@ -42,6 +42,7 @@ skt ticket new <T>    # ticket worktree + its own Skill Manager home, one comman
 skt ticket new <T> --base HEAD --path <declared-path>  # preserve both when assigned
 skt ticket new <T> --cache-profile cheap   # the home LINKS its caches to the project home: nothing rebuilt, nothing built through a link
 skt ticket close <T>  # teardown through the close-out gate (--into <home> names the gate's destination)
+                      # a project plugin's lifecycle/worktree-pre-remove check/release runs here; its refusal is exit 4
 skt ticket list       # every ticket worktree here, and what blocks retiring it
 skt ticket sweep      # retire many at once — dry run unless you pass --yes
 skt publish [<unit>]  # a home-edited skill -> up one tier -> its own git repo

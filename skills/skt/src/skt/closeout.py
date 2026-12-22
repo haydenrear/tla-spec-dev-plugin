@@ -619,6 +619,7 @@ def announce_worktree(step: dict, root: Path, *, epic: bool = True) -> dict:
     Returns the rehearsal entry: the argv run, wta's outcome, the announced set and digest, and a
     refusal's lines verbatim. ``problems`` is non-empty for anything but an announcement.
     """
+    from . import lifecycle
     from . import wta as wta_client
     argv = ["close-out", "--worktree", step["worktree"]]
     doc = _wta_answer(argv, root)
@@ -639,6 +640,7 @@ def announce_worktree(step: dict, root: Path, *, epic: bool = True) -> dict:
     except wta_client._Unreadable as exc:
         entry["problems"].append(f"SKM-WTA-DISAGREES: the announcement {exc}")
         return entry
+    entry["problems"] += lifecycle.Gate(step["worktree"]).run("check")
     entry["plan"] = ann["plan"]
     entry["announced"] = {kind: result["delete"][kind] for kind in wta_client.DELETE_KINDS}
     entry["kept"] = result.get("kept") or []
@@ -1529,6 +1531,21 @@ def _confirm_worktree(step: dict, root: Path, log: list) -> dict | None:
     if not step.get("wta_plan"):
         return {"step": step["id"], "reason": "no announced digest in the plan; nothing was deleted",
                 "charge": "instrument"}
+    from . import lifecycle
+    gate = lifecycle.Gate(step["worktree"])
+    if gate:
+        # The set is asked for again first: plugin state is released only for the plan's own set.
+        again = announce_worktree(step, root)
+        refused = again["problems"]
+        if not refused and again["plan"] != step["wta_plan"]:
+            return {"step": step["id"], "charge": "plan-changed", "cases": [], "lines": [],
+                    "reason": f"the set is now plan {again['plan']}, not {step['wta_plan']}. Nothing was released "
+                              "or deleted"}
+        refused = refused or gate.run("release")
+        log.append({"step": step["id"], "lifecycle": "refused" if refused else "released", "output": refused})
+        if refused:
+            return {"step": step["id"], "charge": "refused", "cases": [], "lines": refused, "deleted": [],
+                    "reason": "the close-out was refused before wta was asked to delete"}
     argv = confirm_argv(step)
     doc = _wta_answer(argv, root)
     entry = {"step": step["id"], "argv": ["wta", *argv]}

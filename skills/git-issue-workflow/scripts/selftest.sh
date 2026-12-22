@@ -3592,6 +3592,47 @@ check "$(yesno test "$LCB_ABSENT_RC" = 0 -a ! -d "$LCB3")" \
   "a_project_with_no_callback_keeps_the_existing_close_behavior" \
   "rc=$LCB_ABSENT_RC; worktree-present=$(yesno test -d "$LCB3")"
 
+# A mono-repo member is not under plugins/ at all: its record names it, and here
+# the project is itself the mono-repo. Same callback, found through the records.
+mkdir -p "$PROJ/units/holder/lifecycle" "$PROJ_HOME/installed/fixture-mono"
+cp "$CALLBACK.disabled" "$PROJ/units/holder/lifecycle/worktree-pre-remove"
+printf '{"name":"fixture-mono","unitKind":"REPO","checkout":"project"}\n' \
+  > "$PROJ_HOME/installed/fixture-mono.json"
+MEMBER_RECORD="$PROJ_HOME/installed/fixture-mono/holder.json"
+printf '{"name":"fixture-mono/holder","unitKind":"PLUGIN","subpath":"units/holder"}\n' \
+  > "$MEMBER_RECORD"
+: > "$CALLBACK_LOG"
+git -C "$PROJ" worktree add -q "$SCRATCH/proj-LCB4" -b feature/LCB4 main
+LCB4="$SCRATCH/proj-LCB4"
+LCB_MEMBER_RC=0
+( cd "$PROJ" && bare bash "$SCRIPT_DIR/close-change.sh" "$LCB4" --dry-run ) \
+  > "$SCRATCH/lcb-member.out" 2> "$SCRATCH/lcb-member.err" || LCB_MEMBER_RC=$?
+a_mono_repo_members_callback_is_found() {
+  [ "$LCB_MEMBER_RC" = 0 ] || return 1
+  [ "$(command grep -c '^check|' "$CALLBACK_LOG" || true)" = 1 ] || return 1
+  command grep -q 'fixture-mono/holder' "$SCRATCH/lcb-member.err"
+}
+check "$(yesno a_mono_repo_members_callback_is_found)" \
+  "a_mono_repo_members_callback_runs_like_an_installed_plugins" \
+  "rc=$LCB_MEMBER_RC; log=$(command tr '\n' ';' < "$CALLBACK_LOG"); stderr=$(command tail -5 "$SCRATCH/lcb-member.err")"
+
+mv "$MEMBER_RECORD" "$MEMBER_RECORD.good"
+printf '{' > "$MEMBER_RECORD"
+LCB_UNKNOWN_RC=0
+( cd "$PROJ" && bare bash "$SCRIPT_DIR/close-change.sh" "$LCB4" --force ) \
+  > "$SCRATCH/lcb-unknown.out" 2> "$SCRATCH/lcb-unknown.err" || LCB_UNKNOWN_RC=$?
+check "$(yesno test "$LCB_UNKNOWN_RC" = 4 -a -d "$LCB4")" \
+  "an_unreadable_member_record_refuses_rather_than_reading_as_no_callback" \
+  "rc=$LCB_UNKNOWN_RC; worktree-present=$(yesno test -d "$LCB4"); stdout=$(command tr '\n' ';' < "$SCRATCH/lcb-unknown.out")"
+mv "$MEMBER_RECORD.good" "$MEMBER_RECORD"
+
+LCB_MEMBER_CLOSE_RC=0
+( cd "$PROJ" && bare bash "$SCRIPT_DIR/close-change.sh" "$LCB4" ) \
+  > "$SCRATCH/lcb-member-close.out" 2> "$SCRATCH/lcb-member-close.err" || LCB_MEMBER_CLOSE_RC=$?
+check "$(yesno test "$LCB_MEMBER_CLOSE_RC" = 0 -a ! -d "$LCB4" -a "$(command grep -c '^release|' "$CALLBACK_LOG" || true)" = 1)" \
+  "a_mono_repo_members_callback_releases_before_the_removal" \
+  "rc=$LCB_MEMBER_CLOSE_RC; log=$(command tr '\n' ';' < "$CALLBACK_LOG")"
+
 # ------------------------------------------------------------------- verdict
 
 step "Result"

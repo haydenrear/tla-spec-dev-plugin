@@ -608,6 +608,7 @@ fi
 # validate it. Project-home plugins may therefore provide one executable at:
 #
 #   <project-home>/plugins/<plugin>/lifecycle/worktree-pre-remove
+#   <mono-repo checkout>/<member>/lifecycle/worktree-pre-remove
 #
 # The project home is the authority deliberately: it survives removal, covers
 # --no-home worktrees, and has already received any clean worktree-home changes
@@ -620,6 +621,8 @@ fi
 # before git removes the worktree. A non-zero result always refuses, including
 # with --force: that flag may discard home bytes, but it may not silently leak
 # an external binding.
+LIFECYCLE_PY="$SCRIPT_DIR/../../skt/src/skt/lifecycle.py"
+
 run_lifecycle_callback() {
   local callback="$1" operation="$2"
   "$PY" - "$callback" "$operation" "$WT" "$ROOT" "$INTO" "$STORE" <<'PY'
@@ -687,21 +690,36 @@ lifecycle_refuse() {
   exit "$REFUSED_EXIT"
 }
 
+# Not knowing which plugins hold state is not the same as there being none.
+lifecycle_unknown() {
+  contract_fail "$2" "cannot establish which plugins hold state for $WT"
+  printf '\nrefusing to remove %s\n  %s\n' "$WT" "$1" >&2
+  exit "$REFUSED_EXIT"
+}
+
 run_lifecycle_callbacks() {
-  local operation="$1" callback rc
-  local callbacks=()
-  while IFS= read -r callback; do
-    [ -n "$callback" ] && callbacks+=("$callback")
-  done < <(find "$INTO/plugins" -mindepth 3 -maxdepth 3 \
-      -path '*/lifecycle/worktree-pre-remove' -type f -perm -111 -print \
-      2>/dev/null | LC_ALL=C sort)
+  local operation="$1" name callback rc listed
+  local names=() callbacks=() i
+  # skt owns discovery: a plugin is <home>/plugins/<plugin> or a mono-repo member,
+  # and one reader of the member records serves this script and `skt ticket close`.
+  if [ ! -f "$LIFECYCLE_PY" ]; then
+    lifecycle_unknown "skt's lifecycle.py is not beside this unit ($LIFECYCLE_PY)" "skt sync tla-spec-dev"
+  fi
+  listed="$("$PY" "$LIFECYCLE_PY" list --project-home "$INTO")" \
+    || lifecycle_unknown "the plugin records of $INTO could not be read (above)" \
+      "bash -c \"cd '$ROOT' && skill-manager project resolve\""
+  while IFS=$'\t' read -r name callback; do
+    [ -n "$callback" ] || continue
+    names+=("$name"); callbacks+=("$callback")
+  done <<< "$listed"
 
   [ "${#callbacks[@]}" -gt 0 ] || {
     info "lifecycle: no project plugin pre-remove callbacks"
     return 0
   }
-  for callback in "${callbacks[@]}"; do
-    info "lifecycle: $operation $(basename "$(dirname "$(dirname "$callback")")")"
+  for i in "${!callbacks[@]}"; do
+    callback="${callbacks[$i]}"
+    info "lifecycle: $operation ${names[$i]}"
     rc=0
     run_lifecycle_callback "$callback" "$operation" || rc=$?
     [ "$rc" = 0 ] || lifecycle_refuse "$callback" "$operation" "$rc"
