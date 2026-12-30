@@ -67,8 +67,14 @@ def read_events(transcript: pathlib.Path) -> list[dict]:
     return events
 
 
+def _message(event: dict) -> dict:
+    # permission_denied system events carry a diagnostic string, not a turn.
+    message = event.get("message")
+    return message if isinstance(message, dict) else {}
+
+
 def _blocks(event: dict) -> list:
-    content = (event.get("message") or {}).get("content")
+    content = _message(event).get("content")
     if isinstance(content, str):
         return [{"type": "text", "text": content}]
     return content if isinstance(content, list) else []
@@ -77,7 +83,7 @@ def _blocks(event: dict) -> list:
 def case_name(events: list[dict]) -> str | None:
     """The EVAL-CASE marker from the first user message that carries one."""
     for event in events:
-        if (event.get("message") or {}).get("role") != "user" and event.get("type") != "user":
+        if _message(event).get("role") != "user" and event.get("type") != "user":
             continue
         for block in _blocks(event):
             if isinstance(block, dict) and block.get("type") == "text":
@@ -242,6 +248,7 @@ def _event(role: str, blocks: list) -> dict:
 
 def self_test() -> int:
     transcript = [
+        {"type": "system", "subtype": "permission_denied", "message": "EVAL-CASE: w-wrong"},
         _event("user", [{"type": "text", "text": "Do the thing.\nEVAL-CASE: w-demo\n"}]),
         _event("assistant", [
             {"type": "tool_use", "name": "Skill", "input": {"skill": "git-epic-workflow"}},
