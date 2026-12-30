@@ -229,3 +229,57 @@ def test_skt_entrypoint_graders():
     assert command.search("python3 skills/skt/src/skt/cli.py status")
     assert not command.search("Read install-skt.sh and src/skt/cli.py")
     assert not command.search("python3 .skill-manager/repos/tla-spec-dev/skills/skt/src/skt/cli.py status")
+
+
+def test_typed_attribution_keeps_original_locations_and_legacy_population():
+    index = module("scripts/architecture-evidence.py")
+    catch = {"id": "bug", "evidence": "legacy text"}
+    price = {"id": "cost", "evidence": {"trace": [
+        {"run": "r7", "event": "e3", "sources": ["src/a.py"]}]}}
+    ledger = {"findings": [catch], "price": [price], "reach": [{"invariant": "I"}],
+              "blind": [{"case": "T"}], "metadata": {"price": [99]}}
+    assert list(index.findings([catch], records=True)) == [("[0]", catch)]
+    assert list(index.findings(ledger)) == [("findings[0]", catch)]
+    assert list(index.findings(ledger, records=True)) == [
+        ("findings[0]", catch), ("price[0]", price),
+        ("reach[0]", {"invariant": "I"}), ("blind[0]", {"case": "T"})]
+
+
+def test_blast_radius_replays_against_ticket_model_and_original_catch():
+    import yaml
+    index = module("scripts/architecture-evidence.py")
+    ledgers = index.inventory(records=True)["ledgers"]
+    path = "specs/results/architecture-efficiency/attribution.yaml"
+    row = next(r["record"] for r in ledgers[path] if r["record"]["id"] == "CLOSEOUT-DRY-RUN")
+    evidence = row["evidence"]
+    tip = evidence["revision"]
+    assert row["measured_after"]["measured_at_commit"] == tip
+    assert evidence["trace"] is None and row["verdict"] is None
+    assert row["declared_before"] == {"value": None, "declared_at_commit": None}
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT, text=True)
+
+    if git("rev-parse", "--is-shallow-repository").strip() == "true" and any(
+        subprocess.run(["git", "cat-file", "-e", rev], cwd=ROOT).returncode
+        for rev in (tip, evidence["base"])
+    ):
+        pytest.skip("pinned attribution replay needs full history")
+    plan = yaml.safe_load(git("show", tip + ":" + evidence["plan"]))
+    ticket = next(t for t in plan["tickets"] if t["id"] == row["ticket"])
+    model, action = row["anchor"].split(".")
+    assert action in ticket["desired_actions"]
+    assert f"\n{action}(" in git("show", f"{tip}:specs/program_model/{model}.tla")
+    changes = git("diff", "--numstat", "-M", evidence["base"], tip, "--",
+                  "skills/spec-double-2/scripts/*.py").splitlines()
+    added, deleted, paths = zip(*(line.split("\t") for line in changes))
+    assert list(paths) == evidence["sources"]
+    assert set(paths) <= set(ticket["implementation_scope"])
+    assert row["measured_after"]["value"] == {
+        "files": len(set(paths)), "added": sum(map(int, added)), "deleted": sum(map(int, deleted))}
+    ref, = evidence["related"]
+    observations = yaml.safe_load(git("show", tip + ":" + ref["ledger"]))
+    original, = [r for r in observations if r["id"] == ref["id"]]
+    assert original["kind"] == "CATCH"
+    test, pin = original["pinned_by"].split("::")
+    assert f"def {pin}(" in git("show", tip + ":" + test)

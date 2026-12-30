@@ -135,7 +135,9 @@ The TLA+ subset is `references/tla_profile.md`.
 5. Before closing, **attribute what the ticket hit**: for each regression or
    defect, name the TLA+ action it happened inside (`<Module>.<Action>`, or
    `UNMODELED/<bin>`), and report it in the PR.
-   `references/bug_attribution.md`. Nothing gates on it.
+   For a requested blast radius, use the PRICE attribution form.
+   Link the model anchor, source paths and any known CATCH or trace using
+   `references/bug_attribution.md` §7. Nothing gates on it.
 
 There is no ticket-local `current/` unless you asked for one, so there is no
 convergence loop. When project `current` matches `desired_program_model`, run

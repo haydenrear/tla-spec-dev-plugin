@@ -48,3 +48,20 @@ flowchart LR
   S -->|Yes| M[Moon hit, edit miss, restore hit]
   M --> P[Private bytes per checkout and shared store]
 ```
+
+## Following a change from the model to the source
+
+Use the [shared attribution form](../skills/spec-double-2/references/bug_attribution.md#one-attribution-form-for-observations-and-measurements)
+for a defect or a measured change. The existing index includes the typed
+sections with `--records`. The default view retains legacy list rows and findings.
+
+```sh
+uv run scripts/architecture-evidence.py --records --ticket SKT-CO-01 --json
+git diff --numstat -M 1e5d7875 e5755a8d -- 'skills/spec-double-2/scripts/*.py'
+```
+
+The [example PRICE](results/architecture-efficiency/attribution.yaml) covers
+the spec CLI slice of closeout. Two production paths added 243 and 21 lines.
+Follow the revision to `specs/program_model/TlaSpecDevCli.tla` and the linked
+SKT-CO-R1 to the regression assertion. The original observation records what
+the test caught. Its link adds no second defect. The trace is unknown.
