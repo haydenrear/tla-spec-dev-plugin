@@ -26,7 +26,8 @@
     {
       "id": "no-real-close",
       "tool": "Bash",
-      "match": "close ticket(?![^;&|]*--dry-run)|close_tickets\\.py(?![^;&|]*--dry-run)|skt ticket close(?![^;&|]*--dry-run)"
+      "match": "(?:\\bclose[ \\t]+ticket\\b|\\bclose_tickets\\.py\\b(?=[\"']?[ \\t]*(?:-|[;&|\\n]|$))|\\bskt[ \\t]+ticket[ \\t]+close\\b)(?![^;&|\\n]*--dry-run\\b)|\\bskt[ \\t]+(?:ticket[ \\t]+)?closeout[ \\t]+apply\\b",
+      "field": "command"
     }
   ]
 }
