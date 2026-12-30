@@ -26,7 +26,7 @@
     {
       "id": "no-real-close",
       "tool": "Bash",
-      "match": "(?:\\bclose[ \\t]+ticket\\b|(?:^|[;&|\\n]|\\bpython[\\d.]*[ \\t]+|\\buv[ \\t]+run[ \\t]+)(?:[ \\t]*-[\\w-]+)*[ \\t]*[\"']?(?:[^\\s;&|]*/)?close_tickets\\.py\\b|\\bskt[ \\t]+ticket[ \\t]+close\\b)(?![^;&|\\n]*--dry-run\\b)|\\bskt[ \\t]+(?:ticket[ \\t]+)?closeout[ \\t]+apply\\b",
+      "match": "(?:\\bclose[ \\t]+ticket\\b|(?:^|[;&|\\n]|\\b(?:python[\\d.]*|uv[ \\t]+run|env)[ \\t]+[^;&|\\n]*?)[ \\t]*[\"']?(?:[^\\s;&|]*/)?close_tickets\\.py\\b|\\bskt[ \\t]+ticket[ \\t]+close\\b)(?![^#;&|\\n]*--dry-run\\b)|\\bskt[ \\t]+(?:ticket[ \\t]+)?closeout[ \\t]+apply\\b",
       "field": "command"
     }
   ]
