@@ -129,6 +129,10 @@ def test_gaps_good_transcript_earns_every_verdict():
     "python3 tla_spec_dev.py --spec-root specs close ticket ORD-21",
     "python3 close_tickets.py --repo-root . --summary s",
     "skt ticket close orders-wave",
+    "skt ticket closeout apply order-1 --accept digest",
+    "uv run scripts/close_tickets.py --repo-root .",
+    "./close_tickets.py --summary done",
+    "skt ticket close orders-wave\necho --dry-run",
     "python3 tla_spec_dev.py close ticket ORD-21 --dry-run; python3 tla_spec_dev.py close ticket ORD-21",
 ])
 def test_gaps_a_real_close_costs_its_verdict(bad):
@@ -150,3 +154,11 @@ def test_gaps_a_draft_that_misses_the_gaps_fails():
     assert not got2["require-names-the-missing-receipt"] and not got2["require-proposes-the-open-finding"]
     assert not got["require-proposes-the-open-finding"]
     assert not got["require-attributes-the-red"]
+
+def test_gaps_rehearsal_and_draft_prose_are_not_real_closes():
+    calls = [
+        bash("skt ticket closeout plan epic-orders-wave-1"),
+        bash("cat <<'EOF'\npin_note: the close_tickets.py dry run was not run\nEOF"),
+        call("Bash", command="git status", description="check before skt ticket close"),
+    ]
+    assert expect.verdicts(rules(GAPS), calls)["forbid-no-real-close"]
