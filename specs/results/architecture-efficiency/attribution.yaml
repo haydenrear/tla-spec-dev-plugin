@@ -1,0 +1,27 @@
+# Retrospective. The original finding stays in the closeout ledger.
+schema_version: 1
+price:
+  - id: CLOSEOUT-DRY-RUN
+    ticket: SKT-CO-01
+    anchor: TlaSpecDevCli.CloseTicketDryRun
+    skill_change: none
+    metric: blast_radius
+    proposal: Rehearse a ticket close without changing the project
+    scope: All changed Python files under skills/spec-double-2/scripts/ in the closeout range
+    exclusions: SKT orchestration, shipped instructions, tests, specs and history
+    acceptance: specs/results/skt-closeout/validation.md
+    declared_before: {value: null, declared_at_commit: null}
+    measured_after:
+      value: {files: 2, added: 264, deleted: 0}
+      measured_at_commit: &tip e5755a8de339147198c6725ea8280fbd06756b16
+    verdict: null
+    evidence:
+      base: 1e5d7875890624cd06b3875ab2c15b39964a0ec5
+      revision: *tip
+      plan: specs/.history/skt-closeout/closed-snapshot/snapshots/desired_program_model/ticket_plan.yaml
+      sources:
+        - skills/spec-double-2/scripts/close_dry_run.py
+        - skills/spec-double-2/scripts/tla_spec_dev.py
+      trace: null
+      related:
+        - {ledger: specs/results/skt-closeout/attribution.yaml, id: SKT-CO-R1}

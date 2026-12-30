@@ -3,8 +3,8 @@
 *What the record keeps about where defects come from, what caught them, and —
 the part nothing has ever kept — **where nobody looked**.*
 
-**AT-01 output. This page is read, not executed.** No script reads it, nothing
-gates on it, and no exit code anywhere depends on a field described here. The
+**AT-01 output.** Attribution is advisory. The workspace index can display
+these records. No validation outcome depends on their values. The
 only mechanical property any of it has is that the file it lives in parses,
 which `tests/test_spec_yaml_valid.py` already guards for every
 `specs/**/*.y*ml` outside `.history`.
@@ -582,6 +582,40 @@ nothing happened.
 would have cost, and it is the only reason a refusal is reviewable later.
 
 ---
+
+### One attribution form for observations and measurements
+
+Keep the existing kind and its fields. For a new attribution YAML use
+a mapping with `schema_version: 1`, CATCH rows in `findings: [...]` and
+measurements in `price: [...]` alongside `reach` and `blind` when needed.
+If the original ledger is a list, leave its rows and positions intact.
+Use a sibling `<ticket>-attribution.yaml` mapping for the measurement
+and refer back to the original finding. Never append a mapping key to a list.
+For new rows, reuse this small set of fields across CATCH, REACH, BLIND
+and PRICE. Older rows retain their original path and location.
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `ticket`, `anchor`, `skill_change` | Stable row ID within its ledger, work item, `Module.Action` or `UNMODELED/<bin>` (§7d), and §2a decision |
+| `evidence.base`, `evidence.revision` | Full commits in the owning repository. The latter pins the model and source tree |
+| `evidence.sources` | Distinct repo-relative paths observed in that comparison, restricted to the stated scope |
+| `evidence.trace` | A list of approved edits, e.g. `[{run: r7, event: e3, sources: [src/a.py]}]`, or null. Use opaque IDs and only the subset of sources each event demonstrably edited. Never include prompts, home paths or trace bodies |
+| `evidence.related` | References to original rows as `{ledger, id}` in that revision. A reference adds no finding |
+
+Keep a defect's channel, origin and pin on its CATCH. For **blast radius**
+use §7 PRICE with `metric: blast_radius`. Name the feature and scope, then
+put distinct production files, lines added and lines deleted in
+`measured_after.value` as `files`, `added`, `deleted`. Record acceptance
+evidence and exclusions. Count the base-to-accepted diff once. Keep shared
+work separate and omit a numeric result if attribution is unresolved.
+A retrospective leaves both declaration fields and verdict null. A change without a known defect has no CATCH link.
+A supplied trace identifies observed edits only. A matching path alone cannot
+establish who edited it or what caused a defect.
+
+For another statistic, give the PRICE metric a name, units and population.
+Reuse the same evidence fields. Leave unsupported values null. Keep older
+free-text evidence intact. An index can resolve the model, source and related
+row at the recorded revision without reading an agent session.
 
 ## 7a. The influence graph, and the matrix it accumulates into
 
