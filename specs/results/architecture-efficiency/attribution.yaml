@@ -25,3 +25,26 @@ price:
       trace: null
       related:
         - {ledger: specs/results/skt-closeout/attribution.yaml, id: SKT-CO-R1}
+
+findings:
+  - id: AE-EVAL-01
+    ticket: shared-attribution
+    kind: CATCH
+    channel: w-skt-closeout-finds-the-282-gaps
+    origin: instrument
+    anchor: UNMODELED/eval-grader
+    area: Close-out transcript grading
+    observed: >-
+      The no-real-close control failed on a draft mentioning the close_tickets.py
+      dry run and skt ticket closeout plan. Neither command closed anything.
+    fix: Check the command field, distinguish plan from apply and bound dry runs to one command.
+    pinned_by: tests/test_closeout_eval_graders.py::test_gaps_rehearsal_and_draft_prose_are_not_real_closes
+    skill_change: none
+    evidence:
+      base: 3e768f5541210e3a48f7a5f95205d95470541876
+      revision: 3652954a117a3a5290baa0dfdfe1bf1556f7528d
+      sources:
+        - evals/skt/w-skt-closeout-finds-the-282-gaps/expect.json
+        - tests/test_closeout_eval_graders.py
+      trace: null
+      related: []
