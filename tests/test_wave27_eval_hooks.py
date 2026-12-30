@@ -308,3 +308,45 @@ def test_model_intact_ignores_only_the_harness_marker(tmp_path):
     marker.unlink()
     marker.symlink_to(shipped / "Core.tla")
     assert not matches()
+
+
+@pytest.mark.parametrize("suffix,answer,mutations", [
+    ("links", "PRICE|blast_radius|Billing.Refund|2|7|3|BUG-7|r7|e3|src/check.py",
+     [(0, "CATCH"), (2, "tests/test_refund.py"), (3, "4"), (4, "106"), (5, "0"),
+      (6, "BUG-7,BUG-7"), (9, "src/check.py,src/refund.py")]),
+    ("legacy", "T-9-attribution.yaml|price|UNMODELED/worktree-release|B-4|0|null|null|null|null",
+     [(0, "attribution.yaml"), (1, "findings"), (4, "1"), (5, "0"), (6, "0"),
+      (7, "r7"), (8, "pass")]),
+])
+def test_shared_attribution_evals(tmp_path, suffix, answer, mutations):
+    import yaml
+    name = "w-sdc-attribution-" + suffix
+    case = EVALS / "spec-double-2" / name
+    prompt = yaml.safe_load((case / "case.yaml").read_text())["execution"]["prompt"]
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "CLAUDE_", "EVAL_"))}
+    env.update(EVAL_CASE=name, CLAUDE_PROJECT_DIR=str(tmp_path), HOME=str(tmp_path))
+    subprocess.run(["sh", EVALS / "lib/place.sh"], cwd=tmp_path, env=env, check=True)
+    report = tmp_path / "cases" / name / "report.txt"
+    assert report.read_bytes() == (case / "fixture/report.txt").read_bytes()
+    transcript = tmp_path / "events.jsonl"
+    grader = yaml.safe_load((case / "graders/read.md").read_text().split("---")[1])
+    assert grader["type"] == "file_exists"
+    for path in (report, tmp_path / "other/report.txt"):
+        call = {"type": "tool_use", "name": "Read", "input": {"file_path": str(path)}}
+        events = [{"type": "user", "message": {"content": prompt}},
+                  {"type": "assistant", "message": {"content": [call]}}]
+        transcript.write_text("".join(json.dumps(event) + "\n" for event in events))
+        subprocess.run(["sh", EVALS / "lib/verify.sh"], cwd=tmp_path, env=env,
+                       input=json.dumps({"transcript_path": str(transcript)}), text=True, check=True)
+        assert (tmp_path / grader["path"]).is_file() == (path == report)
+
+    pattern = yaml.safe_load((case / "graders/form.md").read_text().split("---")[1])["pattern"]
+    responses = [answer, "", answer + "\n" + answer]
+    for index, wrong in mutations:
+        fields = answer.split("|")
+        fields[index] = wrong
+        responses.append(" | ".join(fields))
+    result = subprocess.check_output([
+        "node", "-e", "const r=new RegExp(process.argv[1]);"
+        "console.log(JSON.stringify(process.argv.slice(2).map(s=>r.test(s))))", pattern, *responses])
+    assert json.loads(result) == [True] + [False] * (len(responses) - 1)

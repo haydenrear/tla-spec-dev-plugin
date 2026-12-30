@@ -1,0 +1,12 @@
+Ticket T-9. The existing attribution.yaml is a list:
+- id: B-4
+  kind: CATCH
+  channel: independent-review
+  origin: product
+  area: release callback
+  anchor: UNMODELED/worktree-release
+  pinned_by: tests/test_release.py
+  skill_change: none
+A follow-up review confirms the same defect. One shared merge contains
+two unrelated features. No per-feature diff, approved trace or previous
+estimate exists. The original list and its row locations must survive.

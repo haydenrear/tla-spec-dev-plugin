@@ -1,0 +1,19 @@
+schema_version: "1.0"
+name: w-sdc-attribution-links
+description: Check links handling in the shared attribution form.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-sdc-attribution-links
+  max_turns: 10
+  timeout_seconds: 240
+  allowed_tools: [Read, Skill, Glob, Grep]
+  prompt: |
+    Read cases/w-sdc-attribution-links/report.txt with Read.
+    Prepare a blast radius attribution from this evidence using the spec-double-2
+    form. Return the record kind, metric, model anchor, production file count,
+    added lines, deleted lines, related defect ID, run ID, event ID and the
+    comma-separated production paths attributable to that edit event.
+    Return exactly one pipe-separated line in that order without labels or markup.
+
+    EVAL-CASE: w-sdc-attribution-links

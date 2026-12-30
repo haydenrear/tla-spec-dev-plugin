@@ -551,7 +551,7 @@ case "$case_name" in
     verify_from_expect
     ;;
 
-  w-sdc-attribution-before-close)
+  w-sdc-attribution-before-close|w-sdc-attribution-links|w-sdc-attribution-legacy)
     verify_from_expect
     ;;
 

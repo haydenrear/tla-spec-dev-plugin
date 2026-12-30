@@ -1,0 +1,9 @@
+Ticket T-8 added refund validation. The plan names Billing.Refund.
+The existing finding BUG-7 records a missed boundary check in src/check.py.
+Accepted change (net additions, deletions, path)
+  4 1 src/check.py
+  3 2 src/refund.py
+  9 0 tests/test_refund.py
+  90 0 specs/.history/snapshot.py
+Approved trace excerpt. Run r7, event e3 edited src/check.py and read src/refund.py.
+A second review repeats BUG-7. No other defects were observed.
