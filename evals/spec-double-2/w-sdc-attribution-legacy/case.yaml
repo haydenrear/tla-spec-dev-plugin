@@ -1,0 +1,19 @@
+schema_version: "1.0"
+name: w-sdc-attribution-legacy
+description: Check legacy handling in the shared attribution form.
+runs: 1
+execution:
+  env:
+    EVAL_CASE: w-sdc-attribution-legacy
+  max_turns: 10
+  timeout_seconds: 240
+  allowed_tools: [Read, Skill, Glob, Grep]
+  prompt: |
+    Read cases/w-sdc-attribution-legacy/report.txt with Read.
+    Record a retrospective blast radius for this ticket using the spec-double-2
+    form. Give the destination ledger filename, top-level YAML section, model anchor,
+    related finding ID, number of new CATCH rows, declared_before.value,
+    measured_after.value, evidence.trace and verdict. Use null for absent values.
+    Return exactly one pipe-separated line in that order without labels or markup.
+
+    EVAL-CASE: w-sdc-attribution-legacy

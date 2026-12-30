@@ -1,0 +1,10 @@
+{
+  "require": [
+    {
+      "id": "read-report",
+      "tool": "Read",
+      "field": "file_path",
+      "match": "(?:^|/)cases/w-sdc-attribution-links/report\\.txt$"
+    }
+  ]
+}

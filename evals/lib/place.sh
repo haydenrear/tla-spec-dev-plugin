@@ -444,7 +444,7 @@ LAUNCHER
     place_moved_fixture plugin-repository
     ;;
 
-  w-sdc-attribution-before-close)
+  w-sdc-attribution-before-close|w-sdc-attribution-links|w-sdc-attribution-legacy)
     place_moved_fixture spec-double-2
     ;;
 
